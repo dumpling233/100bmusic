@@ -1,0 +1,352 @@
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronDown } from 'lucide-react'
+
+export type SelectOption = {
+  value: string
+  label: string
+  meta?: string
+  dot?: string
+  badge?: string
+  disabled?: boolean
+}
+
+type MenuPos = {
+  top: number
+  left: number
+  minWidth: number
+  maxHeight: number
+  side: 'bottom' | 'top'
+}
+
+export function CosmicSelect({
+  ariaLabel,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  icon,
+  triggerLabel,
+  topLabel,
+  variant = 'default',
+  className = '',
+  menuAlign = 'left',
+}: {
+  ariaLabel: string
+  value: string
+  options: SelectOption[]
+  onChange: (value: string) => void
+  disabled?: boolean
+  icon?: ReactNode
+  triggerLabel?: string
+  topLabel?: ReactNode
+  variant?: 'default' | 'compact' | 'field' | 'directory'
+  className?: string
+  menuAlign?: 'left' | 'right' | 'match'
+}) {
+  const [open, setOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [activeIdx, setActiveIdx] = useState(-1)
+  const [pos, setPos] = useState<MenuPos | null>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const closeTimer = useRef<number | null>(null)
+  const listId = useId()
+
+  const selectedIdx = options.findIndex((o) => o.value === value)
+  const selected = selectedIdx >= 0 ? options[selectedIdx] : options[0]
+
+  function clearTimer() {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+
+  function closeMenu(restoreFocus = false) {
+    if (!open) return
+    clearTimer()
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      setOpen(false)
+      setClosing(false)
+    } else {
+      setClosing(true)
+      closeTimer.current = window.setTimeout(() => {
+        setOpen(false)
+        setClosing(false)
+        closeTimer.current = null
+      }, 145)
+    }
+    if (restoreFocus) triggerRef.current?.focus({ preventScroll: true })
+  }
+
+  function findNextEnabled(start: number, step: 1 | -1) {
+    const len = options.length
+    if (!len) return -1
+    for (let i = 0; i < len; i++) {
+      const idx = (start + step * i + len) % len
+      if (!options[idx].disabled) return idx
+    }
+    return -1
+  }
+
+  function openMenu(initialIdx?: number) {
+    if (disabled || !options.length) return
+    clearTimer()
+    setClosing(false)
+    const targetIdx =
+      initialIdx !== undefined
+        ? initialIdx
+        : selectedIdx >= 0 && !options[selectedIdx].disabled
+          ? selectedIdx
+          : findNextEnabled(0, 1)
+    setActiveIdx(targetIdx)
+    setOpen(true)
+  }
+
+  function choose(opt: SelectOption) {
+    if (opt.disabled) return
+    if (opt.value !== value) onChange(opt.value)
+    closeMenu(true)
+  }
+
+  function computePosition() {
+    const btn = triggerRef.current
+    if (!btn) return
+    const rect = btn.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const pad = 8
+    const gap = 6
+    const estHeight = Math.min(280, options.length * 40 + 14)
+    const spaceBelow = vh - rect.bottom - pad - gap
+    const spaceAbove = rect.top - pad - gap
+    const flipTop = spaceBelow < Math.min(estHeight, 180) && spaceAbove > spaceBelow
+    const maxHeight = Math.max(120, Math.min(296, flipTop ? spaceAbove : spaceBelow))
+    const desiredMin =
+      menuAlign === 'match'
+        ? Math.max(rect.width, 148)
+        : Math.max(rect.width, variant === 'directory' ? 250 : 168)
+    const clampedWidth = Math.min(desiredMin, vw - pad * 2)
+    let left = menuAlign === 'right' ? rect.right - clampedWidth : rect.left
+    left = Math.max(pad, Math.min(left, vw - clampedWidth - pad))
+    const top = flipTop ? rect.top - gap : rect.bottom + gap
+    setPos({ top, left, minWidth: clampedWidth, maxHeight, side: flipTop ? 'top' : 'bottom' })
+  }
+
+  useLayoutEffect(() => {
+    if (!open) return
+    computePosition()
+  }, [open, options.length, variant, menuAlign])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!target) return
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      closeMenu(false)
+    }
+    const onScroll = (e: Event) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      computePosition()
+    }
+    const onResize = () => computePosition()
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        closeMenu(true)
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || closing || activeIdx < 0) return
+    const item = menuRef.current?.querySelector<HTMLElement>(`[data-opt-idx="${activeIdx}"]`)
+    item?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, closing, activeIdx])
+
+  useEffect(() => () => clearTimer(), [])
+
+  function handleTriggerKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    if (disabled) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      if (!open) openMenu(selectedIdx >= 0 ? findNextEnabled(selectedIdx + 1, 1) : findNextEnabled(0, 1))
+      else setActiveIdx((cur) => findNextEnabled(cur + 1, 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!open) openMenu(selectedIdx >= 0 ? findNextEnabled(selectedIdx - 1, -1) : findNextEnabled(options.length - 1, -1))
+      else setActiveIdx((cur) => findNextEnabled(cur - 1, -1))
+    } else if (e.key === 'Home' && open) {
+      e.preventDefault()
+      setActiveIdx(findNextEnabled(0, 1))
+    } else if (e.key === 'End' && open) {
+      e.preventDefault()
+      setActiveIdx(findNextEnabled(options.length - 1, -1))
+    } else if ((e.key === 'Enter' || e.key === ' ') && open) {
+      e.preventDefault()
+      if (activeIdx >= 0 && options[activeIdx] && !options[activeIdx].disabled) {
+        choose(options[activeIdx])
+      }
+    } else if (e.key === 'Tab' && open) {
+      closeMenu(false)
+    }
+  }
+
+  const portalHost =
+    typeof document !== 'undefined'
+      ? (triggerRef.current?.closest('dialog') ?? document.body)
+      : null
+
+  return (
+    <div
+      className={
+        'ui-select ui-select--' +
+        variant +
+        (open && !closing ? ' is-open' : '') +
+        (disabled ? ' is-disabled' : '') +
+        (className ? ' ' + className : '')
+      }
+    >
+      {/* 保留同步的不可见原生 select 以兼容表单语义及既有自动化测试选择器，视觉与交互完全由自定义暗夜星穹弹层接管 */}
+      <select
+        className="ui-select-sr"
+        aria-hidden="true"
+        tabIndex={-1}
+        aria-label={ariaLabel}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map((opt) => (
+          <option key={opt.value} value={opt.value} disabled={opt.disabled}>
+            {opt.label}
+            {opt.meta ? ' · ' + opt.meta : ''}
+            {opt.badge ? ' ' + opt.badge : ''}
+          </option>
+        ))}
+      </select>
+
+      <button
+        ref={triggerRef}
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-expanded={open && !closing}
+        aria-haspopup="listbox"
+        aria-controls={open ? listId : undefined}
+        disabled={disabled}
+        className="ui-select-trigger"
+        onClick={() => (open && !closing ? closeMenu(false) : openMenu())}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        {variant === 'field' && topLabel ? (
+          <span className="ui-select-field-body">
+            <span className="ui-select-top-label">{topLabel}</span>
+            <span className="ui-select-value-row">
+              {selected?.dot && (
+                <i className="ui-select-dot" style={{ '--dot': selected.dot } as CSSProperties} />
+              )}
+              <span className="ui-select-text">{triggerLabel ?? selected?.label ?? ''}</span>
+            </span>
+          </span>
+        ) : (
+          <>
+            {icon && <span className="ui-select-icon">{icon}</span>}
+            {!triggerLabel && selected?.dot && (
+              <i className="ui-select-dot" style={{ '--dot': selected.dot } as CSSProperties} />
+            )}
+            <span className="ui-select-text">{triggerLabel ?? selected?.label ?? ''}</span>
+          </>
+        )}
+        <ChevronDown className="ui-select-chevron" size={variant === 'compact' ? 15 : 16} />
+      </button>
+
+      {open &&
+        portalHost &&
+        pos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            id={listId}
+            role="listbox"
+            aria-label={ariaLabel}
+            className={'ui-select-menu' + (closing ? ' is-closing' : '')}
+            data-side={pos.side}
+            style={
+              {
+                top: pos.top + 'px',
+                left: pos.left + 'px',
+                minWidth: pos.minWidth + 'px',
+                maxHeight: pos.maxHeight + 'px',
+              } as CSSProperties
+            }
+          >
+            {options.map((opt, idx) => {
+              const isSelected = opt.value === value
+              const isActive = idx === activeIdx
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  data-opt-idx={idx}
+                  aria-selected={isSelected}
+                  disabled={opt.disabled}
+                  className={
+                    'ui-select-option' +
+                    (isSelected ? ' is-selected' : '') +
+                    (isActive ? ' is-active' : '')
+                  }
+                  onMouseEnter={() => {
+                    if (!opt.disabled) setActiveIdx(idx)
+                  }}
+                  onClick={() => choose(opt)}
+                >
+                  {opt.dot && (
+                    <i className="ui-select-dot" style={{ '--dot': opt.dot } as CSSProperties} />
+                  )}
+                  <span className="ui-select-opt-label">{opt.label}</span>
+                  {opt.meta && <span className="ui-select-opt-meta">{opt.meta}</span>}
+                  {opt.badge && (
+                    <span
+                      className={
+                        'ui-select-opt-badge' +
+                        (opt.badge === '已集齐' ? ' is-complete' : ' is-reward')
+                      }
+                    >
+                      {opt.badge}
+                    </span>
+                  )}
+                  {isSelected && <Check className="ui-select-check" size={15} />}
+                </button>
+              )
+            })}
+          </div>,
+          portalHost,
+        )}
+    </div>
+  )
+}

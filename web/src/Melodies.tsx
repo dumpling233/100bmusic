@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { ChevronLeft, ChevronRight, Heart, Music2, Play, Search, Square, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Heart, ListFilter, Music2, Play, Search, Square, X } from 'lucide-react'
 import { rarities, type Melody, type Rarity } from './game'
 import { describeMelody, playMelody } from './melody'
 import { colors } from './packInfo'
 import { CardFace } from './CardFace'
+import { CosmicSelect } from './CosmicSelect'
 import { SaveTrack } from './PlaylistActions'
 import './melodies.css'
 
@@ -268,21 +269,19 @@ export function Melodies({ melodies, onFavorite }: Props) {
             </button>
           )}
         </label>
-        <select
+        <CosmicSelect
+          ariaLabel="旋律稀有度"
+          icon={<ListFilter size={15} />}
           value={grade}
-          aria-label="旋律稀有度"
-          onChange={(e) => {
-            setGrade(e.target.value as Rarity | '')
+          options={[
+            { value: '', label: '全部稀有度' },
+            ...rarities.map((r) => ({ value: r, label: r, dot: colors[r] })),
+          ]}
+          onChange={(v) => {
+            setGrade(v as Rarity | '')
             setPage(1)
           }}
-        >
-          <option value="">全部稀有度</option>
-          {rarities.map((r) => (
-            <option value={r} key={r}>
-              {r}
-            </option>
-          ))}
-        </select>
+        />
         <button
           type="button"
           aria-pressed={liked}

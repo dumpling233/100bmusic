@@ -43,6 +43,7 @@ import './discovery.css'
 import './listening.css'
 import './stock.css'
 import './navigation.css'
+import './ui-controls.css'
 
 const Room = lazy(async () => {
   try {
@@ -118,7 +119,7 @@ function Help() {
           存档管理」导出备份。
         </p>
       </div>
-      <footer>100B MUSIC　/　V0.12</footer>
+      <footer>100B MUSIC　/　V0.14</footer>
     </div>
   )
 }
@@ -399,7 +400,7 @@ function App() {
         </Modal>
       )}
       {error && !loadingError && (
-        <p className="toast" role="alert">
+        <p className="toast" role="alert" onClick={() => update({ error: '' })} title="点击关闭提示">
           {error}
         </p>
       )}

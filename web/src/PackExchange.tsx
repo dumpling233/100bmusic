@@ -3,6 +3,7 @@ import { ArrowRightLeft, Check, ChevronRight, Coins, Recycle, Sparkles } from 'l
 import { packExchangeCost, packRecycleValue, packSizes, type StockPack } from './game'
 import { convertAllPacksTo, exchangePacks, recyclePacks } from './library'
 import { stockInfo, stockPacks } from './packInfo'
+import { CosmicSelect } from './CosmicSelect'
 import { chime } from './sound'
 import { recordArrivedPacks, useSession } from './session'
 
@@ -76,20 +77,21 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
         </div>
 
         <div className="convert-controls">
-          <label className="convert-select">
+          <div className="convert-select">
             <span>目标卡包</span>
-            <select
-              aria-label="选择目标卡包"
+            <CosmicSelect
+              ariaLabel="选择目标卡包"
               value={target}
-              onChange={(e) => setTarget(e.target.value as StockPack)}
-            >
-              {stockPacks.map((k) => (
-                <option key={k} value={k}>
-                  {stockInfo[k].label}包（{packSizes[k]} 张 · {packExchangeCost[k]} 券）
-                </option>
-              ))}
-            </select>
-          </label>
+              menuAlign="match"
+              options={stockPacks.map((k) => ({
+                value: k,
+                label: stockInfo[k].label + '包',
+                meta: `${packSizes[k]} 张 · ${packExchangeCost[k]} 券`,
+                dot: stockInfo[k].tint,
+              }))}
+              onChange={(v) => setTarget(v as StockPack)}
+            />
+          </div>
 
           <div className="convert-preview">
             <img

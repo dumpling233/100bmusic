@@ -74,6 +74,8 @@ V0.12 在 CSV 末尾新增可选第 13～14 列 `popularity`（`1..200` 整数�
 
 V0.13 参考 100B VTubers 的线上加载与动效架构进行全面性能与表现重构（数据协议与 IndexedDB v5 不变）：`web/public/pack.webp` 保留透明锯齿剪影压缩至 153 KB 并在 `index.html` 与应用启动时预加载解码；新增 `catalogIndex.ts` 预构建曲库缓存，使 `themeProgress`、`ownedCount`、`newAchievements` 降至 `O(已拥有数量)`，抽卡事务按抽中档位惰性过滤分桶彻底消除多包连开的百万次循环扫描；分片并发提升至 12 路、内存热缓存提升至 196 片并复用 Cache Storage 句柄；密集批量翻卡与图鉴网格按需请求 Apple CDN `160x160bb.jpg` 缩略图并释放静止合成层；WebGL 3D 卡包改为持久化单例池（`stage` / `flight`）+ GPU GLSL `hueRotate` 着色器与 `ResizeObserver` 尺寸同步，彻底消除切包重载与移动端 WebGL 上下文耗尽，并 1:1 复刻 100B VTubers 的交互惯性、撕封过场、动态地影、货架倾角与翻卡预热/过冲动效。
 
+V0.14 全面统一全站交互控件与暗夜星穹视觉设计体系：新增 `CosmicSelect.tsx` 与 `ui-controls.css`，将全站 8 个模块内的 12 处原生 `<select>` 全部升级为毛玻璃自定义下拉弹层（Portal 防裁切、视口边缘自动上翻、色点/进度徽标、完整键盘与 ARIA 支持及平滑弹簧动效）；统一全站细星穹滚动条（覆盖 WebKit 与标准 `scrollbar-width/color`）、去除全部数字输入框步进箭头与搜索框原生清除图标、统一 `<progress>` 圆角荧光进度条、将概率面板 `<details>` 改造为动画折叠卡片、统一弹窗关闭按钮与可点击关闭的毛玻璃 Toast 提示，并为页面与栏目切换补充轻量 GPU 合成入场过渡以及全站空态一键重置筛选闭环。
+
 ## 权限、部署与扩展边界
 
 免登录，无常驻应用服务。曲库默认读取站内文件，配置独立文件地址时允许访问该地址。显示封面时浏览器按需直接访问 `is1-ssl.mzstatic.com`（兼容旧版引用时访问 `coverartarchive.org` 及其跳转的归档站点）。仅在打开试听时连接 `embed.music.apple.com` 及其媒体服务，站外跳转使用 `music.apple.com`。第三方播放器访问不需要向本项目提交账户凭据。使用静态 HTTP 服务托管构建目录，资源使用相对路径。仓库内置 `.github/workflows/deploy-pages.yml`，在 `main` 分支变更 `web/**` 或工作流文件及手动触发时，通过 GitHub Actions 构建常规静态版 `web/dist/` 并发布到 GitHub Pages（HTTPS 环境下可直接使用 v2 分片曲库，不同访问地址存档相互隔离）。开发地址固定为 `http://127.0.0.1:5187/`，主机名或端口改变后存档隔离。`preview:lan` 使用 `web/scripts/preview-lan.mjs` 将常规静态构建绑定到单个本机私网 IPv4。HTTP 下无 Web Crypto 时沿用 v1 整库路径，不修改开发服务或防火墙。命令见[项目说明](../../README.md)。

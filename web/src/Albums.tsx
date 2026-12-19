@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import {
   Award,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleCheck,
   Disc3,
@@ -15,6 +14,7 @@ import {
 import { AlbumArt } from './AlbumArt'
 import { AlbumPreview } from './AlbumPreview'
 import { Card } from './Card'
+import { CosmicSelect } from './CosmicSelect'
 import { Modal } from './Modal'
 import { redeemAlbum, type Recording, type Theme } from './library'
 import type { AlbumProgress } from './progress'
@@ -331,23 +331,21 @@ export function Albums({ progress, selected, select, show, explore }: AlbumProps
             ))}
           </div>
           {progress.length > 2 && (
-            <label className="album-directory">
-              <ListMusic size={18} />
-              专辑目录
-              <ChevronDown size={15} />
-              <select
-                aria-label="专辑目录"
-                value={active.album.albumId}
-                onChange={(e) => select(e.target.value)}
-              >
-                {progress.map(({ album, count, complete, canChoose }) => (
-                  <option key={album.albumId} value={album.albumId}>
-                    {album.title} · {album.artist} · {count}/{album.trackCount}
-                    {complete ? ' 已集齐' : canChoose ? ' 可自选' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <CosmicSelect
+              ariaLabel="专辑目录"
+              variant="directory"
+              menuAlign="right"
+              icon={<ListMusic size={17} />}
+              triggerLabel="专辑目录"
+              value={active.album.albumId}
+              options={progress.map(({ album, count, complete, canChoose }) => ({
+                value: album.albumId,
+                label: album.title,
+                meta: `${album.artist} · ${count}/${album.trackCount}`,
+                badge: complete ? '已集齐' : canChoose ? '可自选' : undefined,
+              }))}
+              onChange={(v) => select(v)}
+            />
           )}
         </div>
       </div>

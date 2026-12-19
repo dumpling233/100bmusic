@@ -110,6 +110,19 @@ function TrackList({
                 setPage(1)
               }}
             />
+            {query && (
+              <button
+                type="button"
+                className="mix-query-clear"
+                aria-label="清空曲目搜索"
+                onClick={() => {
+                  setQuery('')
+                  setPage(1)
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
           </label>
           <div role="group" aria-label="曲目筛选">
             {(['全部', '真实录音', '原创旋律', '喜欢'] as const).map((value) => (
@@ -175,7 +188,22 @@ function TrackList({
           )}
         </div>
       ) : (
-        <p className="mix-empty">{tracks.length ? '没有符合条件的曲目，试试其他关键词或分类。' : empty}</p>
+        <div className="mix-empty-wrap">
+          <p className="mix-empty">{tracks.length ? '没有符合条件的曲目，试试其他关键词或分类。' : empty}</p>
+          {tracks.length > 0 && filtered && (
+            <button
+              type="button"
+              className="mix-btn"
+              onClick={() => {
+                setQuery('')
+                setFilter('全部')
+                setPage(1)
+              }}
+            >
+              清除筛选
+            </button>
+          )}
+        </div>
       ))}
     </>
   )

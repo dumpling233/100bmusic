@@ -6,7 +6,6 @@ import {
   Heart,
   BookOpen,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Card } from './Card'
 import { Artwork } from './Artwork'
+import { CosmicSelect } from './CosmicSelect'
 import { Listening, songLinks } from './Listening'
 import { SaveTrack } from './PlaylistActions'
 import { coverSource } from './covers'
@@ -160,24 +160,21 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
               ))}
             </div>
             <section className="library-selects">
-              <label className="choose-theme">
-                <LayoutGrid size={16} />
-                <select
-                  aria-label="按主题筛选"
-                  value={theme}
-                  onChange={(e) => {
-                    setTheme(+e.target.value)
-                    setPage(1)
-                  }}
-                >
-                  {packs.map((p, i) => (
-                    <option key={p.id} value={i}>
-                      {i === 0 ? '全部主题' : p.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={16} />
-              </label>
+              <CosmicSelect
+                ariaLabel="按主题筛选"
+                icon={<LayoutGrid size={16} />}
+                value={String(theme)}
+                menuAlign="right"
+                options={packs.map((p, i) => ({
+                  value: String(i),
+                  label: i === 0 ? '全部主题' : p.label,
+                  dot: i === 0 ? undefined : p.tint,
+                }))}
+                onChange={(v) => {
+                  setTheme(+v)
+                  setPage(1)
+                }}
+              />
             </section>
           </div>
           <div className="tier-pills" role="group" aria-label="按稀有度筛选录音">
@@ -247,20 +244,17 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
                   </form>
                 ) : (
                   pages > 1 && (
-                    <label className="record-jump">
-                      <select
-                        aria-label="跳转至录音页"
-                        value={current}
-                        onChange={(e) => setPage(+e.target.value)}
-                      >
-                        {Array.from({ length: pages }, (_, i) => (
-                          <option value={i + 1} key={i}>
-                            第 {i + 1} / {pages} 页
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown size={16} />
-                    </label>
+                    <CosmicSelect
+                      ariaLabel="跳转至录音页"
+                      variant="compact"
+                      menuAlign="right"
+                      value={String(current)}
+                      options={Array.from({ length: pages }, (_, i) => ({
+                        value: String(i + 1),
+                        label: `第 ${i + 1} / ${pages} 页`,
+                      }))}
+                      onChange={(v) => setPage(+v)}
+                    />
                   )
                 )}
               </div>

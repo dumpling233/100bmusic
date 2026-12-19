@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChartNoAxesColumn, ChevronDown, ChevronRight, Clock3, ListFilter } from 'lucide-react'
+import { ChartNoAxesColumn, ChevronRight, Clock3, ListFilter } from 'lucide-react'
+import { CosmicSelect } from './CosmicSelect'
 import { rarities, type Game, type Rarity } from './game'
 import type { Recording } from './library'
 import { describeMelody, stopMelody } from './melody'
@@ -93,26 +94,21 @@ export function History({ show }: { show: (record: Recording) => void }) {
           <h2>
             最近开包 <small role="status">共 {results.length} 批</small>
           </h2>
-          <label className="choose-theme">
-            <ListFilter size={16} />
-            <select
-              aria-label="按稀有度筛选开包批次"
-              disabled={!history.length}
-              value={grade}
-              onChange={(e) => {
-                setGrade(e.target.value as Rarity | '')
-                setPage(1)
-              }}
-            >
-              <option value="">全部批次</option>
-              {rarities.map((r) => (
-                <option key={r} value={r}>
-                  含 {r} 的批次
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={16} />
-          </label>
+          <CosmicSelect
+            ariaLabel="按稀有度筛选开包批次"
+            icon={<ListFilter size={15} />}
+            menuAlign="right"
+            disabled={!history.length}
+            value={grade}
+            options={[
+              { value: '', label: '全部批次' },
+              ...rarities.map((r) => ({ value: r, label: `含 ${r} 的批次`, dot: colors[r] })),
+            ]}
+            onChange={(v) => {
+              setGrade(v as Rarity | '')
+              setPage(1)
+            }}
+          />
         </div>
         <p>从 V0.5 起保留最近 {HISTORY_LIMIT} 批，连开记为一批。合并存档后，明细包含双方的记录。</p>
         {!visible.length && (

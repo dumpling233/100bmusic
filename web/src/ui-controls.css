@@ -1,0 +1,801 @@
+/* ============================================================================
+ * 100B Music — Unified Starlight Cosmic UI Control System
+ * Unifies all dropdowns, scrollbars, progress bars, inputs, accordions,
+ * modals, toasts, and GPU-composited view transitions across the entire app.
+ * ============================================================================ */
+
+:root {
+  --ui-glass-bg: linear-gradient(155deg, rgba(38, 32, 62, 0.94), rgba(18, 15, 35, 0.97));
+  --ui-control-bg: rgba(36, 31, 58, 0.68);
+  --ui-control-bg-hover: rgba(50, 42, 82, 0.86);
+  --ui-border: rgba(212, 198, 255, 0.19);
+  --ui-border-hover: rgba(204, 182, 255, 0.52);
+  --ui-border-focus: #c5a8ff;
+  --ui-focus-ring: 0 0 0 3px rgba(185, 148, 255, 0.28);
+  --ui-ease-spring: cubic-bezier(0.16, 0.88, 0.24, 1.04);
+  --ui-ease-smooth: cubic-bezier(0.22, 0.8, 0.25, 1);
+}
+
+/* Unified text selection */
+::selection {
+  background: rgba(184, 148, 255, 0.34);
+  color: #ffffff;
+}
+
+/* ============================================================================
+ * 1. Global Cosmic Scrollbars (Eliminates raw grey OS scrollbars everywhere!)
+ * ============================================================================ */
+html,
+body,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(184, 156, 255, 0.34) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(186, 158, 255, 0.36), rgba(218, 178, 255, 0.28));
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 0.2s ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(208, 182, 255, 0.66), rgba(238, 200, 255, 0.56));
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(180deg, rgba(226, 205, 255, 0.86), rgba(248, 218, 255, 0.78));
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Sleeker horizontal thumb for card/pack rails */
+.pack-picker::-webkit-scrollbar,
+.album-switch::-webkit-scrollbar,
+.ui-select-menu::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+/* ============================================================================
+ * 2. CosmicSelect — Custom Glassmorphic Dropdown Component
+ * ============================================================================ */
+.ui-select {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.ui-select-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.ui-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px 0 13px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-control-bg);
+  color: #e8e1ff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 180ms var(--ui-ease-smooth),
+    background-color 180ms var(--ui-ease-smooth),
+    box-shadow 180ms var(--ui-ease-smooth),
+    transform 120ms ease;
+}
+
+.ui-select-trigger:hover:enabled {
+  border-color: var(--ui-border-hover);
+  background: var(--ui-control-bg-hover);
+}
+
+.ui-select-trigger:active:enabled {
+  transform: scale(0.985);
+}
+
+.ui-select.is-open .ui-select-trigger,
+.ui-select-trigger:focus-visible {
+  border-color: var(--ui-border-focus);
+  box-shadow: var(--ui-focus-ring), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  outline: none;
+}
+
+.ui-select.is-disabled .ui-select-trigger {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.ui-select-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--lilac);
+  flex-shrink: 0;
+}
+
+.ui-select-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-chevron {
+  flex-shrink: 0;
+  color: #b7aed4;
+  transition: transform 200ms var(--ui-ease-spring), color 180ms ease;
+}
+
+.ui-select.is-open .ui-select-chevron {
+  transform: rotate(180deg);
+  color: #e3d2ff;
+}
+
+.ui-select-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--dot, var(--lilac));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--dot, var(--lilac)) 65%, transparent);
+}
+
+/* Compact variant (pagers, dense headings) */
+.ui-select--compact .ui-select-trigger {
+  height: 36px;
+  padding: 0 9px 0 11px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  background: rgba(194, 165, 255, 0.08);
+  border-color: rgba(218, 199, 255, 0.22);
+  color: #e3d7ff;
+}
+
+/* Directory button variant (Albums directory picker) */
+.ui-select--directory {
+  flex-shrink: 0;
+}
+
+.ui-select--directory .ui-select-trigger {
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 13px;
+  background: rgba(173, 131, 245, 0.1);
+  border-color: rgba(201, 151, 253, 0.3);
+  color: #e0ceff;
+}
+
+/* Stacked Field variant (TopicBrowser 3-column selector cards) */
+.ui-select--field {
+  width: 100%;
+}
+
+.ui-select--field .ui-select-trigger {
+  height: auto;
+  min-height: 66px;
+  padding: 10px 14px 11px 16px;
+  border-radius: 14px;
+  background: rgba(18, 15, 32, 0.85);
+  border-color: rgba(202, 186, 255, 0.2);
+  align-items: flex-end;
+}
+
+.ui-select-field-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-select-top-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #c9afff;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.ui-select-value-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16.5px;
+  font-weight: 650;
+  color: #f6f2ff;
+  min-width: 0;
+}
+
+.ui-select--field .ui-select-chevron {
+  margin-bottom: 3px;
+}
+
+/* Floating Glass Popover Menu (Portaled) */
+.ui-select-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 15px;
+  border: 1px solid rgba(218, 202, 255, 0.26);
+  background: var(--ui-glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 20px 44px rgba(5, 3, 16, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform-origin: top center;
+  animation: ui-menu-in-bottom 175ms var(--ui-ease-spring) both;
+}
+
+.ui-select-menu[data-side='top'] {
+  transform: translateY(-100%);
+  transform-origin: bottom center;
+  animation: ui-menu-in-top 175ms var(--ui-ease-spring) both;
+}
+
+.ui-select-menu.is-closing {
+  pointer-events: none;
+  animation: ui-menu-out-bottom 140ms ease-in forwards;
+}
+
+.ui-select-menu[data-side='top'].is-closing {
+  animation: ui-menu-out-top 140ms ease-in forwards;
+}
+
+@keyframes ui-menu-in-bottom {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-menu-out-bottom {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.97);
+  }
+}
+
+@keyframes ui-menu-in-top {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% + 6px)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-100%) scale(1);
+  }
+}
+
+@keyframes ui-menu-out-top {
+  from {
+    opacity: 1;
+    transform: translateY(-100%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(calc(-100% + 5px)) scale(0.97);
+  }
+}
+
+.ui-select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #dad3f2;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.ui-select-option:hover:enabled,
+.ui-select-option.is-active:enabled {
+  background: rgba(196, 170, 255, 0.14);
+  color: #ffffff;
+}
+
+.ui-select-option.is-selected {
+  background: linear-gradient(110deg, rgba(173, 142, 255, 0.26), rgba(218, 176, 255, 0.14));
+  border-color: rgba(202, 176, 255, 0.34);
+  color: #ffffff;
+  font-weight: 650;
+}
+
+.ui-select-option:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.ui-select-opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-select-opt-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #a99fc7;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-select-option.is-selected .ui-select-opt-meta {
+  color: #dfd4ff;
+}
+
+.ui-select-opt-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ui-select-opt-badge.is-complete {
+  color: #9bf2d1;
+  background: rgba(88, 224, 172, 0.16);
+}
+
+.ui-select-opt-badge.is-reward {
+  color: #ffdd9e;
+  background: rgba(255, 206, 118, 0.18);
+}
+
+.ui-select-check {
+  flex-shrink: 0;
+  color: #d6bcff;
+}
+
+/* ============================================================================
+ * 3. Unified Cosmic Inputs (Strip ALL native number spinners & search carets)
+ * ============================================================================ */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+input[type='search']::-webkit-search-decoration,
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-results-button,
+input[type='search']::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.search-input,
+.mix-query,
+.mel-tools label {
+  transition:
+    border-color 180ms var(--ui-ease-smooth),
+    box-shadow 180ms var(--ui-ease-smooth),
+    background-color 180ms var(--ui-ease-smooth);
+}
+
+.search-input:focus-within,
+.mix-query:focus-within,
+.mel-tools label:focus-within {
+  border-color: var(--ui-border-focus);
+  box-shadow: var(--ui-focus-ring);
+}
+
+.record-jump-form input:focus,
+.mix-pages input[type='number']:focus,
+.mix-dialog input:not([type='checkbox']):focus {
+  border-color: var(--ui-border-focus);
+  box-shadow: var(--ui-focus-ring);
+  outline: none;
+}
+
+.mix-query-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #b5add0;
+  flex-shrink: 0;
+}
+
+.mix-query-clear:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+/* ============================================================================
+ * 4. Unified Cosmic Progress Bars (Trophies, Medals, Topics)
+ * ============================================================================ */
+progress {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(4, 2, 12, 0.55);
+}
+
+progress::-webkit-progress-bar {
+  background: transparent;
+  border-radius: 999px;
+}
+
+progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9d82ff, #ddb8ff 60%, #ffe0a8);
+  box-shadow: 0 0 10px rgba(196, 162, 255, 0.45);
+  transition: width 320ms var(--ui-ease-smooth);
+}
+
+progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9d82ff, #ddb8ff 60%, #ffe0a8);
+}
+
+.trophy-page progress::-webkit-progress-value,
+.trophy-page progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #b98eff, #f5cb90);
+}
+
+.topic-stats progress {
+  height: 6px;
+}
+
+.topic-stats progress::-webkit-progress-value,
+.topic-stats progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #9b85ff, #8eeadb);
+}
+
+.medal-list progress {
+  height: 5px;
+}
+
+.medal-list progress::-webkit-progress-value,
+.medal-list progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #9c7dff, #d2b6ff);
+}
+
+.medal-list [data-lit='true'] progress::-webkit-progress-value,
+.medal-list [data-lit='true'] progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #ebb258, #ffe5a3);
+}
+
+/* ============================================================================
+ * 5. Unified Cosmic Accordion (<details>/<summary> in Probability Dialog)
+ * ============================================================================ */
+.game-dialog details {
+  margin-top: 10px;
+  border: 1px solid rgba(212, 198, 255, 0.16);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  overflow: hidden;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.game-dialog details:hover {
+  border-color: rgba(212, 198, 255, 0.34);
+}
+
+.game-dialog details[open] {
+  border-color: rgba(198, 170, 255, 0.38);
+  background: rgba(182, 152, 255, 0.07);
+}
+
+.game-dialog summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  color: #dfd0ff;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.game-dialog summary::-webkit-details-marker,
+.game-dialog summary::marker {
+  display: none;
+  content: '';
+}
+
+.game-dialog summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid #c3adff;
+  border-bottom: 1.8px solid #c3adff;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 200ms var(--ui-ease-spring);
+  flex-shrink: 0;
+}
+
+.game-dialog details[open] summary::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.game-dialog details p {
+  margin: 0;
+  padding: 0 14px 11px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #c2b8da;
+  animation: ui-fade-slide 190ms var(--ui-ease-smooth) both;
+}
+
+.game-dialog details p:first-of-type {
+  padding-top: 2px;
+}
+
+/* ============================================================================
+ * 6. Unified Modal Close Button, Glass Dialog & Toast Polish
+ * ============================================================================ */
+dialog {
+  box-shadow:
+    0 32px 64px rgba(4, 2, 14, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.modal-content > .close {
+  background: rgba(24, 20, 44, 0.88);
+  border: 1px solid rgba(223, 214, 255, 0.22);
+  color: #d7cef0;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 200ms var(--ui-ease-spring);
+}
+
+.modal-content > .close:hover {
+  background: rgba(188, 158, 255, 0.2);
+  border-color: rgba(218, 198, 255, 0.52);
+  color: #ffffff;
+  transform: rotate(90deg);
+}
+
+.toast {
+  background: linear-gradient(130deg, rgba(48, 34, 72, 0.96), rgba(26, 20, 44, 0.96));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(218, 198, 255, 0.28);
+  box-shadow:
+    0 14px 32px rgba(4, 2, 14, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #f6f0ff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  animation: ui-toast-in 240ms var(--ui-ease-spring) both;
+}
+
+@keyframes ui-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ============================================================================
+ * 7. Smooth GPU-Composited Page & Tab View Transitions
+ * ============================================================================ */
+main.collection,
+main.albums,
+main.trophy-page,
+main.supply-market,
+main.room,
+.exchange-board,
+.showcase,
+.mix-layout,
+.topic-panel,
+.artist-index,
+.open-history,
+.save-manager {
+  animation: ui-fade-slide 210ms var(--ui-ease-smooth) both;
+}
+
+@keyframes ui-fade-slide {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Unified tactile micro-press on pill & nav buttons */
+.game-nav button:active:not(:disabled),
+.room-tabs button:active:not(:disabled),
+.market-tabs button:active:not(:disabled),
+.tier-pill:active:not(:disabled),
+.quick-target-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* PackExchange target select integration */
+.convert-select .ui-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.convert-select .ui-select-trigger {
+  height: 40px;
+  background: rgba(35, 30, 59, 0.9);
+  border-color: rgba(201, 185, 255, 0.28);
+}
+
+/* Showcase & Melodies select sizing harmony */
+.showcase-heading .ui-select {
+  min-width: 126px;
+}
+
+.mel-tools .ui-select {
+  min-width: 124px;
+}
+
+.mel-tools .ui-select-trigger {
+  height: 40px;
+}
+
+.history-tools .ui-select-trigger {
+  height: 36px;
+  font-size: 13px;
+}
+
+.mix-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.mix-empty-wrap .mix-empty {
+  padding: 0;
+}
+
+.showcase-blank {
+  flex-wrap: wrap;
+}
+
+.showcase-reset {
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(206, 186, 255, 0.34);
+  background: rgba(186, 156, 255, 0.14);
+  color: #e6d8ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.showcase-reset:hover {
+  border-color: #d2baff;
+  background: rgba(186, 156, 255, 0.24);
+  color: #ffffff;
+}
+
+@media (max-width: 760px) {
+  .ui-select-trigger {
+    font-size: 13.5px;
+  }
+  .ui-select--field .ui-select-trigger {
+    min-height: 58px;
+    padding: 8px 10px 9px 11px;
+    border-radius: 11px;
+  }
+  .ui-select-top-label {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .ui-select-value-row {
+    font-size: 14.5px;
+  }
+}
+
+@media (max-width: 390px) {
+  .ui-select--field .ui-select-trigger {
+    padding: 7px 6px 8px 8px;
+    gap: 4px;
+  }
+  .ui-select--field .ui-select-top-label svg {
+    display: none;
+  }
+  .ui-select-value-row {
+    font-size: 13px;
+  }
+  .ui-select--directory .ui-select-trigger {
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .ui-select--directory .ui-select-icon {
+    display: none;
+  }
+}

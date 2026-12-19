@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Award, ChevronDown, ChevronLeft, ChevronRight, Disc3, Heart, LibraryBig, Mic2 } from 'lucide-react'
+import { Award, ChevronLeft, ChevronRight, Disc3, Heart, LibraryBig, Mic2 } from 'lucide-react'
 import { collectionAchievements } from './achievements'
 import { Artwork } from './Artwork'
 import { Card } from './Card'
+import { CosmicSelect } from './CosmicSelect'
 import { MedalBook } from './MedalBook'
 import { MelodyCard, PlayMelody } from './Melodies'
 import { Modal } from './Modal'
@@ -169,20 +170,17 @@ function Pager({ name, page }: { name: string; page: ReturnType<typeof usePage> 
         <ChevronLeft size={15} />
         上一页
       </button>
-      <label className="record-jump">
-        <select
-          aria-label={name + '跳页'}
-          value={page.current}
-          onChange={(e) => page.jump(+e.target.value)}
-        >
-          {Array.from({ length: page.pages }, (_, i) => (
-            <option key={i} value={i + 1}>
-              {i + 1} / {page.pages}
-            </option>
-          ))}
-        </select>
-        <ChevronDown size={15} />
-      </label>
+      <CosmicSelect
+        ariaLabel={name + '跳页'}
+        variant="compact"
+        menuAlign="right"
+        value={String(page.current)}
+        options={Array.from({ length: page.pages }, (_, i) => ({
+          value: String(i + 1),
+          label: `${i + 1} / ${page.pages}`,
+        }))}
+        onChange={(v) => page.jump(+v)}
+      />
       <button disabled={page.current === page.pages} onClick={() => page.jump(page.current + 1)}>
         下一页
         <ChevronRight size={15} />
@@ -210,22 +208,22 @@ function Wall({ cards, show }: { cards: DisplayCard[]; show: Actions['show'] }) 
           <LibraryBig size={19} />
           展示墙 <b>{filtered.length}</b>
         </h2>
-        <label>
-          <select
-            value={mode}
-            aria-label="展示墙筛选"
-            onChange={(e) => {
-              setMode(e.target.value)
-              page.reset()
-            }}
-          >
-            <option value="all">全部收藏</option>
-            <option value="liked">只看喜欢</option>
-            <option value="record">真实录音</option>
-            <option value="tune">原创旋律</option>
-          </select>
-          <ChevronDown size={15} />
-        </label>
+        <CosmicSelect
+          ariaLabel="展示墙筛选"
+          variant="compact"
+          menuAlign="right"
+          value={mode}
+          options={[
+            { value: 'all', label: '全部收藏' },
+            { value: 'liked', label: '只看喜欢' },
+            { value: 'record', label: '真实录音' },
+            { value: 'tune', label: '原创旋律' },
+          ]}
+          onChange={(v) => {
+            setMode(v)
+            page.reset()
+          }}
+        />
       </div>
       <p>喜欢的卡片排在前面，同组按获得时间从新到旧展示。</p>
       {status ??
@@ -273,13 +271,27 @@ function Wall({ cards, show }: { cards: DisplayCard[]; show: Actions['show'] }) 
         ) : (
           <div className="showcase-blank">
             <Heart size={24} />
-            {!cards.length
-              ? '打开音乐卡包，第一张收藏就会出现在这里。'
-              : mode === 'liked'
-                ? '在收藏图鉴里点亮爱心，把喜欢的卡片放到最前面。'
-                : mode === 'record'
-                  ? '还没有收集录音，试试录音专题。'
-                  : '还没有收集原创旋律。'}
+            <span>
+              {!cards.length
+                ? '打开音乐卡包，第一张收藏就会出现在这里。'
+                : mode === 'liked'
+                  ? '在收藏图鉴里点亮爱心，把喜欢的卡片放到最前面。'
+                  : mode === 'record'
+                    ? '还没有收集录音，试试录音专题。'
+                    : '还没有收集原创旋律。'}
+            </span>
+            {cards.length > 0 && mode !== 'all' && (
+              <button
+                type="button"
+                className="showcase-reset"
+                onClick={() => {
+                  setMode('all')
+                  page.reset()
+                }}
+              >
+                查看全部收藏
+              </button>
+            )}
           </div>
         ))}
       <Pager name="展示墙" page={page} />
@@ -301,25 +313,25 @@ function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
           <Award size={20} />
           纪念卡 <b>{awards.length}</b>
         </h2>
-        <label>
-          <select
-            value={mode}
-            aria-label="纪念卡筛选"
-            onChange={(e) => {
-              setMode(e.target.value)
-              page.reset()
-            }}
-          >
-            <option value="all">全部类型</option>
-            <option value="album">
-              专辑 {albumCount}/{report.albumTotal}
-            </option>
-            <option value="artist">
-              歌手 {report.awards.length - albumCount}/{report.artistTotal}
-            </option>
-          </select>
-          <ChevronDown size={15} />
-        </label>
+        <CosmicSelect
+          ariaLabel="纪念卡筛选"
+          variant="compact"
+          menuAlign="right"
+          value={mode}
+          options={[
+            { value: 'all', label: '全部类型' },
+            { value: 'album', label: '专辑', meta: `${albumCount}/${report.albumTotal}` },
+            {
+              value: 'artist',
+              label: '歌手',
+              meta: `${report.awards.length - albumCount}/${report.artistTotal}`,
+            },
+          ]}
+          onChange={(v) => {
+            setMode(v)
+            page.reset()
+          }}
+        />
       </div>
       <p>集齐歌手或专辑的指定录音即可点亮。以当前曲库为准，新增曲目后需要补齐。</p>
       {awards.length ? (
@@ -357,11 +369,25 @@ function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
       ) : (
         <div className="showcase-blank">
           <Award size={25} />
-          {mode === 'album'
-            ? '还没有集齐专辑。'
-            : mode === 'artist'
-              ? '还没有集齐歌手录音。'
-              : '还没有纪念卡，去歌手图鉴或专辑图鉴看看缺少哪些录音吧。'}
+          <span>
+            {mode === 'album'
+              ? '还没有集齐专辑。'
+              : mode === 'artist'
+                ? '还没有集齐歌手录音。'
+                : '还没有纪念卡，去歌手图鉴或专辑图鉴看看缺少哪些录音吧。'}
+          </span>
+          {report.awards.length > 0 && mode !== 'all' && (
+            <button
+              type="button"
+              className="showcase-reset"
+              onClick={() => {
+                setMode('all')
+                page.reset()
+              }}
+            >
+              查看全部类型
+            </button>
+          )}
         </div>
       )}
       <Pager name="纪念卡" page={page} />

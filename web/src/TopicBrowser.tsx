@@ -3,7 +3,6 @@ import {
   ArrowRightCircle,
   CalendarDays,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -13,6 +12,7 @@ import {
   Shuffle,
 } from 'lucide-react'
 import { Artwork } from './Artwork'
+import { CosmicSelect } from './CosmicSelect'
 import { packSizes } from './game'
 import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
@@ -128,27 +128,30 @@ export function Topics({
         </div>
         <div className="topic-fields">
           {dimensions.map(({ field, label, Icon }) => (
-            <label key={field}>
-              <span>
-                <Icon size={15} />
-                {label}
-              </span>
-              <select
-                aria-label={label}
-                disabled={busy}
-                value={facets[field] ?? ''}
-                onChange={(e) => change(field, e.target.value)}
-              >
-                <option value="">不限</option>
-                {options(catalog, facets, field).map(([value, size]) => (
-                  <option key={value} value={value} disabled={!size}>
-                    {field === 'decade' ? value + ' 年代' : value}
-                    {String(facets[field]) !== value && ' · ' + size}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={15} />
-            </label>
+            <CosmicSelect
+              key={field}
+              variant="field"
+              menuAlign="match"
+              ariaLabel={label}
+              disabled={busy}
+              topLabel={
+                <>
+                  <Icon size={15} />
+                  {label}
+                </>
+              }
+              value={String(facets[field] ?? '')}
+              options={[
+                { value: '', label: '不限' },
+                ...options(catalog, facets, field).map(([value, size]) => ({
+                  value,
+                  label: field === 'decade' ? value + ' 年代' : value,
+                  meta: String(facets[field]) !== value ? String(size) : undefined,
+                  disabled: !size,
+                })),
+              ]}
+              onChange={(v) => change(field, v)}
+            />
           ))}
         </div>
         <div className="topic-stats">
@@ -216,20 +219,17 @@ export function Topics({
             <span role="status">
               {start + 1}–{Math.min(start + pageSize, results.length)} / {results.length} 张
             </span>
-            <label className="record-jump">
-              <select
-                aria-label="跳转至专题页"
-                value={current}
-                onChange={(e) => setPage(Number(e.target.value))}
-              >
-                {Array.from({ length: pages }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    第 {i + 1} / {pages} 页
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={16} />
-            </label>
+            <CosmicSelect
+              ariaLabel="跳转至专题页"
+              variant="compact"
+              menuAlign="right"
+              value={String(current)}
+              options={Array.from({ length: pages }, (_, i) => ({
+                value: String(i + 1),
+                label: `第 ${i + 1} / ${pages} 页`,
+              }))}
+              onChange={(v) => setPage(Number(v))}
+            />
           </div>
         )}
       </div>

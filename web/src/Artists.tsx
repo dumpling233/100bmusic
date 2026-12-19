@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Check, ChevronDown, CircleCheck, Disc3, LockKeyhole, Search, Star, Trophy, X } from 'lucide-react'
+import { Check, CircleCheck, Disc3, LockKeyhole, Search, Star, Trophy, X } from 'lucide-react'
+import { CosmicSelect } from './CosmicSelect'
 import { packSizes } from './game'
 import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
@@ -203,17 +204,13 @@ function ArtistIndex({
           )}
         </div>
         <div className="artist-filters">
-          <label className="choose-theme">
-            <Disc3 size={16} />
-            <select aria-label="按歌手进度筛选" value={filter} onChange={(e) => setFilter(+e.target.value)}>
-              {filters.map((label, i) => (
-                <option key={label} value={i}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={16} />
-          </label>
+          <CosmicSelect
+            ariaLabel="按歌手进度筛选"
+            icon={<Disc3 size={16} />}
+            value={String(filter)}
+            options={filters.map((label, i) => ({ value: String(i), label }))}
+            onChange={(v) => setFilter(+v)}
+          />
           <span role="status">
             {matches.length} / {groups.length} 组
           </span>
