@@ -1,6 +1,6 @@
 {
   "name": "100b-music",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "preview:lan": "npm run build && node scripts/preview-lan.mjs",
     "check:covers": "cd ../tools && go run ./cmd/checkcovers -in ../data/covers.json",
-    "catalog": "cd ../tools && go run ./cmd/catalog -in ../data/recordings.csv -latest ../data/latest.json -covers ../data/covers.json -db ../.temp/catalog.db -out ../web/public/catalog.json -gzip -shard-size 100",
+    "catalog": "cd ../tools && go run ./cmd/catalog -in ../data/recordings.csv -latest ../data/latest.json -covers ../data/covers.json -db ../.temp/catalog.db -out ../web/public/catalog.json -gzip -shard-size 400",
     "ingest": "cd ../tools && go run ./cmd/ingest"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { CSSProperties } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,9 +12,10 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { Sky } from './Sky'
+import { Pack3D } from './Pack3D'
 import { chime } from './sound'
 import { packs, themeProgress } from './themes'
-import { packSizes } from './game'
+import { packSizes, type StockPack } from './game'
 import { stockInfo, stockPacks } from './packInfo'
 import { PlayerBar } from './PlayerPanel'
 import type { DrawQuantity } from './library'
@@ -59,25 +60,33 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const totalStock = Object.values(game.stock).reduce((sum, n) => sum + n, 0)
   const size = themed ? Math.min(packSizes.theme, left) : packSizes[kind]
   const picker = useRef<HTMLElement>(null)
-  const start = useRef<{ x: number; y: number; id: number } | null>(null)
-  const dragged = useRef(false)
   const [packBurst, setPackBurst] = useState<{ count: number; id: number } | null>(null)
+  const [pulsingPack, setPulsingPack] = useState<StockPack | null>(null)
   const burstTimer = useRef<number | null>(null)
+  const pulseTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
       if (burstTimer.current !== null) window.clearTimeout(burstTimer.current)
+      if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current)
     },
     [],
   )
-  function notifyPacksArrived(count: number) {
+  function notifyPacksArrived(count: number, landedPack?: StockPack) {
     if (burstTimer.current !== null) window.clearTimeout(burstTimer.current)
     setPackBurst((prev) => ({ count, id: (prev?.id ?? 0) + 1 }))
     burstTimer.current = window.setTimeout(() => {
       setPackBurst(null)
       burstTimer.current = null
     }, 1150)
+    if (landedPack) {
+      if (pulseTimer.current !== null) window.clearTimeout(pulseTimer.current)
+      setPulsingPack(landedPack)
+      pulseTimer.current = window.setTimeout(() => {
+        setPulsingPack(null)
+        pulseTimer.current = null
+      }, 460)
+    }
   }
-  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   useEffect(() => {
     const shelf = picker.current
     if (!shelf || themed || shelf.scrollWidth <= shelf.clientWidth) return
@@ -105,33 +114,29 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
   })
-  function tilt(e: PointerEvent<HTMLButtonElement>) {
-    if (start.current?.id === e.pointerId) {
-      const delta = e.clientX - start.current.x
-      const dy = Math.abs(e.clientY - start.current.y)
-      const amount = Math.abs(delta) > dy ? Math.min(1, Math.abs(delta) / 55) : 0
-      if (Math.abs(delta) > 7 || Math.abs(e.clientY - start.current.y) > 7) dragged.current = true
-      const foil = e.currentTarget
-      foil.style.setProperty('--pull', String(amount))
-      foil.style.setProperty('--side', delta < 0 ? '-1' : '1')
-      if (amount === 1) {
-        start.current = null
-        open()
-      }
-      return
+  const packSpec = useMemo(() => {
+    const frame = !themed && 'frame' in pack ? pack.frame : 'normal'
+    const holo = frame === 'gold' ? 0.95 : frame === 'purple' ? 0.72 : themed ? 0.55 : 0.44
+    return {
+      key: themed ? 'theme-' + theme : kind,
+      label: pack.label,
+      hue: pack.hue,
+      tint: pack.tint,
+      size: Math.max(1, size),
+      holo,
     }
-    if (e.pointerType !== 'mouse' || reduced()) return
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = (e.clientX - rect.x) / rect.width,
-      y = (e.clientY - rect.y) / rect.height
-    e.currentTarget.style.setProperty('--rx', 5 - y * 10 + 'deg')
-    e.currentTarget.style.setProperty('--ry', x * 14 - 7 + 'deg')
-  }
+  }, [themed, theme, kind, pack.label, pack.hue, pack.tint, size])
   return (
     <main className={themed ? 'explorer' : 'explorer stock-stage'} style={{ '--tint': pack.tint, '--hue': pack.hue + 'deg' } as CSSProperties}>
       <PlayerBar onPacksArrived={notifyPacksArrived} />
       <div className="stage">
         <Sky />
+        <div className="stage-reticle" aria-hidden="true">
+          <span className="reticle-corner reticle-tl" />
+          <span className="reticle-corner reticle-tr" />
+          <span className="reticle-corner reticle-bl" />
+          <span className="reticle-corner reticle-br" />
+        </div>
         <div className="pedestal" aria-hidden="true">
           <div />
           <i />
@@ -154,56 +159,13 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
           </button>
         ) : (
           <div key={themed ? theme : kind} className="pack-frame">
-            <button
-              className={'foil' + (busy ? ' tear' : '')}
-              disabled={busy || !left}
-              aria-label={'打开' + pack.label + '包'}
-              onClick={(e) => {
-                if (!e.detail || !dragged.current) open()
-              }}
-              onPointerMove={tilt}
-              onPointerLeave={(e) => {
-                e.currentTarget.style.removeProperty('--rx')
-                e.currentTarget.style.removeProperty('--ry')
-              }}
-              onPointerDown={(e) => {
-                if (e.button !== 0 || !e.isPrimary || busy || !left) return
-                start.current = { x: e.clientX, y: e.clientY, id: e.pointerId }
-                dragged.current = false
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }}
-              onPointerCancel={() => {
-                start.current = null
-                dragged.current = true
-              }}
-              onLostPointerCapture={(e) => {
-                if (start.current?.id === e.pointerId) {
-                  start.current = null
-                  dragged.current = true
-                }
-                e.currentTarget.style.removeProperty('--pull')
-                e.currentTarget.style.removeProperty('--side')
-              }}
-              onPointerUp={(e) => {
-                if (start.current?.id !== e.pointerId) return
-                const dx = Math.abs(e.clientX - start.current.x)
-                const dy = Math.abs(e.clientY - start.current.y)
-                start.current = null
-                if (dx > 7 || dy > 7) dragged.current = true
-                if (dx >= 55 && dx > dy) open()
-              }}
-            >
-              <span className="wrapper">
-                <span className="foil-body">
-                  <img src="./pack.webp" alt="" draggable="false" />
-                </span>
-                <span className="seal">
-                  <img src="./pack.webp" alt="" draggable="false" />
-                </span>
-                <i className="foil-light" />
-                <i className="seam" aria-hidden="true" />
-              </span>
-            </button>
+            <Pack3D
+              spec={packSpec}
+              busy={busy}
+              disabled={!left}
+              ariaLabel={'打开' + pack.label + '包'}
+              onOpen={() => open()}
+            />
             <span className="burst" aria-hidden="true" />
             {busy && (
               <span className="release-wave" aria-hidden="true">
@@ -232,7 +194,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
       {!themed && (left > 0 || busy) && (
         <button className="tear-hint" disabled={busy} onClick={() => open()} aria-label="拆开卡包">
           <MoveHorizontal size={17} />
-          {busy ? '正在拆包…' : '轻点卡包或横划封口'}
+          {busy ? '正在拆包…' : '轻点拆包 · 横划顶封 · 拖拽旋转 3D'}
         </button>
       )}
       {themed && (
@@ -293,8 +255,15 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
               return (
                 <button
                   key={k}
-                  className="mini"
-                  style={{ '--color': p.tint, '--angle': p.hue + 'deg' } as CSSProperties}
+                  data-pack-slot={k}
+                  className={'mini' + (pulsingPack === k ? ' slot-pulse' : '')}
+                  style={
+                    {
+                      '--color': p.tint,
+                      '--angle': p.hue + 'deg',
+                      '--slot-idx': i,
+                    } as CSSProperties
+                  }
                   aria-pressed={kind === k}
                   aria-label={p.label + '包 · ' + packSizes[k] + ' 张卡 · ×' + game.stock[k]}
                   onClick={() => choose(i)}

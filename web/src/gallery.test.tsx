@@ -76,7 +76,9 @@ it('每页只渲染 20 张卡，支持跳页、末页边界和筛选后回到第
   choose('按主题筛选', '2')
   expect(range()).toContain('1–20')
   expect(range()).toContain('共 40 张')
-  choose('按稀有度筛选录音', 'SSR')
+  act(() => {
+    host.querySelector<HTMLButtonElement>('[aria-label="按稀有度筛选录音"] [data-tier="SSR"]')!.click()
+  })
   expect(cards()).toHaveLength(1)
   expect(host.querySelector('.record-pages')).toBeNull()
 })

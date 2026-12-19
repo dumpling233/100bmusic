@@ -1,0 +1,138 @@
+/* 3D WebGL Foil Pack Stage & Interactive Reticle Backdrop (100B VTubers Tech + 100B Music Art) */
+.pack3d-btn {
+  transform: none;
+  cursor: grab;
+  touch-action: none;
+}
+.pack3d-btn.is-dragging-spin,
+.pack3d-btn.is-dragging-tear {
+  cursor: grabbing;
+}
+.pack3d-btn:not(.is-webgl) {
+  transform: rotateZ(6deg) rotateX(var(--rx, 0)) rotateY(var(--ry, 0));
+  touch-action: pan-y;
+}
+.pack3d-gl {
+  position: absolute;
+  left: -24%;
+  top: -18%;
+  width: 148%;
+  height: 136%;
+  pointer-events: none;
+  display: block;
+}
+.pack3d-btn:not(.is-webgl) .pack3d-gl,
+.pack3d-btn:not(.is-webgl) .pack3d-fx {
+  display: none;
+}
+.pack3d-fx {
+  position: absolute;
+  left: -46%;
+  top: -28%;
+  width: 192%;
+  height: 156%;
+  pointer-events: none;
+  display: block;
+  z-index: 2;
+}
+.pack3d-seal-cue {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 7.5%;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #fff, var(--tint, #d2b6ff), transparent);
+  box-shadow: 0 0 10px var(--tint, #d2b6ff);
+  transition: opacity 0.24s ease;
+}
+.pack3d-btn.is-webgl:hover .pack3d-seal-cue,
+.pack3d-btn.is-dragging-tear .pack3d-seal-cue {
+  opacity: 0.72;
+}
+
+/* 100B VTubers Stage Subtle Reticle Grid & Drifting Spotlights */
+.stage-reticle {
+  position: absolute;
+  inset: 6% 8%;
+  pointer-events: none;
+  z-index: -1;
+}
+.stage-reticle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--tint, #cbbfff) 28%, transparent) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 68% 72% at 50% 48%, #000 18%, transparent 76%);
+  opacity: 0.45;
+}
+.stage-reticle::after {
+  content: '';
+  position: absolute;
+  inset: -12% 10% 4%;
+  background:
+    conic-gradient(from 156deg at 32% 0%, transparent 0 14deg, color-mix(in srgb, var(--tint, #c5a8ff) 22%, transparent) 24deg, transparent 36deg),
+    conic-gradient(from 176deg at 68% 0%, transparent 0 12deg, color-mix(in srgb, var(--tint, #c5a8ff) 18%, transparent) 22deg, transparent 34deg);
+  mask-image: linear-gradient(180deg, #000 10%, transparent 86%);
+  animation: spotlight-sway 7s ease-in-out infinite alternate;
+  opacity: 0.65;
+}
+@keyframes spotlight-sway {
+  from { transform: translateX(-14px) skewX(-2deg); }
+  to { transform: translateX(14px) skewX(2deg); }
+}
+.reticle-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: color-mix(in srgb, var(--tint, #c9b5ff) 44%, transparent);
+  border-style: solid;
+  border-width: 0;
+}
+.reticle-tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.reticle-tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.reticle-bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.reticle-br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+
+/* Swaying mini-packs in inventory rail (100B VTubers style) */
+@media (prefers-reduced-motion: no-preference) {
+  .stock-stage .pack-picker .mini img {
+    animation: mini-pack-sway 6.5s ease-in-out infinite;
+    animation-delay: calc(var(--slot-idx, 0) * -0.9s);
+  }
+  .stock-stage .pack-picker .mini:is(:hover, [aria-pressed='true']) img {
+    animation-play-state: paused;
+    transform: translateY(-4px) rotate(0deg) scale(1.06);
+  }
+}
+@keyframes mini-pack-sway {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(3.5deg) translateY(-3px); }
+}
+.stock-stage .pack-picker .mini.slot-pulse {
+  animation: slot-land-pulse 420ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+@keyframes slot-land-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.12); box-shadow: 0 0 18px color-mix(in srgb, var(--color) 55%, transparent); }
+  100% { transform: scale(1); }
+}
+
+/* Full-viewport 3D WebGL Chest-Claim Flight Layer */
+.chest-fly-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-reticle::after {
+    animation: none;
+  }
+}

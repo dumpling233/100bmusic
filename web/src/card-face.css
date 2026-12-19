@@ -1,13 +1,17 @@
-/* 为 N 和 R 增加银灰及蓝色镀边，其余等级沿用各自的边框和徽标。 */
+/* 为 N、UC 和 R 增加银灰、薄荷绿及蓝色镀边，其余高阶等级沿用各自的镀边和徽标。 */
 :is(.music-card, .mel-card)[data-grade='N'] {
   --foil: linear-gradient(125deg, #82869f, #f6f6ff 23%, #959bb1 45%, #697088 70%, #e0e6f6);
   --ink: #36354a;
+}
+:is(.music-card, .mel-card)[data-grade='UC'] {
+  --foil: linear-gradient(125deg, #3e9b79, #d4fff0 22%, #6fd9b2 46%, #2f7b60 72%, #b9f7e1);
+  --ink: #1a4738;
 }
 :is(.music-card, .mel-card)[data-grade='R'] {
   --foil: linear-gradient(125deg, #438bd4, #d9faff 20%, #5fbcff 32%, #3773c7 60%, #94efff 85%, #6087de);
   --ink: #184774;
 }
-:is(.music-card, .mel-card):is([data-grade='N'], [data-grade='R']) {
+:is(.music-card, .mel-card):is([data-grade='N'], [data-grade='UC'], [data-grade='R']) {
   border-color: transparent;
   background:
     linear-gradient(142deg, var(--ink), #1b192c 39%, #141326 73%, var(--ink)) padding-box,

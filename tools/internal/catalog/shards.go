@@ -18,6 +18,8 @@ type indexEntry struct {
 	Year        int      `json:"year"`
 	Genre       string   `json:"genre,omitempty"`
 	Region      string   `json:"region,omitempty"`
+	Popularity  int      `json:"popularity,omitempty"`
+	Tier        string   `json:"tier,omitempty"`
 }
 
 type shardInfo struct {
@@ -92,6 +94,7 @@ func (files *publication) stageShards(dir string, data catalog, opts PublishOpti
 			manifest.Entries = append(manifest.Entries, indexEntry{
 				RecordingID: r.RecordingID, SongID: r.SongID, Themes: r.Themes,
 				Artist: r.Artist, Year: r.Year, Genre: r.Genre, Region: r.Region,
+				Popularity: r.Popularity, Tier: r.Tier,
 			})
 		}
 	}

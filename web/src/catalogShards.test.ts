@@ -9,7 +9,7 @@ const partUrl = (hash: string) => base + 'catalog-parts/' + hash + '.json'
 const [first, second, third, fourth] = data.recordings
 const tracks = [first, second, third, fourth]
 const ids = tracks.map((r) => r.recordingId)
-const entries = tracks.map(({ recordingId, songId, artist, year, themes, genre, region }) => ({
+const entries = tracks.map(({ recordingId, songId, artist, year, themes, genre, region, popularity, tier }) => ({
   recordingId,
   songId,
   artist,
@@ -17,6 +17,8 @@ const entries = tracks.map(({ recordingId, songId, artist, year, themes, genre, 
   themes,
   genre,
   region,
+  ...(popularity !== undefined ? { popularity } : {}),
+  ...(tier !== undefined ? { tier } : {}),
 }))
 const full = (recordings: typeof tracks) => ({ schemaVersion: 1, recordings })
 const searchRows = tracks.map((r) => [r.title, r.album, r.version])

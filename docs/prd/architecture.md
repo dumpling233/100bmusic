@@ -27,8 +27,8 @@
 | 层次 | 实现与职责 |
 | --- | --- |
 | [曲库](modules/catalog.md) | `data/recordings.csv`、`data/albums.json` 和 `data/latest.json` 由 Go 1.25 命令行导入器读取。`tools/internal/catalog` 在可重建的 SQLite 中校验、关联专题、地区、流派及 Apple Music 单曲编号并发布版本化 JSON。 |
-| [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。CSS 动画、Tailwind、SVG 与本地字体负责呈现，Zustand 管理会话。`main.tsx` 切换页面，`Navigation.tsx` 与 `navigation.css` 提供底部四项导航和图鉴子导航。 |
-| [概率与成长](modules/discovery.md) | `game.ts` 计算概率、经验、货架和宝箱，`trophies.ts` 计算奖杯，`PlayerPanel.tsx` 展示概率规则、主页经验条增量/升级宝箱播报动画、宝箱直领飞包动画、独立奖杯页和市场，`supply.css` 控制响应式货架，`packInfo.ts` 保存展示信息。 |
+| [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。`packMesh3d.ts`、`Pack3D.tsx`、`ChestFly3D.tsx` 提供零依赖自定义 WebGL 3D 枕形铝箔卡包、各向异性金属高光、可拖拽 3D 旋转/顶部撕封拆包粒子与全屏 3D 宝箱飞包动画（无 WebGL 自动降级 CSS/DOM）。`main.tsx` 切换页面，`Navigation.tsx` 提供底部四项导航（含市场可领红点徽标）与图鉴子导航。 |
+| [概率与成长](modules/discovery.md) | `game.ts` 计算对齐 100B VTubers 的九档概率（`N..SEC`）、经验、货架、10 级黄金补给、市场可领计数及卡包回收兑换定价，`trophies.ts` 计算 15 项奖杯，`PlayerPanel.tsx` 与 `PackExchange.tsx` 展示概率规则、主页经验条动画、3D 宝箱直领飞包、独立奖杯页、免费补给市场与卡包回收/一键置换商店。 |
 | [收藏室与本地备份](modules/room.md) | `Room.tsx` 按需加载，失败时保留导航并提供重新加载入口。它管理七个栏目，`Playlists.tsx`、`playlistPage.ts`、`PlaylistActions.tsx`、`tracks.ts` 和 `QueuePlayer.tsx` 管理歌单与试听队列，`Showcase.tsx` 按当前录音和目标推导报告与纪念卡，`MedalBook.tsx` 与 `achievements.ts` 计算和展示勋章，`TopicBrowser.tsx` 和开包事务通过 `topics.ts` 共用筛选条件，`Artists.tsx` 展示歌手和心愿，`History.tsx` 查看开包明细，`SaveManager.tsx` 提供导入导出，`backup.ts` 校验和合并文件。 |
 | 本地持久化 | `web/src/library.ts` 通过 Dexie 读写 IndexedDB。浏览器只读取精选目录，不连接 SQLite。 |
 | 需求治理 | `.agent/skills/prd-keeper/`、`docs/prd/` 及三个根入口用于需求与变更追踪。 |
@@ -70,7 +70,7 @@ V0.9 新增曲库索引 v2，继续发布兼容整库 v1。IndexedDB 仍为 v5�
 
 V0.10 在整库 v1 和索引 v2 同步发布可选的 `latest` 录音 ID 数组。读取时验证去重和归属，浏览器用集合筛选当前上新。只更新清单时不改变详情和搜索文件哈希。数据库与备份格式不变。批量导入、缓存和万条增量验证见[曲库](modules/catalog.md)，验证脚本在 `.temp/` 下独立生成并清理测试快照。
 
-V0.11 增加可选的 `coverArt` 引用，仅随完整录音和专辑目标发布，保留现有 ID、数据库和备份格式。`skyField.ts` 仅在初次显示和尺寸变化时绘制两张星尘位图。`Sky.tsx` 通过 CSS 位移和透明度动画实现漂浮与闪烁，静置时没有持续的脚本帧循环。鼠标移动时按帧合并视差更新，离屏、隐藏、打开弹窗或拆封时暂停循环装饰。歌单用索引与检索列筛选，每页 30 首，播放器另取当前录音详情。
+V0.12 在 CSV 末尾新增可选第 13～14 列 `popularity`（`1..200` 整数热度评分）和 `tier`（`N / UC / R / SR / SSR / UR / SP / SSP / SEC` 九档基准评级），由 Go 写入 SQLite `recording_ratings` 表并随 v1 整库与 v2 轻索引同步发布（兼容 9/10/12 列旧 CSV，不改变原有 ID 与数据库版本 5）。抽卡事务按包种与 `tier` 建 `O(1)` 分桶池匹配同档热门曲目；本地成长表新增 `goldSupplyAt` 与 `tickets` 免费兑换券，读取旧存档和 v1/v2 备份时自动补齐 5→9 档计数与新增字段。主页升级为自定义 WebGL 3D 箔包（`packMesh3d.ts` / `Pack3D.tsx`）与全屏 3D 宝箱飞包（`ChestFly3D.tsx`），并将四大主题曲库同步扩充至与日语前 200 热门音乐人同一量级。
 
 ## 权限、部署与扩展边界
 

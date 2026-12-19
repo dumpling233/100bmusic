@@ -28,12 +28,33 @@
   .reveal-fx:not([data-grade='SR'])::after {
     animation-delay: 390ms;
   }
-  .reveal-fx[data-grade='UR']::after {
+  .reveal-fx:is([data-grade='UR'], [data-grade='SP'], [data-grade='SSP'], [data-grade='SEC'])::after {
     color: #98fff3;
     box-shadow:
       0 0 16px currentColor,
       0 0 28px #c98bff,
       inset 0 0 8px #fff1b2;
+  }
+  .reveal-fx[data-grade='SP']::after {
+    color: #ff6e9c;
+    box-shadow:
+      0 0 18px #ff548c,
+      0 0 32px #a8325c,
+      inset 0 0 10px #ffd2e2;
+  }
+  .reveal-fx[data-grade='SSP']::after {
+    color: #8f9bff;
+    box-shadow:
+      0 0 18px #7382ff,
+      0 0 34px #4a46b5,
+      inset 0 0 10px #e0e3ff;
+  }
+  .reveal-fx[data-grade='SEC']::after {
+    color: #ffe7a3;
+    box-shadow:
+      0 0 22px #ffd369,
+      0 0 42px #ffb84d,
+      inset 0 0 12px #fff7db;
   }
   .reveal-fx svg {
     width: 100%;
@@ -42,11 +63,14 @@
     fill: white;
     filter: drop-shadow(0 0 3px currentColor);
   }
-  .reveal-fx[data-grade='UR'] g:nth-child(even) {
+  .reveal-fx:is([data-grade='UR'], [data-grade='SSP']) g:nth-child(even) {
     fill: #a3fff9;
   }
-  .reveal-fx[data-grade='UR'] g:nth-child(3n) {
+  .reveal-fx:is([data-grade='UR'], [data-grade='SEC']) g:nth-child(3n) {
     fill: #ffefad;
+  }
+  .reveal-fx[data-grade='SP'] g:nth-child(even) {
+    fill: #ffb3cc;
   }
   .reveal-fx path {
     transform-box: fill-box;

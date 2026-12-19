@@ -1,10 +1,16 @@
 import Dexie from 'dexie'
 import {
   chestPack,
+  emptyCounts,
   gainCard,
+  GOLD_SUPPLY_COOLDOWN_MS,
+  GOLD_SUPPLY_LEVEL,
   level,
   newGame,
+  packExchangeCost,
+  packRecycleValue,
   packSizes,
+  rarities,
   roll,
   shelfPacks,
   shelfSlot,
@@ -48,12 +54,14 @@ export type Recording = {
   coverArt?: string
   genre?: string
   region?: string
+  popularity?: number
+  tier?: Rarity
 }
 
-// 目录常驻字段足以确定录音归属、筛选候选和计算成就。曲名、专辑和试听信息按需读取。
+// 目录常驻字段足以确定录音归属、筛选候选、按热度评级抽卡和计算成就。曲名、专辑和试听信息按需读取。
 export type RecordingIndex = Pick<
   Recording,
-  'recordingId' | 'songId' | 'themes' | 'artist' | 'year' | 'genre' | 'region'
+  'recordingId' | 'songId' | 'themes' | 'artist' | 'year' | 'genre' | 'region' | 'popularity' | 'tier'
 >
 
 export type Owned = {
@@ -100,10 +108,19 @@ function validYear(value: unknown): value is number {
 export function isRecordingIndex(value: unknown): value is RecordingIndex {
   if (!value || typeof value !== 'object') return false
   const r = value as Partial<RecordingIndex>
+  const ratingValid =
+    (r.popularity === undefined && r.tier === undefined) ||
+    (typeof r.popularity === 'number' &&
+      Number.isInteger(r.popularity) &&
+      r.popularity >= 1 &&
+      r.popularity <= 200 &&
+      typeof r.tier === 'string' &&
+      (rarities as readonly string[]).includes(r.tier))
   return (
     [r.songId, r.recordingId, r.artist].every(validText) &&
     validYear(r.year) &&
     ((r.genre === undefined && r.region === undefined) || (validText(r.genre) && validText(r.region))) &&
+    ratingValid &&
     Array.isArray(r.themes) &&
     r.themes.length > 0 &&
     r.themes.every((theme) => themes.includes(theme)) &&
@@ -240,7 +257,15 @@ export async function loadRewards(): Promise<AlbumReward[]> {
 export async function loadGame(): Promise<StoredGame> {
   const stored = await gameStore.get(profile)
   if (!stored) return newGame()
-  return { ...newGame(), ...stored, stock: { ...newGame().stock, ...stored.stock } }
+  const fresh = newGame()
+  return {
+    ...fresh,
+    ...stored,
+    counts: { ...emptyCounts(), ...stored.counts },
+    stock: { ...fresh.stock, ...stored.stock },
+    goldSupplyAt: stored.goldSupplyAt ?? 0,
+    tickets: stored.tickets ?? 0,
+  }
 }
 
 export async function loadMelodies(): Promise<Melody[]> {
@@ -536,23 +561,54 @@ function matchesPack(entry: RecordingIndex, pack: Pack, albumTargets: ReadonlySe
   }
 }
 
-function takeMatchingRecording<T extends RecordingIndex>(
-  pool: T[],
-  pack: Pack,
-  albumTargets: ReadonlySet<string>,
-  random: () => number,
-): T {
-  const matched: number[] = []
-  for (let i = 0; i < pool.length; i++) {
-    if (matchesPack(pool[i], pack, albumTargets)) matched.push(i)
-  }
-  const index = matched.length
-    ? matched[Math.floor(random() * matched.length)]
-    : Math.floor(random() * pool.length)
-  const result = pool[index]
-  pool[index] = pool[pool.length - 1]
-  pool.pop()
+function popRandom<T>(bucket: T[], random: () => number): T {
+  const index = Math.floor(random() * bucket.length)
+  const result = bucket[index]
+  bucket[index] = bucket[bucket.length - 1]
+  bucket.pop()
   return result
+}
+
+type TieredBuckets<T> = { byTier: T[][]; unrated: T[]; count: number }
+
+function buildBuckets<T extends RecordingIndex>(items: T[]): TieredBuckets<T> {
+  const byTier: T[][] = Array.from({ length: rarities.length }, () => [])
+  const unrated: T[] = []
+  for (const item of items) {
+    if (item.tier) byTier[rarities.indexOf(item.tier)].push(item)
+    else unrated.push(item)
+  }
+  return { byTier, unrated, count: items.length }
+}
+
+function popTiered<T extends RecordingIndex>(
+  group: TieredBuckets<T>,
+  rarity: Rarity,
+  random: () => number,
+): T | undefined {
+  if (!group.count) return undefined
+  const target = rarities.indexOf(rarity)
+  if (group.byTier[target].length) {
+    group.count--
+    return popRandom(group.byTier[target], random)
+  }
+  for (let d = 1; d < rarities.length; d++) {
+    const lo = target - d
+    const hi = target + d
+    if (lo >= 0 && group.byTier[lo].length) {
+      group.count--
+      return popRandom(group.byTier[lo], random)
+    }
+    if (hi < rarities.length && group.byTier[hi].length) {
+      group.count--
+      return popRandom(group.byTier[hi], random)
+    }
+  }
+  if (group.unrated.length) {
+    group.count--
+    return popRandom(group.unrated, random)
+  }
+  return undefined
 }
 
 function takeRecording<T extends RecordingIndex>(pool: T[], random: () => number): T {
@@ -808,18 +864,25 @@ async function drawTransaction<T extends RecordingIndex>(
       const parts: LogPart[] = []
       for (const { kind, count } of plan) {
         const title = packLabel(kind, theme, target)
+        // 为当前卡包类型一次性建立按稀有度分桶的 O(1) 抽卡池，兼顾卡包范围与歌曲热度评级。
+        const scopedItems: T[] = []
+        const otherItems: T[] = []
+        for (const item of pool) {
+          if (kind === 'theme' || matchesPack(item, kind, albumTargets)) scopedItems.push(item)
+          else otherItems.push(item)
+        }
+        const scoped = buildBuckets(scopedItems)
+        const other = buildBuckets(otherItems)
         let start = batch.length
         let xp = game.xp
         let packsInLog = 0
         for (let i = 0; i < count; i++) {
-          const size = kind === 'theme' ? Math.min(packSizes.theme, pool.length) : packSizes[kind]
+          const remainingCount = scoped.count + other.count
+          const size = kind === 'theme' ? Math.min(packSizes.theme, remainingCount) : packSizes[kind]
           for (let j = 0; j < size; j++) {
             const rarity = roll(game, kind, random)
-            if (kind === 'theme' || (rarity !== 'N' && pool.length)) {
-              const entry =
-                kind === 'theme'
-                  ? takeRecording(pool, random)
-                  : takeMatchingRecording(pool, kind, albumTargets, random)
+            if (kind === 'theme' || (rarity !== 'N' && scoped.count + other.count > 0)) {
+              const entry = (popTiered(scoped, rarity, random) ?? popTiered(other, rarity, random))!
               const { recordingId } = entry
               records.push({ recordingId, collectedAt, rarity, favorite: false })
               seen.add(recordingId)
@@ -842,6 +905,14 @@ async function drawTransaction<T extends RecordingIndex>(
             start = batch.length
             xp = game.xp
             packsInLog = 0
+          }
+        }
+        // 多包连开且存在多种包类型时，将本包未抽走的录音回写到 pool 供下一类型使用。
+        if (plan.length > 1) {
+          pool.length = 0
+          for (const g of [scoped, other]) {
+            for (const b of g.byTier) for (const item of b) pool.push(item)
+            for (const item of g.unrated) pool.push(item)
           }
         }
       }
@@ -896,6 +967,84 @@ export function claimSupply(now = Date.now()): Promise<void> {
     if (!Number.isSafeInteger(now) || now < game.supplyAt) throw new ClaimError('补给尚未到达。')
     game.stock.basic += 5
     game.supplyAt = now + 5 * 60_000
+  })
+}
+
+export function claimGoldSupply(now = Date.now()): Promise<void> {
+  return updateInventory((game) => {
+    if (level(game) < GOLD_SUPPLY_LEVEL) throw new ClaimError(`达到 ${GOLD_SUPPLY_LEVEL} 级后解锁黄金包补给。`)
+    if (!Number.isSafeInteger(now) || now < game.goldSupplyAt) throw new ClaimError('黄金包补给冷却中。')
+    game.stock.gold += 1
+    game.goldSupplyAt = now + GOLD_SUPPLY_COOLDOWN_MS
+  })
+}
+
+export function recyclePacks(
+  selection: Partial<Record<StockPack, number>>,
+): Promise<{ recycled: number; gainedTickets: number }> {
+  return updateInventory((game) => {
+    let recycled = 0
+    let gainedTickets = 0
+    for (const kind of stockPacks) {
+      const qty = selection[kind] ?? 0
+      if (!qty) continue
+      if (!Number.isSafeInteger(qty) || qty < 0) throw new ClaimError('回收数量无效。')
+      if (game.stock[kind] < qty) throw new ClaimError(`${stockInfo[kind].label}包库存不足。`)
+      game.stock[kind] -= qty
+      recycled += qty
+      gainedTickets += qty * packRecycleValue[kind]
+    }
+    if (!recycled) throw new ClaimError('请选择要回收的卡包。')
+    game.tickets += gainedTickets
+    return { recycled, gainedTickets }
+  })
+}
+
+export function exchangePacks(
+  target: StockPack,
+  count: number,
+): Promise<{ spentTickets: number; received: number }> {
+  return updateInventory((game) => {
+    if (!Object.hasOwn(packExchangeCost, target)) throw new ClaimError('未知目标卡包。')
+    if (!Number.isSafeInteger(count) || count < 1) throw new ClaimError('兑换数量无效。')
+    const spentTickets = packExchangeCost[target] * count
+    if (game.tickets < spentTickets) throw new ClaimError('唱片兑换券不足。')
+    game.tickets -= spentTickets
+    game.stock[target] += count
+    return { spentTickets, received: count }
+  })
+}
+
+export function convertAllPacksTo(target: StockPack): Promise<{
+  recycledPacks: number
+  gainedTickets: number
+  received: number
+  spentTickets: number
+  remainingTickets: number
+}> {
+  return updateInventory((game) => {
+    if (!Object.hasOwn(packExchangeCost, target)) throw new ClaimError('未知目标卡包。')
+    let recycledPacks = 0
+    let gainedTickets = 0
+    for (const kind of stockPacks) {
+      if (kind === target) continue
+      const qty = game.stock[kind]
+      if (qty > 0) {
+        recycledPacks += qty
+        gainedTickets += qty * packRecycleValue[kind]
+      }
+    }
+    const totalTickets = game.tickets + gainedTickets
+    const cost = packExchangeCost[target]
+    const received = Math.floor(totalTickets / cost)
+    if (received < 1) throw new ClaimError(`其余卡包与兑换券合计 ${totalTickets} 券，不足兑换 1 包（需 ${cost} 券）。`)
+    for (const kind of stockPacks) {
+      if (kind !== target) game.stock[kind] = 0
+    }
+    const spentTickets = received * cost
+    game.tickets = totalTickets - spentTickets
+    game.stock[target] += received
+    return { recycledPacks, gainedTickets, received, spentTickets, remainingTickets: game.tickets }
   })
 }
 

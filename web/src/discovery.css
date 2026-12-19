@@ -525,21 +525,27 @@
   font-size: 15px;
 }
 .rank-counts {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
   gap: 6px;
   margin: 15px 0;
 }
 .rank-counts span {
-  flex: 1;
-  padding: 9px 0;
+  padding: 9px 2px;
   text-align: center;
   border-radius: 11px;
   background: #ffffff09;
-  font-size: 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 .rank-counts b {
   display: block;
-  font-size: 16px;
+  font-size: 14px;
+}
+@media (max-width: 680px) {
+  .rank-counts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .trophy-page {
   width: min(92%, 880px);

@@ -63,7 +63,7 @@ it('老存档只显示成长统计，空记录不推算历史明细，空存档�
   expect(host.textContent).toContain('33.3%')
   act(() => update({ game: newGame() }))
   expect(Array.from(host.querySelectorAll('.history-stats li small'), (el) => el.textContent)).toEqual(
-    Array(5).fill('0%'),
+    Array(9).fill('0%'),
   )
 })
 
@@ -134,15 +134,15 @@ it('按批次翻页和筛选，显示整批结果，下架的卡片没有误导�
   expect(host.querySelectorAll('article')).toHaveLength(8)
 })
 
-it('只有 SR、SSR、UR 在翻面时附加装饰层，各档星光数量递增', () => {
+it('只有 SR 及以上在翻面时附加装饰层，各档星光数量递增', () => {
   for (const [index, rarity] of rarities.entries()) {
     act(() => root.render(<RevealFx rarity={rarity} />))
-    if (index < 2) {
+    if (index < 3) {
       expect(host.children).toHaveLength(0)
       continue
     }
     expect(host.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
     expect(host.firstElementChild?.getAttribute('data-grade')).toBe(rarity)
-    expect(host.querySelectorAll('path')).toHaveLength([4, 7, 10][index - 2])
+    expect(host.querySelectorAll('path')).toHaveLength([4, 6, 8, 9, 10, 10][index - 3])
   }
 })

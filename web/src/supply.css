@@ -110,6 +110,385 @@
   text-align: center;
   text-wrap: balance;
 }
+.market-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: #171429cc;
+  border: 1px solid #c9b8ff26;
+}
+.market-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #bab2d4;
+}
+.market-tabs button[aria-pressed='true'] {
+  color: #1c1230;
+  background: linear-gradient(112deg, #b39eff, #dfb7ff);
+  box-shadow: 0 3px 14px #9d7dff3d;
+}
+.market-tabs b {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #23163b33;
+}
+.fixed-supplies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.gold-supply {
+  color: #ffe3ab;
+  border-color: #ffcf8252;
+  background: linear-gradient(125deg, #ffbe5c26, #281b1a66);
+}
+.gold-supply svg {
+  color: #ffd37a;
+}
+.gold-supply button {
+  background: linear-gradient(115deg, #ffda91, #ffba63);
+  color: #291808;
+}
+.gold-supply.is-locked {
+  border-color: #ffcf8224;
+  background: linear-gradient(125deg, #ffbe5c0f, #1a162a88);
+}
+.supply-board .shelf button[data-frame='blue'] {
+  border-color: #79caff48;
+}
+.supply-board .shelf button[data-frame='purple'] {
+  border-color: #d7a6ff52;
+}
+.supply-board .shelf button[data-frame='gold'] {
+  border-color: #ffcf8268;
+  box-shadow: inset 0 0 18px #ffcf8214;
+}
+.shelf-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1b122e;
+  background: color-mix(in srgb, var(--pack-tint, #d2b6ff) 86%, #fff);
+}
+.shelf-action.is-claimed {
+  color: #96ebca;
+  background: #56e2b11a;
+  border: 1px solid #56e2b144;
+}
+.supply-board .shelf button:disabled:not(.supply-taken) .shelf-action {
+  background: #ffffff18;
+  color: #b7b0cd;
+}
+/* 卡包回收与兑换商店 */
+.exchange-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.exchange-wallet {
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid #ffd5884a;
+  background: linear-gradient(120deg, #ffbe5c1e, #7b5cff16);
+}
+.wallet-balance {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wallet-balance svg {
+  color: #ffda8b;
+  flex-shrink: 0;
+}
+.wallet-balance strong {
+  display: block;
+  font-size: 16px;
+  color: #ffefc8;
+}
+.exchange-convert-card,
+.exchange-section {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid #cabaef28;
+  background: #171429b8;
+}
+.exchange-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.exchange-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  color: #f3ecff;
+}
+.exchange-head h2 svg {
+  color: var(--lilac);
+}
+.exchange-head span {
+  font-size: 12px;
+  color: #b3aad0;
+}
+.quick-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.quick-target-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e4dcfa;
+  border: 1px solid color-mix(in srgb, var(--pack-tint) 36%, transparent);
+  background: color-mix(in srgb, var(--pack-tint) 11%, #1b1730);
+}
+.quick-target-pill b {
+  font-size: 11px;
+  color: var(--pack-tint);
+}
+.quick-target-pill[aria-pressed='true'] {
+  color: #19112b;
+  background: var(--pack-tint);
+  border-color: #fff8;
+}
+.quick-target-pill[aria-pressed='true'] b {
+  color: #271541;
+}
+.convert-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.convert-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #cbc2e4;
+}
+.convert-select select {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #c9b9ff38;
+  background: #231e3b;
+  color: #f4efff;
+}
+.convert-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff07;
+  border: 1px solid #ffffff14;
+}
+.convert-preview img {
+  height: 54px;
+  width: auto;
+  transform: rotate(-6deg);
+}
+.convert-preview strong {
+  display: block;
+  font-size: 14.5px;
+  color: #fff3d2;
+}
+.convert-all-btn {
+  width: 100%;
+  height: 46px;
+  font-size: 15px;
+  min-width: 0;
+}
+.convert-all-btn:disabled {
+  opacity: 0.45;
+  transform: none;
+  filter: none;
+}
+.exchange-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #48dbab18;
+  border: 1px solid #6be8be4a;
+  color: #a4f3d7;
+  font-size: 13px;
+}
+.exchange-notice span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.exchange-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #a4f3d724;
+  border: 1px solid #a4f3d755;
+  color: #e6fff6;
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.exchange-empty {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--sub);
+}
+.recycle-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.recycle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--pack-tint) 32%, transparent);
+  background: #ffffff05;
+}
+.recycle-row img {
+  height: 46px;
+  transform: rotate(-5deg);
+}
+.recycle-info {
+  min-width: 0;
+  flex: 1;
+}
+.recycle-info strong {
+  display: block;
+  font-size: 14px;
+  color: #f3ecff;
+}
+.recycle-info strong b {
+  color: var(--pack-tint);
+}
+.recycle-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.recycle-btns button {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #c5adff1a;
+  border: 1px solid #c5adff3a;
+  color: #e6dcff;
+  white-space: nowrap;
+}
+.recycle-btns button.recycle-all {
+  background: #ffcf821f;
+  border-color: #ffcf824d;
+  color: #ffe2ad;
+}
+.exchange-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.exchange-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--pack-tint) 35%, transparent);
+  background: radial-gradient(ellipse at top, color-mix(in srgb, var(--pack-tint) 11%, transparent), #ffffff04);
+}
+.exchange-item-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.exchange-item-top img {
+  height: 52px;
+  transform: rotate(-5deg);
+}
+.exchange-item-top strong {
+  display: block;
+  font-size: 14px;
+  color: var(--pack-tint);
+}
+.exchange-cost {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe3ab;
+}
+.exchange-item-actions {
+  display: flex;
+  gap: 6px;
+}
+.exchange-item-actions button {
+  flex: 1;
+  height: 32px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1c1230;
+  background: color-mix(in srgb, var(--pack-tint) 84%, #fff);
+}
+.exchange-item-actions button.exchange-max {
+  color: #ffe6b2;
+  background: #ffcf8222;
+  border: 1px solid #ffcf8255;
+}
+.exchange-item-actions button:disabled {
+  opacity: 0.35;
+  background: #ffffff18;
+  color: #b4acc9;
+}
+@media (max-width: 760px) {
+  .fixed-supplies,
+  .recycle-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .supply-market .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exchange-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .supply-market [role='alert'] {
   margin-top: 12px;
   color: #ffc0db;

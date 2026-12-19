@@ -21,7 +21,7 @@ import { coverSource } from './covers'
 import type { Recording, Owned } from './library'
 import { colors } from './packInfo'
 import { packs } from './themes'
-import { indexGallery, orderGallery, searchGallery } from './galleryIndex'
+import { countGalleryTiers, indexGallery, orderGallery, searchGallery } from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
 import { recordingIndex, useSession, like, likeMelody, wish } from './session'
 import { Melodies } from './Melodies'
@@ -54,6 +54,11 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
   const { data: columns, status: searchStatus } = useSearchColumns(!melodiesMode && !!query.trim())
   const index = useMemo(() => indexGallery(catalog, columns), [catalog, columns])
   const gallery = useMemo(() => orderGallery(index, owned), [index, owned])
+  const baseRows = useMemo(() => {
+    const rows = searchGallery(gallery, query, packs[theme].id, '', filter)
+    return latestOnly ? rows.filter(({ record }) => latest.has(record.recordingId)) : rows
+  }, [gallery, query, theme, filter, latest, latestOnly])
+  const tierCounts = useMemo(() => countGalleryTiers(baseRows), [baseRows])
   const results = useMemo(
     () => {
       const rows = searchGallery(gallery, query, packs[theme].id, grade, filter)
@@ -159,25 +164,6 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
             </div>
             <section className="library-selects">
               <label className="choose-theme">
-                <Disc3 size={16} />
-                <select
-                  aria-label="按稀有度筛选录音"
-                  value={grade}
-                  onChange={(e) => {
-                    setGrade(e.target.value)
-                    setPage(1)
-                  }}
-                >
-                  <option value="">全部等级</option>
-                  {rarities.map((r) => (
-                    <option value={r} key={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={16} />
-              </label>
-              <label className="choose-theme">
                 <LayoutGrid size={16} />
                 <select
                   aria-label="按主题筛选"
@@ -196,6 +182,35 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
                 <ChevronDown size={16} />
               </label>
             </section>
+          </div>
+          <div className="tier-pills" role="group" aria-label="按稀有度筛选录音">
+            <button
+              type="button"
+              className="tier-pill tier-all"
+              aria-pressed={grade === ''}
+              onClick={() => {
+                setGrade('')
+                setPage(1)
+              }}
+            >
+              全部 <b>{baseRows.length}</b>
+            </button>
+            {rarities.map((r) => (
+              <button
+                type="button"
+                key={r}
+                className="tier-pill"
+                data-tier={r}
+                aria-pressed={grade === r}
+                style={{ '--tier-color': colors[r] } as CSSProperties}
+                onClick={() => {
+                  setGrade(grade === r ? '' : r)
+                  setPage(1)
+                }}
+              >
+                {r} <b>{tierCounts[r]}</b>
+              </button>
+            ))}
           </div>
           {searchStatus ?? (
             <>
@@ -382,10 +397,17 @@ export function Details({
             <div className="eyebrow">
               <Disc3 size={15} />
               {entry ? '已收集' : '未收集'}
-              {entry?.rarity && (
-                <span className="detail-grade" style={{ '--grade-color': colors[entry.rarity] } as CSSProperties}>
-                  {entry.rarity}
+              {(entry?.rarity ?? record.tier) && (
+                <span
+                  className="detail-grade"
+                  data-tier={entry?.rarity ?? record.tier}
+                  style={{ '--grade-color': colors[(entry?.rarity ?? record.tier)!] } as CSSProperties}
+                >
+                  {entry?.rarity ?? record.tier}
                 </span>
+              )}
+              {record.popularity !== undefined && (
+                <span className="detail-pop">热度 {record.popularity}</span>
               )}
             </div>
             <h2>{record.title}</h2>

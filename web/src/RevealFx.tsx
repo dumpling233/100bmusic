@@ -17,8 +17,8 @@ const glints = [
 ]
 
 export function RevealFx({ rarity }: { rarity: Rarity }) {
-  if (rarity === 'N' || rarity === 'R') return null
-  const count = { SR: 4, SSR: 7, UR: 10 }[rarity]
+  if (rarity === 'N' || rarity === 'UC' || rarity === 'R') return null
+  const count = { SR: 4, SSR: 6, UR: 8, SP: 9, SSP: 10, SEC: 10 }[rarity]
   return (
     <div className="reveal-fx" data-grade={rarity} aria-hidden="true" style={{ color: colors[rarity] }}>
       <svg viewBox="0 0 140 200">

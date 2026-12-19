@@ -18,12 +18,21 @@ export function Card({
   rarity?: Rarity
 }) {
   const rarity = locked ? undefined : earnedRarity
-  const color = rarity ? colors[rarity] : packs.find((p) => p.id === record.themes[0])!.tint
+  const lockedTier = locked ? record.tier : undefined
+  const color = rarity ? colors[rarity] : lockedTier ? colors[lockedTier] : packs.find((p) => p.id === record.themes[0])!.tint
   return (
     <CardFace className={'music-card' + (locked ? ' locked' : '')} grade={rarity} color={color}>
       <div className="card-meta">
         <span>
-          {rarity ? <b className="card-rank">{rarity}</b> : <Disc3 />}
+          {rarity ? (
+            <b className="card-rank">{rarity}</b>
+          ) : lockedTier ? (
+            <b className="card-rank locked-tier" data-tier={lockedTier}>
+              {lockedTier}
+            </b>
+          ) : (
+            <Disc3 />
+          )}
           {record.version}
         </span>
         {locked ? (

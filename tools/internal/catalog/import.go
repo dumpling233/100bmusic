@@ -16,6 +16,8 @@ import (
 var columns = []string{"songId", "recordingId", "title", "artist", "album", "year", "track", "version", "theme"}
 var withApple = append(slices.Clone(columns), "appleMusic")
 var withTopics = append(slices.Clone(withApple), "genre", "region")
+var withRating = append(slices.Clone(withTopics), "popularity", "tier")
+var validTiers = []string{"N", "UC", "R", "SR", "SSR", "UR", "SP", "SSP", "SEC"}
 var appleSong = regexp.MustCompile(`^[a-z]{2}/[1-9][0-9]{0,17}$`)
 
 type recording struct {
@@ -32,11 +34,25 @@ type recording struct {
 	Genre       string   `json:"genre,omitempty"`
 	Region      string   `json:"region,omitempty"`
 	CoverArt    string   `json:"coverArt,omitempty"`
+	Popularity  int      `json:"popularity,omitempty"`
+	Tier        string   `json:"tier,omitempty"`
 }
 
 func parseRow(fields []string) (recording, string, error) {
-	var song, genre, region string
-	if len(fields) == len(withTopics) {
+	var song, genre, region, tier string
+	var popularity int
+	if len(fields) == len(withRating) {
+		popVal, err := strconv.Atoi(strings.TrimSpace(fields[12]))
+		if err != nil || popVal < 1 || popVal > 200 {
+			return recording{}, "", errors.New("popularity 需要 1 到 200 的整数")
+		}
+		tier = strings.TrimSpace(fields[13])
+		if !slices.Contains(validTiers, tier) {
+			return recording{}, "", fmt.Errorf("未知稀有度等级 %q", tier)
+		}
+		popularity = popVal
+	}
+	if len(fields) >= len(withTopics) {
 		genre = strings.TrimSpace(fields[10])
 		region = strings.TrimSpace(fields[11])
 		if !validText(genre) || !validText(region) || !utf8.ValidString(genre+region) ||
@@ -73,7 +89,7 @@ func parseRow(fields []string) (recording, string, error) {
 	return recording{
 		SongID: fields[0], RecordingID: fields[1], Title: fields[2],
 		Artist: fields[3], Album: fields[4], Year: year, Track: track, Version: fields[7], AppleMusic: song,
-		Genre: genre, Region: region,
+		Genre: genre, Region: region, Popularity: popularity, Tier: tier,
 	}, theme, nil
 }
 
@@ -86,8 +102,8 @@ func importCSV(tx *sql.Tx, input io.Reader) error {
 		return fmt.Errorf("读取 CSV 表头失败：%w", err)
 	}
 	header[0] = strings.TrimPrefix(header[0], "\ufeff")
-	if !slices.Equal(header, columns) && !slices.Equal(header, withApple) && !slices.Equal(header, withTopics) {
-		return fmt.Errorf("CSV 表头应为 %s，可在末尾增加 appleMusic 或 appleMusic,genre,region", strings.Join(columns, ","))
+	if !slices.Equal(header, columns) && !slices.Equal(header, withApple) && !slices.Equal(header, withTopics) && !slices.Equal(header, withRating) {
+		return fmt.Errorf("CSV 表头应为 %s，可在末尾增加 appleMusic、genre,region 或 popularity,tier", strings.Join(columns, ","))
 	}
 	if _, err = tx.Exec(`
 		CREATE TABLE IF NOT EXISTS recordings (
@@ -107,6 +123,11 @@ func importCSV(tx *sql.Tx, input io.Reader) error {
 			recording_id TEXT PRIMARY KEY REFERENCES recordings(recording_id),
 			genre TEXT NOT NULL, region TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS recording_ratings (
+			recording_id TEXT PRIMARY KEY REFERENCES recordings(recording_id),
+			popularity INTEGER NOT NULL, tier TEXT NOT NULL
+		);
+		DELETE FROM recording_ratings;
 		DELETE FROM recording_topics;
 		DELETE FROM apple_songs;
 		DELETE FROM recording_themes;
@@ -163,16 +184,23 @@ func importCSV(tx *sql.Tx, input io.Reader) error {
 				return fmt.Errorf("CSV 第 %d 行：写入分类失败：%w", line, err)
 			}
 		}
+		if count == 1 && r.Tier != "" {
+			if _, err := tx.Exec("INSERT INTO recording_ratings (recording_id, popularity, tier) VALUES (?, ?, ?)", r.RecordingID, r.Popularity, r.Tier); err != nil {
+				return fmt.Errorf("CSV 第 %d 行：写入热度评级失败：%w", line, err)
+			}
+		}
 		if count == 0 {
 			// A duplicate may add another theme, but must not silently change the recording.
 			var same bool
 			err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM recordings
 				LEFT JOIN apple_songs USING (recording_id)
-				LEFT JOIN recording_topics USING (recording_id) WHERE
+				LEFT JOIN recording_topics USING (recording_id)
+				LEFT JOIN recording_ratings USING (recording_id) WHERE
 				recording_id = ? AND song_id = ? AND title = ? AND artist = ? AND album = ?
 				AND year = ? AND track = ? AND version = ? AND coalesce(song_ref, '') = ?
-				AND coalesce(genre, '') = ? AND coalesce(region, '') = ?)`,
-				append(values, r.AppleMusic, r.Genre, r.Region)...).Scan(&same)
+				AND coalesce(genre, '') = ? AND coalesce(region, '') = ?
+				AND coalesce(popularity, 0) = ? AND coalesce(tier, '') = ?)`,
+				append(values, r.AppleMusic, r.Genre, r.Region, r.Popularity, r.Tier)...).Scan(&same)
 			if err != nil {
 				return err
 			}

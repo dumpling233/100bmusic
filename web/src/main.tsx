@@ -30,7 +30,7 @@ import { chime } from './sound'
 import { stopMelody } from './melody'
 import { useSession, recordingIndex, update, startSession, setSound, likeMelody } from './session'
 import type { Recording, Theme } from './library'
-import type { Melody } from './game'
+import { marketClaimableCount, type Melody } from './game'
 import '@fontsource/space-grotesk/latin-500.css'
 import '@fontsource/space-grotesk/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
@@ -116,7 +116,7 @@ function Help() {
           存档管理」导出备份。
         </p>
       </div>
-      <footer>100B MUSIC　/　V0.11</footer>
+      <footer>100B MUSIC　/　V0.12</footer>
     </div>
   )
 }
@@ -148,7 +148,13 @@ function Logo() {
 
 function App() {
   const catalog = useSession(recordingIndex)
-  const { albums, rewards, owned, melodies, batch, loadingError, error, sound, busy } = useSession()
+  const { albums, rewards, owned, melodies, batch, loadingError, error, sound, busy, game } = useSession()
+  const [navNow, setNavNow] = useState(Date.now)
+  useEffect(() => {
+    const id = window.setInterval(() => setNavNow(Date.now()), 15_000)
+    return () => window.clearInterval(id)
+  }, [])
+  const marketCount = marketClaimableCount(game, navNow)
   const [page, setPage] = useState<Page>('packs')
   const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
   const [libraryMode, setLibraryMode] = useState(false)
@@ -341,7 +347,7 @@ function App() {
         </div>
       )}
       {ready && !loadingError && (
-        <GameNav page={page} busy={busy} go={go} reward={!!available} />
+        <GameNav page={page} busy={busy} go={go} reward={!!available} marketCount={marketCount} />
       )}
       {residentRecord && (
         <DetailOverlay

@@ -5,6 +5,7 @@ import { drawPacks, loadProfile, parseAlbums, parseCatalog, toggleWish } from '.
 import { mergeBackup, parseBackupFile, serializeBackup } from './backup'
 import { matchesTopic, decadeOf, type Facets } from './topics'
 import { newGame } from './game'
+import { HISTORY_LIMIT } from './profile'
 
 const catalog = parseCatalog(data)
 const albums = parseAlbums(data, catalog)
@@ -50,7 +51,7 @@ it('组合专题和旧主题互不干扰，收齐后不重复结算，明细与�
   expect(new Set(drawn)).toEqual(new Set(candidates.map((r) => r.recordingId)))
   expect(before.wishes).toHaveLength(0)
   expect(before.game.stock.basic).toBe(newGame().stock.basic)
-  expect(before.history).toHaveLength(Math.ceil(candidates.length / 3))
+  expect(before.history).toHaveLength(Math.min(HISTORY_LIMIT, Math.ceil(candidates.length / 3)))
   expect((await choose()).batch).toEqual([])
   expect(await loadProfile()).toEqual(before)
   expect(parseBackupFile(serializeBackup(before), catalog, albums).snapshot).toEqual(before)

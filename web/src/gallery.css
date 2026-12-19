@@ -174,3 +174,84 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.tier-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 16px;
+}
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid color-mix(in srgb, var(--tier-color, #cbbfff) 34%, transparent);
+  background: color-mix(in srgb, var(--tier-color, #cbbfff) 10%, #171428);
+  color: var(--tier-color, #ded6f8);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+.tier-pill b {
+  font-weight: 600;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.tier-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--tier-color, #ded6f8);
+}
+.tier-pill[aria-pressed='true'] {
+  background: linear-gradient(120deg, var(--tier-color, #d4bcff), color-mix(in srgb, var(--tier-color, #d4bcff) 65%, #fff));
+  color: #161124;
+  border-color: #fff8;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--tier-color, #d4bcff) 44%, transparent);
+}
+.tier-pill[data-tier='SP'][aria-pressed='true'] {
+  background: linear-gradient(125deg, #b83362, #5e1130);
+  color: #fff2f7;
+  border-color: #ffacc8;
+}
+.tier-pill[data-tier='SSP'][aria-pressed='true'] {
+  background: linear-gradient(125deg, #5652c7, #201a66);
+  color: #f0f2ff;
+  border-color: #b8c0ff;
+}
+.tier-pill[data-tier='SEC'] {
+  background: linear-gradient(135deg, #1b1526, #0d0a17);
+  border-color: #ffe29966;
+  color: #ffe7a3;
+}
+.tier-pill[data-tier='SEC'][aria-pressed='true'] {
+  background: linear-gradient(125deg, #271e35, #0a0812 58%, #3a2a14);
+  color: #ffe9ad;
+  border-color: #ffe7a3;
+  box-shadow: 0 0 16px #ffd36966;
+}
+.detail-pop {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffdfa2;
+  background: #ffcf7f18;
+  border: 1px solid #ffcf7f45;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .tier-pills {
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .tier-pill {
+    height: 27px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}

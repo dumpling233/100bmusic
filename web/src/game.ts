@@ -1,4 +1,4 @@
-export const rarities = ['N', 'R', 'SR', 'SSR', 'UR'] as const
+export const rarities = ['N', 'UC', 'R', 'SR', 'SSR', 'UR', 'SP', 'SSP', 'SEC'] as const
 export type Rarity = (typeof rarities)[number]
 export const scopedStockPacks = [
   'mandarin',
@@ -34,11 +34,16 @@ export type Game = {
   chests: number
   stock: Record<StockPack, number>
   supplyAt: number
+  goldSupplyAt: number
+  tickets: number
   shelfSlot: number
   shelfTaken: number[]
   trophies: string[]
   melodyCount: number
 }
+
+export const GOLD_SUPPLY_LEVEL = 10
+export const GOLD_SUPPLY_COOLDOWN_MS = 60 * 60_000
 
 export const packSizes: Record<Pack, number> = {
   basic: 1,
@@ -60,7 +65,82 @@ export const packSizes: Record<Pack, number> = {
   album: 3,
   theme: 3,
 }
-export const cardXP: Record<Rarity, number> = { N: 1, R: 2, SR: 5, SSR: 10, UR: 32 }
+
+export const packRecycleValue: Record<StockPack, number> = {
+  basic: 1,
+  mix: 3,
+  rare: 3,
+  studio: 4,
+  mega: 8,
+  gold: 10,
+  mandarin: 3,
+  global: 3,
+  asia: 3,
+  scores: 3,
+  jpop: 3,
+  rock: 3,
+  groove: 3,
+  acoustic: 3,
+  retro: 3,
+  fresh: 3,
+  album: 3,
+}
+
+export const packExchangeCost: Record<StockPack, number> = {
+  basic: 2,
+  mix: 4,
+  rare: 4,
+  studio: 6,
+  mega: 10,
+  gold: 12,
+  mandarin: 4,
+  global: 4,
+  asia: 4,
+  scores: 4,
+  jpop: 4,
+  rock: 4,
+  groove: 4,
+  acoustic: 4,
+  retro: 4,
+  fresh: 4,
+  album: 4,
+}
+
+export const cardXP: Record<Rarity, number> = {
+  N: 1,
+  UC: 1,
+  R: 2,
+  SR: 5,
+  SSR: 10,
+  UR: 20,
+  SP: 28,
+  SSP: 32,
+  SEC: 32,
+}
+
+export function emptyCounts(): Record<Rarity, number> {
+  return { N: 0, UC: 0, R: 0, SR: 0, SSR: 0, UR: 0, SP: 0, SSP: 0, SEC: 0 }
+}
+
+export function isURPlus(r: Rarity) {
+  return r === 'UR' || r === 'SP' || r === 'SSP' || r === 'SEC'
+}
+
+export function hasURPlus(counts: Record<Rarity, number>) {
+  return counts.UR + counts.SP + counts.SSP + counts.SEC > 0
+}
+
+export function hasSRPlus(counts: Record<Rarity, number>) {
+  return counts.SR + counts.SSR + hasURPlusCount(counts) > 0
+}
+
+export function hasRPlus(counts: Record<Rarity, number>) {
+  return counts.R + counts.SR + counts.SSR + hasURPlusCount(counts) > 0
+}
+
+function hasURPlusCount(counts: Record<Rarity, number>) {
+  return counts.UR + counts.SP + counts.SSP + counts.SEC
+}
 
 export function emptyStock(): Record<StockPack, number> {
   return {
@@ -88,11 +168,13 @@ export function newGame(): Game {
   return {
     xp: 0,
     opened: 0,
-    counts: { N: 0, R: 0, SR: 0, SSR: 0, UR: 0 },
+    counts: emptyCounts(),
     urMisses: 0,
     chests: 0,
     stock: { ...emptyStock(), basic: 10 },
     supplyAt: 0,
+    goldSupplyAt: 0,
+    tickets: 0,
     shelfSlot: -1,
     shelfTaken: [],
     trophies: [],
@@ -121,28 +203,66 @@ export function gainXP(game: Game, amount: number) {
 // 先以本张发放前的等级处理计数，再入账经验。开包次数由调用方在整包末尾更新。
 export function gainCard(game: Game, rarity: Rarity, pack: Pack = 'basic') {
   game.counts[rarity]++
-  if (rarity === 'UR') game.urMisses = 0
-  else if (pack !== 'gold' && level(game) >= 100 && !game.counts.UR) game.urMisses++
+  if (isURPlus(rarity)) game.urMisses = 0
+  else if (pack !== 'gold' && level(game) >= 100 && !hasURPlus(game.counts)) game.urMisses++
   gainXP(game, cardXP[rarity])
 }
 
-function weighted(n: number, r: number, sr: number, ssr: number, ur: number): Distribution {
-  const total = n + r + sr + ssr + ur
-  return { N: n / total, R: r / total, SR: sr / total, SSR: ssr / total, UR: ur / total }
+function weighted(
+  n: number,
+  uc: number,
+  r: number,
+  sr: number,
+  ssr: number,
+  ur: number,
+  sp: number,
+  ssp: number,
+  sec: number,
+): Distribution {
+  const total = n + uc + r + sr + ssr + ur + sp + ssp + sec
+  return {
+    N: n / total,
+    UC: uc / total,
+    R: r / total,
+    SR: sr / total,
+    SSR: ssr / total,
+    UR: ur / total,
+    SP: sp / total,
+    SSP: ssp / total,
+    SEC: sec / total,
+  }
 }
+
+// 对齐 100B VTubers 九档成长曲线：Lv.1 -> Lv.100 指数平滑过渡，百级后渐近高阶上限。
+const lv1Weights = [1000000, 500000, 300000, 15000, 600, 140, 35, 7, 1] as const
+const lv100Weights = [12000, 9000, 9000, 2500, 240, 60, 20, 5, 1] as const
 
 function ordinary(lv: number): Distribution {
   if (lv <= 100) {
-    const t = (lv - 1) / 99
-    return weighted(40000 * 40 ** -t, 10000 * 20 ** -t, 400 * 4 ** -t, 20 * 2 ** -t, 1)
+    const t = Math.max(0, (lv - 1) / 99)
+    const w = lv1Weights.map((start, i) => start * (lv100Weights[i] / start) ** t)
+    return weighted(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8])
   }
-  // 音乐版的百级后曲线。到 200 级走完与上限差距的 20%，N 与 R 保持 2:1。
+  const at100 = weighted(
+    lv100Weights[0],
+    lv100Weights[1],
+    lv100Weights[2],
+    lv100Weights[3],
+    lv100Weights[4],
+    lv100Weights[5],
+    lv100Weights[6],
+    lv100Weights[7],
+    lv100Weights[8],
+  )
   const t = (lv - 100) / (lv + 300)
-  const SR = (1 - t) * (100 / 1611) + t * 0.1
-  const SSR = (1 - t) * (10 / 1611) + t * 0.01
-  const UR = (1 - t) / 1611 + t * 0.001
-  const R = (1 - SR - SSR - UR) / 3
-  return { N: 2 * R, R, SR, SSR, UR }
+  const SR = (1 - t) * at100.SR + t * 0.1
+  const SSR = (1 - t) * at100.SSR + t * 0.011
+  const UR = (1 - t) * at100.UR + t * 0.003
+  const SP = (1 - t) * at100.SP + t * 0.001
+  const SSP = (1 - t) * at100.SSP + t * 0.00025
+  const SEC = (1 - t) * at100.SEC + t * 0.00005
+  const rest = 1 - SR - SSR - UR - SP - SSP - SEC
+  return { N: rest * 0.4, UC: rest * 0.3, R: rest * 0.3, SR, SSR, UR, SP, SSP, SEC }
 }
 
 function isOrdinaryPack(pack: Pack) {
@@ -151,33 +271,53 @@ function isOrdinaryPack(pack: Pack) {
 
 export function baseOdds(game: Game, pack: Pack): Distribution {
   if (isOrdinaryPack(pack)) return ordinary(level(game))
-  if (pack === 'studio') return weighted(0, 0, 100, 10, 1)
-  if (pack === 'gold') return weighted(0, 0, 0, 95, 5)
-  return weighted(0, 500, 100, 10, 1)
+  // 对齐 100B VTubers 录音室/黄金/稀有(R+)精确权重：
+  // R+: 25000/5000/400/100/40/10/1 (R 81.830%, SR 16.366%, SSR 1.309%, UR 0.327%, SP 0.131%, SSP 0.033%, SEC 0.003%)
+  // 黄金: SSR 80% / UR 20%
+  if (pack === 'studio') return weighted(0, 0, 0, 5000, 400, 100, 40, 10, 1)
+  if (pack === 'gold') return weighted(0, 0, 0, 0, 80, 20, 0, 0, 0)
+  return weighted(0, 0, 25000, 5000, 400, 100, 40, 10, 1)
 }
 
 function initialOdds(game: Game, pack: Pack): Distribution {
   const base = baseOdds(game, pack)
   if (!isOrdinaryPack(pack)) return base
   const { counts, opened } = game
-  if (opened === 0 && rarities.every((r) => !counts[r])) return weighted(1, 0, 0, 0, 0)
+  if (opened === 0 && rarities.every((r) => !counts[r])) return weighted(1, 0, 0, 0, 0, 0, 0, 0, 0)
 
-  if (opened < 2 || counts.SR || counts.SSR || counts.UR) return base
+  if (opened < 2 || hasSRPlus(counts)) return base
 
-  // 第三包开始提升未收集的首张 R+、SR+。先保留高阶份额，剩余空间才给低阶。
+  // 第三包开始提升未收集的首张 R+、SR+。先保留高阶份额，剩余空间按比例分配给 N 与 UC。
   const steps = opened - 1
   const SR = Math.min(0.5, base.SR + steps * 0.02)
-  const room = 1 - base.SSR - base.UR - SR
-  const R = Math.min(room, counts.R ? base.R : Math.min(0.8, base.R + steps * 0.2))
-  return { ...base, SR, R, N: room - R }
+  const highTail = base.SSR + base.UR + base.SP + base.SSP + base.SEC
+  const room = Math.max(0, 1 - highTail - SR)
+  const R = Math.min(room, hasRPlus(counts) ? base.R : Math.min(0.8, base.R + steps * 0.2))
+  const lowRoom = Math.max(0, room - R)
+  const lowSum = base.N + base.UC
+  const N = lowSum > 0 ? lowRoom * (base.N / lowSum) : lowRoom
+  const UC = lowRoom - N
+  return { ...base, N, UC, R, SR }
 }
 
 export function odds(game: Game, pack: Pack): Distribution {
   const base = initialOdds(game, pack)
-  if (pack === 'gold' || level(game) < 100 || game.counts.UR || !game.urMisses) return base
-  const UR = game.urMisses >= 499 ? 1 : Math.min(1, base.UR + game.urMisses / 500)
-  const scale = (1 - UR) / (1 - base.UR)
-  return { N: base.N * scale, R: base.R * scale, SR: base.SR * scale, SSR: base.SSR * scale, UR }
+  if (pack === 'gold' || level(game) < 100 || hasURPlus(game.counts) || !game.urMisses) return base
+  const baseHigh = base.UR + base.SP + base.SSP + base.SEC
+  const targetHigh = game.urMisses >= 499 ? 1 : Math.min(1, baseHigh + game.urMisses / 500)
+  const lowScale = baseHigh < 1 ? (1 - targetHigh) / (1 - baseHigh) : 0
+  const highScale = baseHigh > 0 ? targetHigh / baseHigh : 0
+  return {
+    N: base.N * lowScale,
+    UC: base.UC * lowScale,
+    R: base.R * lowScale,
+    SR: base.SR * lowScale,
+    SSR: base.SSR * lowScale,
+    UR: baseHigh > 0 ? base.UR * highScale : targetHigh,
+    SP: base.SP * highScale,
+    SSP: base.SSP * highScale,
+    SEC: base.SEC * highScale,
+  }
 }
 
 export function roll(game: Game, pack: Pack, random: () => number = Math.random): Rarity {
@@ -188,7 +328,7 @@ export function roll(game: Game, pack: Pack, random: () => number = Math.random)
     end += chances[rarity]
     if (point < end) return rarity
   }
-  return 'UR'
+  return 'SEC'
 }
 
 const themeShelfPool: readonly StockPack[] = ['mandarin', 'global', 'asia', 'scores', 'jpop']
@@ -243,4 +383,16 @@ export function shelfPacks(slot: number): StockPack[] {
   const [theme0, theme1] = pickDistinct(themeShelfPool, slot, 2, 3)
   const [special0, special1] = pickDistinct(specialtyShelfPool, slot, 4, 5)
   return [spec0, spec1, theme0, theme1, special0, special1]
+}
+
+export function marketClaimableCount(game: Game, now = Date.now()): number {
+  let count = 0
+  if (now >= game.supplyAt) count++
+  if (level(game) >= GOLD_SUPPLY_LEVEL && now >= game.goldSupplyAt) count++
+  if (level(game) >= 2) {
+    const slot = shelfSlot(now)
+    const taken = slot === game.shelfSlot ? game.shelfTaken.length : 0
+    count += Math.max(0, 6 - taken)
+  }
+  return count
 }

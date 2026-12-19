@@ -196,7 +196,8 @@ async function openCatalog<T extends object>(
     return {
       async network() {
         const run = (child: AbortSignal) => download(store, url, child, read, options, !remote)
-        const data = await (source === 'static' && !sharded ? run(signal) : within(signal, 4000, run))
+        const timeoutMs = source === 'remote' ? 4000 : 12000
+        const data = await (source === 'static' && !sharded ? run(signal) : within(signal, timeoutMs, run))
         checkAbort(signal)
         return { ...data, source }
       },

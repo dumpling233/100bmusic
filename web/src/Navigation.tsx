@@ -19,9 +19,10 @@ type Props = {
   go: (page: Page) => void
   busy: boolean
   reward: boolean
+  marketCount?: number
 }
 
-export function GameNav({ page, go, busy, reward }: Props) {
+export function GameNav({ page, go, busy, reward, marketCount = 0 }: Props) {
   const active = page === 'albums' || page === 'room' ? 'collection' : page
   return (
     <nav className="game-nav" aria-label="游戏导航">
@@ -30,6 +31,11 @@ export function GameNav({ page, go, busy, reward }: Props) {
           <Icon aria-hidden="true" />
           {title}
           {id === 'collection' && reward && <i className="nav-dot" aria-hidden="true" />}
+          {id === 'supply' && marketCount > 0 && (
+            <span className="nav-badge" aria-label={'市场有 ' + marketCount + ' 项可领取'}>
+              {marketCount}
+            </span>
+          )}
         </button>
       ))}
     </nav>

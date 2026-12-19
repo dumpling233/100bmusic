@@ -1,4 +1,4 @@
-import { newGame, rarities, type Melody, type Rarity } from './game'
+import { emptyCounts, hasURPlus, newGame, rarities, type Melody, type Rarity } from './game'
 import type { Album, Owned, RecordingIndex } from './library'
 import { appendUniqueItems, isPlaylistItem, isPlaylistName, itemKey } from './playlist'
 import { HISTORY_LIMIT, type Snapshot } from './profile'
@@ -11,6 +11,7 @@ const maxSeed = 0xffffffff
 const gameFields = [...Object.keys(newGame()), 'melodySalt']
 const stockFields = Object.keys(newGame().stock)
 const coreStockFields = ['basic', 'mix', 'rare', 'studio', 'gold', 'mega'] as const
+const coreRarityFields = ['N', 'R', 'SR', 'SSR', 'UR'] as const
 
 export function serializeBackup(snapshot: Snapshot): string {
   return JSON.stringify({ format, version, exportedAt: Date.now(), snapshot })
@@ -55,9 +56,15 @@ function validateGame(game: unknown, melodyCount: number) {
   fields(counts, rarities, '稀有度统计')
   fields(stock, stockFields, '库存')
   check(
-    rarities.every((r) => integer(counts[r])),
+    coreRarityFields.every((r) => integer(counts[r])) &&
+      rarities.every((r) => counts[r] === undefined || integer(counts[r])),
     '稀有度统计',
   )
+  const normalizedCounts = emptyCounts()
+  for (const r of rarities) {
+    if (typeof counts[r] === 'number') normalizedCounts[r] = counts[r] as number
+  }
+  game.counts = normalizedCounts
   check(
     coreStockFields.every((pack) => integer(stock[pack])) &&
       stockFields.every((pack) => stock[pack] === undefined || integer(stock[pack])),
@@ -71,16 +78,21 @@ function validateGame(game: unknown, melodyCount: number) {
   }
   game.stock = normalizedStock
   check(integer(game.opened) && integer(game.xp) && integer(game.chests), '成长数值')
-  check(integer(game.urMisses, 499) && (!counts.UR || !game.urMisses), '成长进度')
+  check(integer(game.urMisses, 499) && (!hasURPlus(normalizedCounts) || !game.urMisses), '成长进度')
   check(
     game.melodyCount === melodyCount &&
       (game.melodySalt === undefined || integer(game.melodySalt, maxSeed)),
     '旋律计数或种子',
   )
   check(
-    timestamp(game.supplyAt) && (game.shelfSlot === -1 || integer(game.shelfSlot)),
+    timestamp(game.supplyAt) &&
+      (game.goldSupplyAt === undefined || timestamp(game.goldSupplyAt)) &&
+      (game.tickets === undefined || integer(game.tickets)) &&
+      (game.shelfSlot === -1 || integer(game.shelfSlot)),
     '补给时间或货架时段',
   )
+  if (game.goldSupplyAt === undefined) game.goldSupplyAt = 0
+  if (game.tickets === undefined) game.tickets = 0
   check(
     Array.isArray(shelfTaken) &&
       shelfTaken.every((i) => integer(i, 5)) &&

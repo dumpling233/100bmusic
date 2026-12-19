@@ -218,7 +218,7 @@ it('点击宝箱不再弹出弹窗，改为直接领取并播放卡包飞向我�
     act(() => {
       vi.advanceTimersByTime(700)
     })
-    expect(arrived).toHaveBeenCalledWith(3)
+    expect(arrived).toHaveBeenCalledWith(3, 'rare')
 
     act(() => {
       vi.advanceTimersByTime(2000)
@@ -247,7 +247,7 @@ it('领取失败不弹窗而是上报错误并支持原地重试', async () => {
     act(() => {
       vi.advanceTimersByTime(2500)
     })
-    expect(arrived).toHaveBeenCalledWith(1)
+    expect(arrived).toHaveBeenCalledWith(1, 'basic')
     expect(useSession.getState().pack).toBe('theme')
     expect(vi.getTimerCount()).toBe(0)
   } finally {

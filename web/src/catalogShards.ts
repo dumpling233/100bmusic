@@ -17,6 +17,8 @@ function sameEntry(record: Recording, entry: RecordingIndex) {
     record.year === entry.year &&
     record.genre === entry.genre &&
     record.region === entry.region &&
+    record.popularity === entry.popularity &&
+    record.tier === entry.tier &&
     record.themes.length === entry.themes.length &&
     record.themes.every((v, i) => v === entry.themes[i])
   )

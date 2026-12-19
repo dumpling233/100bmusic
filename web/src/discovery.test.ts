@@ -24,7 +24,7 @@ const album: Album = {
   trackCount: 4,
   recordingIds: tracks.slice(0, 4).map((track) => track.recordingId),
 }
-const high = () => 0.999999
+const high = () => 0.9999999
 const low = () => 0
 
 describe('新卡包与旧存档', () => {
@@ -93,9 +93,9 @@ describe('新卡包与旧存档', () => {
     expect(cards).toHaveLength(10)
     expect(cards[0]).toMatchObject({ melody: { id: 1 }, rarity: 'N' })
     expect(cards.slice(1, 3).every((card) => 'record' in card)).toBe(true)
-    expect(cards[3]).toMatchObject({ melody: { id: 2, rarity: 'UR' }, rarity: 'UR' })
+    expect(cards[3]).toMatchObject({ melody: { id: 2, rarity: 'SEC' }, rarity: 'SEC' })
     const game = await store.loadGame()
-    expect(game).toMatchObject({ opened: 10, counts: { N: 1, UR: 9 }, melodyCount: 8, stock: { basic: 0 } })
+    expect(game).toMatchObject({ opened: 10, counts: { N: 1, SEC: 9 }, melodyCount: 8, stock: { basic: 0 } })
     expect(game.trophies).toEqual(expect.arrayContaining(['warmup', 'ten']))
     expect(await store.loadLibrary()).toHaveLength(2)
     const tunes = await store.loadMelodies()

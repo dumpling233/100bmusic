@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { createPortal } from 'react-dom'
+import { ChestFly3D, type ChestFlightJob } from './ChestFly3D'
 import {
   PackageOpen,
+  ArrowRightLeft,
   Award,
   ChartNoAxesColumn,
   Check,
   ChevronRight,
   Clock3,
+  Crown,
   Gift,
   LockKeyhole,
   PackagePlus,
@@ -17,6 +19,9 @@ import {
 import {
   baseOdds,
   cardXP,
+  GOLD_SUPPLY_LEVEL,
+  hasSRPlus,
+  hasURPlus,
   level,
   odds,
   packSizes,
@@ -26,13 +31,21 @@ import {
   type StockPack,
 } from './game'
 import { colors, stockInfo, stockPacks } from './packInfo'
-import { claimAllChests, claimShelf, claimSupply } from './library'
+import { claimAllChests, claimGoldSupply, claimShelf, claimSupply } from './library'
+import { PackExchange } from './PackExchange'
 import { trophies } from './trophies'
 import { chime } from './sound'
 import { recordingIndex, update, useSession, type HomeFeedback } from './session'
 import { Modal } from './Modal'
 import { packs } from './themes'
 import './supply.css'
+
+function formatChance(p: number) {
+  if (p <= 0) return '0.000%'
+  const pct = p * 100
+  if (pct < 0.001) return '<0.001%'
+  return pct.toFixed(3) + '%'
+}
 
 function Odds() {
   const catalog = useSession(recordingIndex)
@@ -44,11 +57,11 @@ function Odds() {
   const ids = new Set(owned?.map((o) => o.recordingId))
   const complete = catalog.every((r) => ids.has(r.recordingId))
   const first = ordinary && !game.opened && !Object.values(game.counts).some(Boolean)
-  const newBoost = ordinary && game.opened >= 2 && !game.counts.SR && !game.counts.SSR && !game.counts.UR
+  const newBoost = ordinary && game.opened >= 2 && !hasSRPlus(game.counts)
   return (
     <>
       <p>
-        {name}包 · Lv. {level(game)} · 每张卡单独计算，连开时会更新。
+        {name}包 · Lv. {level(game)} · 九档稀有度，每张卡按热度评级匹配曲目。
       </p>
       <table className="chance-table">
         <thead>
@@ -63,8 +76,8 @@ function Odds() {
           {rarities.map((r) => (
             <tr key={r}>
               <th style={{ color: colors[r] }}>{r}</th>
-              <td>{(base[r] * 100).toFixed(4)}%</td>
-              <td style={{ color: colors[r] }}>{(rates[r] * 100).toFixed(4)}%</td>
+              <td>{formatChance(base[r])}</td>
+              <td style={{ color: colors[r] }}>{formatChance(rates[r])}</td>
               <td>+{cardXP[r]}</td>
             </tr>
           ))}
@@ -73,38 +86,35 @@ function Odds() {
       <div className="rule-note">
         {first && <p>首次开普通包的第一张为 N。</p>}
         {newBoost && <p>首次获得加成生效中 · {game.counts.R ? 'SR' : 'R 和 SR'}</p>}
-        {level(game) >= 100 && !game.counts.UR && pack !== 'gold' && (
-          <p>首张 UR 保护中 · 已累计 {game.urMisses} 张</p>
+        {level(game) >= 100 && !hasURPlus(game.counts) && pack !== 'gold' && (
+          <p>首张 UR+ 保护中 · 已累计 {game.urMisses} 张</p>
         )}
         <p>
           {pack === 'theme'
-            ? '录音专题只收录对应主题的未收藏录音。稀有度决定卡面与经验。'
+            ? '录音专题只收录对应主题的未收藏录音，并按抽中稀有度匹配同级热门歌曲。'
             : complete
               ? '真实录音已集齐，所有等级都将获得原创旋律。'
               : pack !== 'basic' && pack !== 'mix' && pack !== 'rare' && pack !== 'studio' && pack !== 'mega' && pack !== 'gold'
-                ? `${stockInfo[pack].label}包每张至少 R，优先收录对应范围中尚未拥有的真实录音；该范围集齐后自动补充其他未收集录音。`
-                : 'N 为原创旋律。R 及以上优先收录还没有的真实录音，收齐后改为同等级原创旋律。'}
+                ? `${stockInfo[pack].label}包每张至少 R（最高可达 SP/SSP/SEC），优先按抽中等级匹配对应范围的真实录音。`
+                : 'N 为原创旋律；UC 及以上优先按热度评级匹配对应档位的真实录音，收齐后改为同等级原创旋律。'}
         </p>
       </div>
       <details>
-        <summary>等级与首次获得规则</summary>
+        <summary>九档稀有度与首次获得规则</summary>
         <p>
-          每 10 XP 升 1 级。基础包、合辑包及录音专题随等级成长。蓝调、巡演及各类主题/流派/年代/整专包至少 R，录音室至少 SR，黄金只出
-          SSR 或 UR。
+          全曲库依据 Apple Music 热门榜单、艺人代表作热度排名与流媒体综合评分，划分为 N、UC、R、SR、SSR、UR、SP、SSP、SEC 共九档。每 10 XP 升 1 级。
         </p>
         <p>
-          从第 3 包开始，尚未获得 R 及以上、SR 及以上时，每多开一包，普通池对应档分别提高 20、2
-          个百分点，最高 80%、50%。高档优先，获得对应或更高等级后结束。
+          蓝调、巡演及各类主题/日音/流派/年代/整专包保底 R+（R 81.83% ~ SEC 0.003%）；录音室包保底 SR+；黄金包只出 SSR (80%) 或 UR (20%)。
         </p>
         <p>
-          达到 100 级仍没有 UR，此后每张非黄金包卡未出 UR，下一张的 UR 概率增加 0.2 个百分点。最晚第 500
-          张获得首张 UR。黄金包独立计算。
+          从第 3 包开始，尚未获得 R+、SR+ 时，普通池对应档分别提高 20%、2% 百分点（上限 80%、50%）。达到 100 级仍无 UR+ 时，非黄金包每未中一次，下一张 UR+ 概率提高 0.2%，最晚第 500 张必得。
         </p>
       </details>
       <details>
-        <summary>升级宝箱</summary>
-        <p>每升一级获得一个宝箱。点击主页的宝箱可一次领取全部，每箱获得一个卡包。</p>
-        <p>基础 30% · 合辑 15% · 蓝调 10% · 主题/日音包 20% · 流派/年代/整专包 15% · 录音室 5% · 黄金 5%</p>
+        <summary>升级宝箱与市场补给</summary>
+        <p>每升一级获得一个宝箱，点击主页宝箱直接飞入我的卡包。10 级解锁市场每小时免费黄金包，另有「卡包兑换」可将多余卡包置换成任意目标包。</p>
+        <p>宝箱概率：基础 30% · 合辑 15% · 蓝调 10% · 主题/日音包 20% · 流派/年代/整专包 15% · 录音室 5% · 黄金 5%</p>
         <p>达到 10、20、40、60、80、100 级及之后每 50 级，额外获得一个黄金包。</p>
       </details>
     </>
@@ -159,6 +169,7 @@ function remaining(ms: number) {
 
 export function SupplyMarket({ close }: { close: () => void }) {
   const game = useSession((s) => s.game)
+  const [tab, setTab] = useState<'supply' | 'exchange'>('supply')
   const [now, setNow] = useState(Date.now)
   const [received, setReceived] = useState<Partial<Record<StockPack, number>>>({})
   const [error, setError] = useState('')
@@ -174,24 +185,32 @@ export function SupplyMarket({ close }: { close: () => void }) {
     }
   }, [])
 
+  const lv = level(game)
   const slot = shelfSlot(now)
-  const locked = level(game) < 2
+  const locked = lv < 2
   const ready = now >= game.supplyAt
+  const goldLocked = lv < GOLD_SUPPLY_LEVEL
+  const goldReady = !goldLocked && now >= game.goldSupplyAt
   const taken = slot === game.shelfSlot ? game.shelfTaken : []
   const collected = stockPacks.filter((pack) => received[pack])
 
   // 每个格子单独等待存档。另一格可立即领取，同一格和同一份补给不能重复提交。
-  async function claim(key: string, request: () => Promise<StockPack | void>) {
+  async function claim(
+    key: string,
+    request: () => Promise<StockPack | void>,
+    fallbackPack: StockPack = 'basic',
+    fallbackQty = 5,
+  ) {
     if (active.current.has(key)) return
     active.current.add(key)
     setPending([...active.current])
     setError('')
     try {
       const result = await request()
-      const pack = result || 'basic'
+      const pack = result || fallbackPack
       setReceived((current) => ({
         ...current,
-        [pack]: (current[pack] ?? 0) + (result ? 1 : 5),
+        [pack]: (current[pack] ?? 0) + (result ? 1 : fallbackQty),
       }))
     } catch (e) {
       setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')
@@ -216,162 +235,137 @@ export function SupplyMarket({ close }: { close: () => void }) {
           <ChevronRight size={15} />
         </button>
       </div>
-      <div className="daily-pack">
-        <PackagePlus size={25} />
-        <div>
-          <strong>基础包 ×5</strong>
-          <small>每 5 分钟可领取一次</small>
-        </div>
-        <button
-          className="secondary"
-          disabled={!ready || pending.includes('basic')}
-          onClick={() => claim('basic', () => claimSupply())}
-        >
-          {!ready
-            ? remaining(game.supplyAt - now) + ' 后可领'
-            : pending.includes('basic')
-              ? '领取中…'
-              : '领取 5 包'}
+      <div className="market-tabs" role="group" aria-label="市场栏目">
+        <button type="button" aria-pressed={tab === 'supply'} onClick={() => setTab('supply')}>
+          <ShoppingBag size={15} /> 免费补给
+        </button>
+        <button type="button" aria-pressed={tab === 'exchange'} onClick={() => setTab('exchange')}>
+          <ArrowRightLeft size={15} /> 卡包兑换
+          {game.tickets > 0 && <b>{game.tickets} 券</b>}
         </button>
       </div>
-      <div className="shelf-heading">
-        <b>唱片货架</b>
-        <span>
-          <Clock3 size={14} /> {remaining((slot + 1) * 900000 - now)} 后刷新
-        </span>
-      </div>
-      <p className="supply-rule">
-        {locked ? (
-          <>
-            <LockKeyhole size={15} /> 2 级解锁，还需 {10 - game.xp} XP · 每 15 分钟刷新
-          </>
-        ) : (
-          <>每 15 分钟刷新，每格可领一次 · 已领 {taken.length}/6</>
-        )}
-      </p>
-      <div className="shelf">
-        {shelfPacks(slot).map((pack, i) => {
-          const key = slot + '/' + i
-          const claimed = taken.includes(i)
-          const waiting = pending.includes(key)
-          const state = locked ? '已锁定' : claimed ? '已领取' : waiting ? '领取中' : '领取'
-          const info = stockInfo[pack]
-          return (
-            <button
-              key={key}
-              disabled={locked || claimed || waiting}
-              className={claimed ? 'supply-taken' : undefined}
-              style={{ '--pack-tint': info.tint } as CSSProperties}
-              onClick={() => claim(key, () => claimShelf(slot, i))}
-              aria-label={'第' + (i + 1) + '格 ' + info.label + '包 ' + state}
-            >
-              <img
-                src="./pack.webp"
-                alt=""
-                draggable="false"
-                style={{ filter: 'hue-rotate(' + info.hue + 'deg)' }}
-              />
-              <b>{info.label}包</b>
-              <small>
-                {packSizes[pack]} 张 · {claimed || locked || waiting ? state : info.tag}
-              </small>
-            </button>
-          )
-        })}
-      </div>
-      <p className="shelf-note">每轮固定刷新 2 格规格/稀有度包 + 2 格主题/日音包 + 2 格流派/年代/整专包（格间不重复）</p>
-      {error && <p role="alert">{error}</p>}
-      <div role="status" className="supply-receipt">
-        {collected.length > 0 && (
-          <>
-            <p>
-              <Check size={16} /> 已存入我的卡包
-            </p>
-            {collected.map((pack) => (
-              <button key={pack} disabled={!game.stock[pack]} onClick={() => select(pack)}>
-                前往{stockInfo[pack].label}包 ×{received[pack]} <ChevronRight size={15} />
+      {tab === 'exchange' ? (
+        <PackExchange onSelectPack={(p) => select(p)} />
+      ) : (
+        <>
+          <div className="fixed-supplies">
+            <div className="daily-pack">
+              <PackagePlus size={25} />
+              <div>
+                <strong>基础包 ×5</strong>
+                <small>每 5 分钟可领取一次</small>
+              </div>
+              <button
+                className="secondary"
+                disabled={!ready || pending.includes('basic')}
+                onClick={() => claim('basic', () => claimSupply(), 'basic', 5)}
+              >
+                {!ready
+                  ? remaining(game.supplyAt - now) + ' 后可领'
+                  : pending.includes('basic')
+                    ? '领取中…'
+                    : '领取 5 包'}
               </button>
-            ))}
-          </>
-        )}
-      </div>
+            </div>
+            <div className={'daily-pack gold-supply' + (goldLocked ? ' is-locked' : '')}>
+              <Crown size={24} />
+              <div>
+                <strong>黄金包 ×1</strong>
+                <small>
+                  {goldLocked
+                    ? `${GOLD_SUPPLY_LEVEL} 级解锁（当前 Lv. ${lv}）· 每小时 1 包`
+                    : '每 60 分钟可领取一张 SSR/UR 珍藏包'}
+                </small>
+              </div>
+              <button
+                className="secondary"
+                disabled={goldLocked || !goldReady || pending.includes('gold-supply')}
+                onClick={() => claim('gold-supply', () => claimGoldSupply(), 'gold', 1)}
+              >
+                {goldLocked
+                  ? `${GOLD_SUPPLY_LEVEL} 级解锁`
+                  : !goldReady
+                    ? remaining(game.goldSupplyAt - now) + ' 后可领'
+                    : pending.includes('gold-supply')
+                      ? '领取中…'
+                      : '领取 1 包'}
+              </button>
+            </div>
+          </div>
+          <div className="shelf-heading">
+            <b>唱片货架</b>
+            <span>
+              <Clock3 size={14} /> {remaining((slot + 1) * 900000 - now)} 后刷新
+            </span>
+          </div>
+          <p className="supply-rule">
+            {locked ? (
+              <>
+                <LockKeyhole size={15} /> 2 级解锁，还需 {10 - game.xp} XP · 每 15 分钟刷新
+              </>
+            ) : (
+              <>每 15 分钟刷新，每格可领一次 · 已领 {taken.length}/6</>
+            )}
+          </p>
+          <div className="shelf">
+            {shelfPacks(slot).map((pack, i) => {
+              const key = slot + '/' + i
+              const claimed = taken.includes(i)
+              const waiting = pending.includes(key)
+              const state = locked ? '已锁定' : claimed ? '已领取' : waiting ? '领取中' : '领取'
+              const info = stockInfo[pack]
+              return (
+                <button
+                  key={key}
+                  disabled={locked || claimed || waiting}
+                  data-frame={info.frame}
+                  className={claimed ? 'supply-taken' : undefined}
+                  style={{ '--pack-tint': info.tint } as CSSProperties}
+                  onClick={() => claim(key, () => claimShelf(slot, i))}
+                  aria-label={'第' + (i + 1) + '格 ' + info.label + '包 ' + state}
+                >
+                  <img
+                    src="./pack.webp"
+                    alt=""
+                    draggable="false"
+                    style={{ filter: 'hue-rotate(' + info.hue + 'deg)' }}
+                  />
+                  <b>{info.label}包</b>
+                  <small>
+                    {packSizes[pack]} 张 · {claimed || locked || waiting ? state : info.tag}
+                  </small>
+                  <span className={'shelf-action' + (claimed ? ' is-claimed' : '')}>
+                    {claimed ? '✓ 已领取' : locked ? '已锁定' : waiting ? '领取中…' : '领取'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <p className="shelf-note">每轮固定刷新 2 格规格/稀有度包 + 2 格主题/日音包 + 2 格流派/年代/整专包（格间不重复）</p>
+          {error && <p role="alert">{error}</p>}
+          <div role="status" className="supply-receipt">
+            {collected.length > 0 && (
+              <>
+                <p>
+                  <Check size={16} /> 已存入我的卡包
+                </p>
+                {collected.map((pack) => (
+                  <button key={pack} disabled={!game.stock[pack]} onClick={() => select(pack)}>
+                    前往{stockInfo[pack].label}包 ×{received[pack]} <ChevronRight size={15} />
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </>
+      )}
     </main>
   )
 }
 
-type FlyingPack = {
-  key: string
-  pack: StockPack
-  startX: number
-  startY: number
-  popX: number
-  popY: number
-  popRot: number
-  toX: number
-  toY: number
-  delay: number
-  badge?: string
-}
-
-const chestVisualOrder: StockPack[] = [
-  'gold',
-  'studio',
-  'mega',
-  'album',
-  'jpop',
-  'asia',
-  'mandarin',
-  'global',
-  'scores',
-  'rock',
-  'groove',
-  'acoustic',
-  'fresh',
-  'retro',
-  'rare',
-  'mix',
-  'basic',
-]
-const maxVisualFlyers = 10
-
-function buildFlyers(
-  prizes: StockPack[],
-  batchId: number,
-  fromRect: DOMRect,
-  toRect: DOMRect | null,
-): FlyingPack[] {
-  const startX = fromRect.width ? fromRect.left + fromRect.width / 2 : 300
-  const startY = fromRect.height ? fromRect.top + fromRect.height / 2 : 84
-  const endX = toRect && toRect.width ? toRect.left + toRect.width / 2 : startX - 96
-  const endY = toRect && toRect.height ? toRect.top + toRect.height / 2 : startY + 260
-  const toX = endX - startX
-  const toY = endY - startY
-
-  const sorted = [...prizes].sort(
-    (a, b) => chestVisualOrder.indexOf(a) - chestVisualOrder.indexOf(b),
-  )
-  const visible = sorted.slice(0, maxVisualFlyers)
-  const count = visible.length
-  const mid = (count - 1) / 2
-  return visible.map((pack, i) => {
-    const spread = count === 1 ? 0 : (i - mid) / Math.max(1, mid)
-    return {
-      key: batchId + '-' + i,
-      pack,
-      startX,
-      startY,
-      popX: Math.round(-58 + spread * 46 + (i % 2 === 0 ? -6 : 6)),
-      popY: Math.round(28 + Math.abs(spread) * 26 + (i % 3) * 8),
-      popRot: Math.round(spread * 18 - 8),
-      toX: Math.round(toX),
-      toY: Math.round(toY),
-      delay: i * 65,
-      badge: i === 0 && prizes.length > maxVisualFlyers ? '×' + prizes.length : undefined,
-    }
-  })
-}
-
-export function PlayerBar({ onPacksArrived }: { onPacksArrived?: (count: number) => void } = {}) {
+export function PlayerBar({
+  onPacksArrived,
+}: { onPacksArrived?: (count: number, landedPack?: StockPack) => void } = {}) {
   const game = useSession((s) => s.game)
   const busy = useSession((s) => s.busy)
   const batchLength = useSession((s) => s.batch.length)
@@ -380,7 +374,7 @@ export function PlayerBar({ onPacksArrived }: { onPacksArrived?: (count: number)
   const [claiming, setClaiming] = useState(false)
   const [activeFeedback, setActiveFeedback] = useState<HomeFeedback | null>(null)
   const [fading, setFading] = useState(false)
-  const [flyers, setFlyers] = useState<FlyingPack[]>([])
+  const [flightJobs, setFlightJobs] = useState<ChestFlightJob[]>([])
   const [claimSummary, setClaimSummary] = useState('')
   const claimingRef = useRef(false)
   const chestBtn = useRef<HTMLButtonElement>(null)
@@ -444,23 +438,13 @@ export function PlayerBar({ onPacksArrived }: { onPacksArrived?: (count: number)
 
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       if (reduce) {
-        arrivedRef.current?.(prizes.length)
+        arrivedRef.current?.(prizes.length, prizes[0])
         return
       }
-      const target =
-        document.querySelector<HTMLElement>('[data-chest-target="packs"]') ??
-        document.querySelector<HTMLElement>('.pack-picker')
       const nextBatch = ++flyBatch.current
-      const spawned = buildFlyers(prizes, nextBatch, fromRect, target?.getBoundingClientRect() ?? null)
-      setFlyers((prev) => [...prev, ...spawned])
-      scheduleFly(() => {
-        if (useSession.getState().sound) chime('flip')
-        arrivedRef.current?.(prizes.length)
-      }, 690)
-      const totalDuration = (spawned.length - 1) * 65 + 940
-      scheduleFly(() => {
-        setFlyers((prev) => prev.filter((item) => !item.key.startsWith(nextBatch + '-')))
-      }, totalDuration)
+      const fromX = fromRect.width ? fromRect.left + fromRect.width / 2 : 300
+      const fromY = fromRect.height ? fromRect.top + fromRect.height / 2 : 84
+      setFlightJobs((prev) => [...prev, { id: nextBatch, packs: prizes, fromX, fromY }])
     } catch (error) {
       update({
         error: error instanceof Error && error.name === 'Error' ? error.message : '保存失败，请重试。',
@@ -564,42 +548,19 @@ export function PlayerBar({ onPacksArrived }: { onPacksArrived?: (count: number)
           </div>
         </Modal>
       )}
-      {flyers.length > 0 &&
-        createPortal(
-          <div className="chest-fly-layer" aria-hidden="true">
-            {flyers.map((item) => {
-              const info = stockInfo[item.pack]
-              return (
-                <div
-                  key={item.key}
-                  className="chest-fly-pack"
-                  style={
-                    {
-                      left: item.startX + 'px',
-                      top: item.startY + 'px',
-                      '--pop-x': item.popX + 'px',
-                      '--pop-y': item.popY + 'px',
-                      '--pop-rot': item.popRot + 'deg',
-                      '--to-x': item.toX + 'px',
-                      '--to-y': item.toY + 'px',
-                      '--fly-delay': item.delay + 'ms',
-                      '--pack-tint': info.tint,
-                    } as CSSProperties
-                  }
-                >
-                  <img
-                    src="./pack.webp"
-                    alt=""
-                    draggable="false"
-                    style={{ filter: 'hue-rotate(' + info.hue + 'deg)' }}
-                  />
-                  {item.badge && <span className="chest-fly-badge">{item.badge}</span>}
-                </div>
-              )
-            })}
-          </div>,
-          document.body,
-        )}
+      {flightJobs.map((job) => (
+        <ChestFly3D
+          key={job.id}
+          job={job}
+          onPackLand={(pack, idx, total) => {
+            if (idx === 0 && useSession.getState().sound) chime('flip')
+            arrivedRef.current?.(total, pack)
+          }}
+          onComplete={() => {
+            setFlightJobs((prev) => prev.filter((item) => item.id !== job.id))
+          }}
+        />
+      ))}
     </>
   )
 }

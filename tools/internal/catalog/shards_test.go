@@ -134,7 +134,11 @@ func TestShardedReleaseMatchesFullCatalog(t *testing.T) {
 		t.Fatalf("wrong number of search entries: %d", len(search))
 	}
 	for i, r := range details {
-		want := indexEntry{r.RecordingID, r.SongID, r.Themes, r.Artist, r.Year, r.Genre, r.Region}
+		want := indexEntry{
+			RecordingID: r.RecordingID, SongID: r.SongID, Themes: r.Themes,
+			Artist: r.Artist, Year: r.Year, Genre: r.Genre, Region: r.Region,
+			Popularity: r.Popularity, Tier: r.Tier,
+		}
 		if !reflect.DeepEqual(index.Entries[i], want) ||
 			!reflect.DeepEqual(search[i], []string{r.Title, r.Album, r.Version}) {
 			t.Fatalf("entry or search row %d does not match recording %+v", i, r)

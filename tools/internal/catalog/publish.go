@@ -28,10 +28,12 @@ func snapshot(tx *sql.Tx) (catalog, error) {
 	rows, err := tx.Query(`
 		SELECT r.song_id, r.recording_id, r.title, r.artist, r.album,
 		       r.year, r.track, r.version, group_concat(t.theme ORDER BY t.theme), coalesce(a.song_ref, ''),
-		       coalesce(p.genre, ''), coalesce(p.region, '')
+		       coalesce(p.genre, ''), coalesce(p.region, ''),
+		       coalesce(rt.popularity, 0), coalesce(rt.tier, '')
 		FROM recordings r JOIN recording_themes t USING (recording_id)
 		LEFT JOIN apple_songs a USING (recording_id)
 		LEFT JOIN recording_topics p USING (recording_id)
+		LEFT JOIN recording_ratings rt USING (recording_id)
 		GROUP BY r.rowid ORDER BY r.rowid`)
 	if err != nil {
 		return catalog{}, err
@@ -42,7 +44,8 @@ func snapshot(tx *sql.Tx) (catalog, error) {
 		var r recording
 		var themes string
 		if err := rows.Scan(&r.SongID, &r.RecordingID, &r.Title, &r.Artist,
-			&r.Album, &r.Year, &r.Track, &r.Version, &themes, &r.AppleMusic, &r.Genre, &r.Region); err != nil {
+			&r.Album, &r.Year, &r.Track, &r.Version, &themes, &r.AppleMusic, &r.Genre, &r.Region,
+			&r.Popularity, &r.Tier); err != nil {
 			return catalog{}, err
 		}
 		r.Themes = strings.Split(themes, ",")

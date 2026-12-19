@@ -1,8 +1,18 @@
-# V0.11 曲库来源
+# V0.12 曲库来源
 
-[录音表](recordings.csv) 包含 7,294 首独立歌曲、7,299 个录音版本（154 组艺人）。华语流行 305 条、欧美经典 300 条、日韩流行 6,394 条（含日本地区 6,298 条）、影视游戏 300 条；49 张完整目标专辑包含 600 首歌，5 首歌各有录音室版和现场版。
+[录音表](recordings.csv) 包含 **77,215 首独立歌曲、77,220 个录音版本（覆盖 870 组音乐人/作曲家，30,414 个 Apple 公开封面全覆盖）**。四大主题均衡扩充至与日本前 200 热门音乐人同一量级：
+- **华语流行（`mandarin`）**：16,435 条录音（周杰伦、陈奕迅、林俊杰、G.E.M. 邓紫棋、五月天、王菲、陶喆、王力宏、孙燕姿、蔡依林、张学友、张国荣、Beyond、薛之谦、李荣浩、周深、毛不易、林宥嘉、田馥甄、告五人、草东没有派对、万能青年旅店等 200 组华语/港台/新马热门音乐人与乐队）
+- **欧美经典（`global`）**：18,994 条录音（Taylor Swift、The Weeknd、Billie Eilish、Bruno Mars、Adele、Ed Sheeran、Coldplay、The Beatles、Michael Jackson、Queen、Daft Punk、Pink Floyd、Radiohead、Linkin Park、Kendrick Lamar、Lana Del Rey 等 200 组欧美热门与殿堂级音乐人）
+- **日韩流行（`asia`）**：24,723 条录音（完整覆盖日本热门前 200 组音乐人/组合 + 韩国热门前 55 组 K-Pop/独立音乐人，含 BTS、BLACKPINK、IU、NewJeans、TWICE、SEVENTEEN、aespa、嵐、浜崎あゆみ、サザンオールスターズ、B'z、L'Arc-en-Ciel、乃木坂46、米津玄師、YOASOBI、Mrs. GREEN APPLE 等）
+- **影视游戏（`scores`）**：17,068 条录音（180+ 组全球顶级影视、动画与游戏原声作曲家及音乐厂牌，含久石譲、Hans Zimmer、John Williams、坂本龍一、澤野弘之、梶浦由記、菅野よう子、鷺巣詩郎、植松伸夫、下村陽子、岡部啓一、目黒将司、光田康典、祖堅正慶、HOYO-MiX、塞壬唱片-MSR、Toby Fox、C418、Christopher Larkin、Ludwig Göransson、Max Richter 等）
+- 保留原有 49 张完整目标专辑（600 首整专指定录音，其中 5 首歌含录音室版与现场版）。
 
-## 日本热门前 50 音乐人全曲扩库（前 200 名计划首批）
+## V0.12 四大主题 Top-200 扩库与客观热度九档评级说明
+
+1. **多区数据拉取与去重**：通过 Apple iTunes Search/Lookup API 与 6 地区（`cn / jp / us / gb / kr / tw`）Apple Music RSS Top 100 实时榜单拉取并缓存于维护端 `.temp/catalog-cache/`；优先保留中国大陆区（`cn`）单曲编号保障国内试听可用率，同时对日本曲目合并日区（`jp`）原生标题、对欧美曲目补全美区（`us`）缺失发行，自动跳过伴奏/卡拉 OK/现场/致敬翻唱/无合法封面的非标准条目并清洗标题中的零宽字符与 BOM。
+2. **客观热度评分（`popularity` 1..200）与九档基准评级（`tier`）**：综合艺人分级基准、Apple Music 艺人热门单曲排位（Top 50 实时热度序）、全球 6 区 Top 100 实时在榜加分及旗舰整专曲序加分，并在四大主题内均衡划分九档金字塔：`SEC`（Top 0.35%，272 首，如《七里香》《Billie Jean》《Lemon》《Time》《Hollow Knight》）、`SSP`（696 首）、`SP`（1,428 首）、`UR`（3,242 首）、`SSR`（8,649 首）、`SR`（22,781 首）、`R`（24,710 首）、`UC`（11,583 首）、`N`（3,859 首）。
+
+## 日本热门前 50 音乐人全曲扩库（既有批次记录）
 
 按 Apple [iTunes Lookup](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html) 核对并缓存于本机 `.temp/jp-lookup-cache/`，优先保留中国大陆区（`cn`）单曲编号以最大化国内试听可用率，同时以日区（`jp`）原生曲名/专辑名替代罗马音标题并补齐日区独占曲目；自动去重已有曲目、跳过纯伴奏/卡拉 OK/现场/混音等衍生条目，直接提取对应 `is1-ssl.mzstatic.com` 公开封面引用合入 [covers.json](covers.json)（新增 2,354 条发行封面），共计新增 **6,094 条日本录音室曲目**（全部写入 [latest.json](latest.json)）：
 
