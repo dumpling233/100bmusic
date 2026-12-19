@@ -127,8 +127,6 @@ void main() {
 `
 
 const FRAG_SRC = `
-precision mediump float;
-
 uniform sampler2D uFrontTex;
 uniform sampler2D uBackTex;
 uniform vec3 uTint;
@@ -605,8 +603,11 @@ export class PackWebGLRenderer {
     if (!gl) throw new Error('WebGL unavailable')
     this.gl = gl
 
-    const vs = this.compile(gl.VERTEX_SHADER, VERT_SRC)
-    const fs = this.compile(gl.FRAGMENT_SHADER, FRAG_SRC)
+    const highp =
+      (gl.getShaderPrecisionFormat?.(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision ?? 0) > 0
+    const precisionHeader = highp ? 'precision highp float;\n' : 'precision mediump float;\n'
+    const vs = this.compile(gl.VERTEX_SHADER, precisionHeader + VERT_SRC)
+    const fs = this.compile(gl.FRAGMENT_SHADER, precisionHeader + FRAG_SRC)
     const prog = gl.createProgram()!
     gl.attachShader(prog, vs)
     gl.attachShader(prog, fs)

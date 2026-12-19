@@ -166,7 +166,7 @@ function partReader(base: string, signal: AbortSignal) {
     if (saved) return saved
     try {
       return await within(signal, 10000, (child) =>
-        download(store, url, child, read, { ...anonymous, cache: 'no-cache' }, true),
+        download(store, url, child, read, { ...anonymous, cache: 'force-cache' }, true),
       )
     } catch {
       checkAbort(signal)
