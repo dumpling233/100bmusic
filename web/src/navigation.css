@@ -17,9 +17,10 @@ html {
 .game-nav {
   position: fixed;
   z-index: 10;
-  left: 50%;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   bottom: calc(13px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
   width: min(480px, 94vw);
   border: 1px solid #b8a7f44a;
   background: linear-gradient(165deg, #24213a, #151328);

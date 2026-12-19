@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useDeferredValue, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Search,
   Star,
@@ -15,22 +15,25 @@ import {
 import { Card } from './Card'
 import { Artwork } from './Artwork'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { Listening, songLinks } from './Listening'
 import { SaveTrack } from './PlaylistActions'
 import { coverSource } from './covers'
 import type { Recording, Owned } from './library'
 import { colors } from './packInfo'
 import { packs } from './themes'
+import { getCatalogMeta } from './catalogIndex'
 import { countGalleryTiers, effectiveTier, indexGallery, orderGallery, searchGallery } from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
 import { recordingIndex, useSession, like, likeMelody, wish } from './session'
 import { Melodies } from './Melodies'
-import { rarities } from './game'
+import { rarities, type Melody } from './game'
 import './gallery.css'
 
 type ShowDetails = (r: Recording) => void
 type LibraryProps = {
   show: ShowDetails
+  showMelody?: (m: Melody) => void
   owned: Map<string, Owned>
   explore: () => void
   melodiesMode: boolean
@@ -39,25 +42,28 @@ type LibraryProps = {
 const filters = ['全部卡片', '已收集', '未收集', '喜欢']
 const pageSize = 20
 
-export function Collection({ show, owned, explore, melodiesMode, setMode }: LibraryProps) {
+export function Collection({ show, showMelody, owned, explore, melodiesMode, setMode }: LibraryProps) {
   const [filter, setFilter] = useState(0)
   const [query, setQuery] = useState('')
   const [theme, setTheme] = useState(0)
   const catalog = useSession(recordingIndex)
-  const { melodies, wishes, latest } = useSession()
+  const melodies = useSession((s) => s.melodies)
+  const wishes = useSession((s) => s.wishes)
+  const latest = useSession((s) => s.latest)
   const [arrivals, setArrivals] = useState(false)
   const latestOnly = arrivals && !!latest?.size
-  const wanted = new Set(wishes.map((w) => w.recordingId))
+  const wanted = useMemo(() => new Set(wishes.map((w) => w.recordingId)), [wishes])
   const [grade, setGrade] = useState('')
   const [page, setPage] = useState(1)
   const range = useRef<HTMLDivElement>(null)
-  const { data: columns, status: searchStatus } = useSearchColumns(!melodiesMode && !!query.trim())
+  const deferredQuery = useDeferredValue(query)
+  const { data: columns, status: searchStatus } = useSearchColumns(!melodiesMode && !!deferredQuery.trim())
   const index = useMemo(() => indexGallery(catalog, columns), [catalog, columns])
   const gallery = useMemo(() => orderGallery(index, owned), [index, owned])
   const baseRows = useMemo(() => {
-    const rows = searchGallery(gallery, query, packs[theme].id, '', filter)
+    const rows = searchGallery(gallery, deferredQuery, packs[theme].id, '', filter)
     return latestOnly ? rows.filter(({ record }) => latest.has(record.recordingId)) : rows
-  }, [gallery, query, theme, filter, latest, latestOnly])
+  }, [gallery, deferredQuery, theme, filter, latest, latestOnly])
   const tierCounts = useMemo(() => countGalleryTiers(baseRows), [baseRows])
   const results = useMemo(
     () => (grade ? baseRows.filter(({ record, item }) => effectiveTier(record, item) === grade) : baseRows),
@@ -140,6 +146,7 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
         <Melodies
           melodies={melodies}
           onFavorite={(id) => likeMelody(id, melodies.find((m) => m.id === id)?.seed)}
+          onSelect={showMelody}
         />
       ) : (
         <>
@@ -266,7 +273,10 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
                         const { item } = visible[i]
                         return (
                           <button
-                            onClick={() => show(r)}
+                            onClick={(e) => {
+                              captureDetailOrigin(e.currentTarget)
+                              show(r)
+                            }}
                             className="catalog-item"
                             key={r.recordingId}
                             aria-label={[
@@ -371,10 +381,16 @@ export function Details({
   viewWishes?: () => void
 }) {
   const wanted = useSession((s) => s.wishes.some((w) => w.recordingId === record.recordingId))
+  const catalog = useSession(recordingIndex)
+  const albums = useSession((s) => s.albums)
   const entry = owned.get(record.recordingId)
-  const versions = useSession(recordingIndex).filter((r) => r.songId === record.songId)
-  const targets = useSession((s) => s.albums).filter((album) =>
-    album.recordingIds.includes(record.recordingId),
+  const versions = useMemo(
+    () => getCatalogMeta(catalog).bySongId().get(record.songId) ?? [],
+    [catalog, record.songId],
+  )
+  const targets = useMemo(
+    () => albums.filter((album) => album.recordingIds.includes(record.recordingId)),
+    [albums, record.recordingId],
   )
   const { external, embed } = songLinks(record)
   const source = coverSource(record.coverArt, external)

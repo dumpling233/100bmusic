@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Rarity } from './game'
 import { colors } from './packInfo'
 import './reveal-fx.css'
@@ -16,7 +17,7 @@ const glints = [
   [1, 111],
 ]
 
-export function RevealFx({ rarity }: { rarity: Rarity }) {
+export const RevealFx = memo(function RevealFx({ rarity }: { rarity: Rarity }) {
   if (rarity === 'N' || rarity === 'UC' || rarity === 'R') return null
   const count = { SR: 4, SSR: 6, UR: 8, SP: 9, SSP: 10, SEC: 10 }[rarity]
   return (
@@ -33,4 +34,4 @@ export function RevealFx({ rarity }: { rarity: Rarity }) {
       </svg>
     </div>
   )
-}
+})

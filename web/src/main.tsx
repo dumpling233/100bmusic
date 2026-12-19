@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState, useMemo, lazy, Suspense } from 'react'
 import { Modal } from './Modal'
-import { DetailOverlay, originFromElement, type DetailOrigin } from './DetailOverlay'
+import { DetailOverlay, consumeCapturedOrigin, originFromElement, type DetailOrigin } from './DetailOverlay'
+import { Card } from './Card'
 import { Albums } from './Albums'
 import { ArtworkAlbums } from './Artwork'
 import { indexRecordingAlbums } from './covers'
@@ -25,7 +26,7 @@ import { SupplyMarket, TrophyPage } from './PlayerPanel'
 import { GalleryNav, GameNav, type Page } from './Navigation'
 import type { RoomTab } from './Room'
 import { Collection, Details } from './Collection'
-import { MelodyDetails } from './Melodies'
+import { MelodyCard, MelodyDetails } from './Melodies'
 import { chime } from './sound'
 import { stopMelody } from './melody'
 import { useSession, recordingIndex, update, startSession, setSound, likeMelody } from './session'
@@ -72,16 +73,16 @@ function Help() {
       <div>
         <PackageOpen />
         <p>
-          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划封口。点「打开所有包」会一次拆完所有种类的库存，卡片入场后逐张自动翻开。
-          点主页右上角的宝箱直接领完全部奖励包。底部「市场」每 5 分钟可领 5 包，2 级开放每 15 分钟更新的免费货架。
+          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划顶封。点「打开所有包」会瞬间结算并一次拆完所有库存，卡片入场后逐张自动翻开。
+          点主页右上角的宝箱直接飞入我的卡包。底部「市场」每 5 分钟可领 5 包、2 级开放 15 分钟防重货架、10 级解锁每小时免费黄金包，还可在「卡包兑换」回收或一键全部置换目标卡包。
         </p>
       </div>
       <div>
         <BookOpen />
         <p>
           <b>点亮图鉴</b>
-          开包即保存。下方可切换顺序翻开、暂停或全部翻开，返回主页后会在经验条旁播报本次经验与升级宝箱。库存包的 N 卡是可试听的原创旋律，R
-          及以上优先给真实录音，收齐后仍能收集旋律。「录音专题」每包至多 3 张，只收录未拥有的真实录音。
+          开包即保存。下方可切换顺序翻开、暂停或全部翻开，返回主页后会在经验条旁播报本次经验与升级宝箱。库存包的 N 卡是可试听的原创旋律，UC
+          及以上按歌曲热度评级匹配真实录音，收齐后仍能收集旋律。「录音专题」每包至多 3 张，只收录未拥有的真实录音。
         </p>
       </div>
       <div>
@@ -94,8 +95,8 @@ function Help() {
       <div>
         <Headphones />
         <p>
-          <b>试听歌曲</b>翻开后点击卡片进入详情，即可使用常驻 Apple Music
-          播放器试听录音，或在本地试听原创旋律。Apple Music 试听需要网络，可用曲目因地区而异。
+          <b>试听歌曲</b>翻开后点击卡片进入详情，即可使用 Apple Music
+          播放器试听录音（退出详情后立即停止播放），或在本地试听原创旋律。Apple Music 试听需要网络，可用曲目因地区而异。
         </p>
       </div>
       <div>
@@ -119,7 +120,7 @@ function Help() {
           存档管理」导出备份。
         </p>
       </div>
-      <footer>100B MUSIC　/　V0.14</footer>
+      <footer>100B MUSIC　/　V0.15</footer>
     </div>
   )
 }
@@ -149,15 +150,32 @@ function Logo() {
   )
 }
 
+function LiveGameNav({ page, busy, go, reward }: { page: Page; busy: boolean; go: (page: Page) => void; reward: boolean }) {
+  const game = useSession((s) => s.game)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const id = window.setInterval(tick, 15_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [])
+  return <GameNav page={page} busy={busy} go={go} reward={reward} marketCount={marketClaimableCount(game, now)} />
+}
+
 function App() {
   const catalog = useSession(recordingIndex)
-  const { albums, rewards, owned, melodies, batch, loadingError, error, sound, busy, game } = useSession()
-  const [navNow, setNavNow] = useState(Date.now)
-  useEffect(() => {
-    const id = window.setInterval(() => setNavNow(Date.now()), 15_000)
-    return () => window.clearInterval(id)
-  }, [])
-  const marketCount = marketClaimableCount(game, navNow)
+  const albums = useSession((s) => s.albums)
+  const rewards = useSession((s) => s.rewards)
+  const owned = useSession((s) => s.owned)
+  const melodies = useSession((s) => s.melodies)
+  const hasBatch = useSession((s) => s.batch.length > 0)
+  const loadingError = useSession((s) => s.loadingError)
+  const error = useSession((s) => s.error)
+  const sound = useSession((s) => s.sound)
+  const busy = useSession((s) => s.busy)
   const [page, setPage] = useState<Page>('packs')
   const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
   const [libraryMode, setLibraryMode] = useState(false)
@@ -195,7 +213,11 @@ function App() {
     stopMelody()
     setMelodyDetail(null)
     if (source !== undefined) setDetailOrigin(originFromElement(source))
-    else if (!detail) setDetailOrigin(null)
+    else {
+      const captured = consumeCapturedOrigin()
+      if (captured) setDetailOrigin(captured)
+      else if (!detail) setDetailOrigin(null)
+    }
     setResidentRecord(record)
     setDetail(record)
   }
@@ -203,7 +225,7 @@ function App() {
   function openMelody(melody: Melody, source?: HTMLElement | null) {
     stopMelody()
     setDetail(null)
-    setDetailOrigin(originFromElement(source))
+    setDetailOrigin(source !== undefined ? originFromElement(source) : consumeCapturedOrigin())
     setLastMelody(melody)
     setMelodyDetail(melody)
   }
@@ -231,15 +253,18 @@ function App() {
     setLibraryMode(false)
     setDetail(null)
     setMelodyDetail(null)
-    if (batch.length) update({ batch: [] })
+    if (useSession.getState().batch.length) update({ batch: [] })
     window.scrollTo(0, 0)
   }
 
   const activeMelody = melodyDetail ?? lastMelody
-  const liveMelody = activeMelody
-    ? (melodies.find((m) => m.seed === activeMelody.seed) ?? activeMelody)
-    : null
-  const ready = !!catalog.length && owned !== null
+  const liveMelody = useMemo(
+    () => (activeMelody ? (melodies.find((m) => m.seed === activeMelody.seed) ?? activeMelody) : null),
+    [activeMelody, melodies],
+  )
+  const profileReady = owned !== null
+  const catalogReady = catalog.length > 0
+  const displayCount = catalogReady ? count : (owned?.length ?? 0)
   return (
     <ArtworkAlbums value={artworkAlbums}>
       <header>
@@ -252,11 +277,15 @@ function App() {
               disabled={busy}
               onClick={() => go('collection')}
               className="progress-badge"
-              aria-label={'已收集 ' + count + ' 张，共 ' + catalog.length + ' 张，查看图鉴'}
+              aria-label={
+                catalogReady
+                  ? '已收集 ' + count + ' 张，共 ' + catalog.length + ' 张，查看图鉴'
+                  : '已收集 ' + displayCount + ' 张，查看图鉴'
+              }
             >
               <Layers size={18} />
               <span>
-                {count} <small>/ {catalog.length}</small>
+                {displayCount} <small>/ {catalogReady ? catalog.length : '…'}</small>
               </span>
             </button>
             <div className="divider" />
@@ -282,7 +311,7 @@ function App() {
           </div>
         </div>
       </header>
-      {ready && !loadingError && !batch.length && (
+      {profileReady && !loadingError && !hasBatch && (
         <GalleryNav
           page={page}
           busy={busy}
@@ -298,11 +327,11 @@ function App() {
             重新加载
           </button>
         </main>
-      ) : !ready ? (
+      ) : !profileReady ? (
         <div className="empty" role="status">
           正在打开唱片库…
         </div>
-      ) : batch.length ? (
+      ) : hasBatch ? (
         <Reveal
           overlayOpen={!!detail || !!melodyDetail || help}
           inRoom={page === 'room'}
@@ -313,22 +342,6 @@ function App() {
             go('collection')
             setLibraryMode(showMelodies)
           }}
-        />
-      ) : page === 'albums' ? (
-        <Albums
-          progress={progress}
-          selected={selectedAlbum}
-          select={setSelectedAlbum}
-          explore={explore}
-          show={(record) => openRecord(record)}
-        />
-      ) : page === 'collection' ? (
-        <Collection
-          owned={items}
-          show={(record) => openRecord(record)}
-          explore={() => go('packs')}
-          melodiesMode={libraryMode}
-          setMode={setLibraryMode}
         />
       ) : page === 'trophies' ? (
         <TrophyPage />
@@ -343,9 +356,30 @@ function App() {
             go('room')
           }}
         />
+      ) : !catalogReady ? (
+        <main className="empty" role="status">
+          正在载入曲库索引…
+        </main>
+      ) : page === 'albums' ? (
+        <Albums
+          progress={progress}
+          selected={selectedAlbum}
+          select={setSelectedAlbum}
+          explore={explore}
+          show={(record) => openRecord(record)}
+        />
+      ) : page === 'collection' ? (
+        <Collection
+          owned={items}
+          show={(record) => openRecord(record)}
+          showMelody={(melody) => openMelody(melody)}
+          explore={() => go('packs')}
+          melodiesMode={libraryMode}
+          setMode={setLibraryMode}
+        />
       ) : null}
-      {ready && !loadingError && page === 'room' && (
-        <div hidden={batch.length > 0}>
+      {profileReady && catalogReady && !loadingError && page === 'room' && (
+        <div hidden={hasBatch}>
           <Suspense
             fallback={
               <div className="empty" role="status">
@@ -353,39 +387,59 @@ function App() {
               </div>
             }
           >
-            <Room tab={roomTab} select={setRoomTab} show={(record) => openRecord(record)} showAlbum={showAlbum} />
+            <Room
+              tab={roomTab}
+              select={setRoomTab}
+              show={(record) => openRecord(record)}
+              showMelody={(melody) => openMelody(melody)}
+              showAlbum={showAlbum}
+            />
           </Suspense>
         </div>
       )}
-      {ready && !loadingError && (
-        <GameNav page={page} busy={busy} go={go} reward={!!available} marketCount={marketCount} />
+      {profileReady && !loadingError && (
+        <LiveGameNav page={page} busy={busy} go={go} reward={!!available} />
       )}
-      {residentRecord && (
-        <DetailOverlay
-          open={!!detail}
-          title="卡片详情"
-          origin={detailOrigin}
-          close={() => setDetail(null)}
-        >
-          <Details
-            record={detail ?? residentRecord}
-            active={!!detail}
-            show={(record) => openRecord(record)}
-            owned={items}
-            showAlbum={showAlbum}
-            preview={batch.length > 0}
-            viewWishes={() => {
-              setRoomTab('wishes')
-              go('room')
-            }}
-          />
-        </DetailOverlay>
-      )}
+      {residentRecord && (() => {
+        const activeRecord = detail ?? residentRecord
+        const activeEntry = items.get(activeRecord.recordingId)
+        return (
+          <DetailOverlay
+            open={!!detail}
+            title="卡片详情"
+            origin={detailOrigin}
+            heroFront={
+              <Card
+                record={activeRecord}
+                locked={!activeEntry}
+                favorite={activeEntry?.favorite}
+                rarity={activeEntry?.rarity}
+                thumb
+              />
+            }
+            close={() => setDetail(null)}
+          >
+            <Details
+              record={activeRecord}
+              active={!!detail}
+              show={(record) => openRecord(record)}
+              owned={items}
+              showAlbum={showAlbum}
+              preview={hasBatch}
+              viewWishes={() => {
+                setRoomTab('wishes')
+                go('room')
+              }}
+            />
+          </DetailOverlay>
+        )
+      })()}
       {liveMelody && (
         <DetailOverlay
           open={!!melodyDetail}
           title="旋律详情"
           origin={detailOrigin}
+          heroFront={<MelodyCard melody={liveMelody} />}
           close={closeMelody}
         >
           <MelodyDetails

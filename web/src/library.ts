@@ -73,6 +73,8 @@ export type Owned = {
 }
 
 export type Drawn = { record: Recording; rarity: Rarity } | { melody: Melody; rarity: Rarity }
+export type PendingDrawn = { entry: RecordingIndex; rarity: Rarity }
+export type BatchCard = Drawn | PendingDrawn
 export type Receipt = {
   xp: number
   level: number
@@ -99,7 +101,14 @@ export type AlbumReward = {
 }
 
 function validText(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && value === value.trim() && !value.includes('\0')
+  if (typeof value !== 'string' || !value.length) return false
+  const first = value.charCodeAt(0)
+  const last = value.charCodeAt(value.length - 1)
+  if (first <= 32 || last <= 32) return false
+  if (first >= 127 || last >= 127) {
+    if (value !== value.trim()) return false
+  }
+  return !value.includes('\0')
 }
 
 function validYear(value: unknown): value is number {
@@ -143,17 +152,23 @@ export function isRecordingIndex(value: unknown): value is RecordingIndex {
   return true
 }
 
-function isRecording(value: unknown): value is Recording {
-  if (!isRecordingIndex(value)) return false
-  const r: Partial<Recording> = value
+export function isRecordingDetails(value: unknown): value is Recording {
+  if (!value || typeof value !== 'object') return false
+  const r = value as Partial<Recording>
   return (
-    [r.title, r.album, r.version].every(validText) &&
+    validText(r.title) &&
+    validText(r.album) &&
+    validText(r.version) &&
     (r.appleMusic === undefined || isAppleSong(r.appleMusic)) &&
     (r.coverArt === undefined || isCoverArt(r.coverArt)) &&
     typeof r.track === 'number' &&
     Number.isSafeInteger(r.track) &&
     r.track > 0
   )
+}
+
+function isRecording(value: unknown): value is Recording {
+  return isRecordingIndex(value) && isRecordingDetails(value)
 }
 
 // The public roster can identify a release, never supply an arbitrary image URL.
@@ -205,12 +220,14 @@ export function parseLatest(value: unknown, available: { has(id: string): boolea
   return latest.size ? latest : undefined
 }
 
-function isAlbum(value: unknown, available: Set<string>): value is Album {
+function isAlbum(value: unknown, available: { has(id: string): boolean }): value is Album {
   if (!value || typeof value !== 'object') return false
   const album = value as Partial<Album>
   const ids = album.recordingIds
   return (
-    [album.albumId, album.title, album.artist].every(validText) &&
+    validText(album.albumId) &&
+    validText(album.title) &&
+    validText(album.artist) &&
     validYear(album.year) &&
     (album.coverArt === undefined || isCoverArt(album.coverArt)) &&
     Array.isArray(ids) &&
@@ -221,11 +238,15 @@ function isAlbum(value: unknown, available: Set<string>): value is Album {
   )
 }
 
-export function parseAlbums(value: unknown, catalog: RecordingIndex[]): Album[] {
+export function parseAlbums(
+  value: unknown,
+  catalog: RecordingIndex[],
+  knownIds?: { has(id: string): boolean },
+): Album[] {
   assertCatalogVersion(value)
   if (!('albums' in value)) return []
   if (!Array.isArray(value.albums) || !value.albums.length) throw new Error('曲库专辑列表格式有误。')
-  const available = new Set(catalog.map((r) => r.recordingId))
+  const available = knownIds ?? new Set(catalog.map((r) => r.recordingId))
   const albums = new Map<string, Album>()
   for (const album of value.albums) {
     if (!isAlbum(album, available)) throw new Error(`第 ${albums.size + 1} 张专辑格式有误或录音缺失。`)
@@ -457,7 +478,7 @@ export function movePlaylistItem(id: string, item: PlaylistItem, direction: -1 |
 }
 
 export async function toggleWish(catalog: RecordingIndex[], recordingId: string): Promise<void> {
-  if (!catalog.some((r) => r.recordingId === recordingId)) throw new Error('未找到这条录音。')
+  if (!getCatalogMeta(catalog).byId.has(recordingId)) throw new Error('未找到这条录音。')
   return db
     .transaction('rw', [owned, wishes], async () => {
       if (await owned.get(recordingId)) throw new ClaimError('这张卡已收集。')
@@ -556,18 +577,24 @@ function recordingPool<T extends RecordingIndex>(catalog: T[], seen: Set<string>
   return catalog.filter((r) => !seen.has(r.recordingId) && (theme === 'all' || r.themes.includes(theme)))
 }
 
-function popRandom<T>(bucket: T[], random: () => number): T {
-  const index = Math.floor(random() * bucket.length)
-  const result = bucket[index]
-  bucket[index] = bucket[bucket.length - 1]
-  bucket.pop()
-  return result
+type VirtualBucket<T> = {
+  readonly kind: 'virtual'
+  source: readonly T[]
+  len: number
+  overrides: Map<number, number>
 }
+
+type DenseBucket<T> = {
+  readonly kind: 'dense'
+  items: T[]
+}
+
+type Bucket<T> = VirtualBucket<T> | DenseBucket<T>
 
 type LazyTieredGroup<T extends RecordingIndex> = {
   source: TierIndexBuckets<T>
-  byTier: (T[] | null)[]
-  unrated: T[] | null
+  byTier: (Bucket<T> | null)[]
+  unrated: Bucket<T> | null
 }
 
 function makeLazyGroup<T extends RecordingIndex>(source: TierIndexBuckets<T>): LazyTieredGroup<T> {
@@ -580,7 +607,6 @@ function makeLazyGroup<T extends RecordingIndex>(source: TierIndexBuckets<T>): L
 
 function filterFresh<T extends RecordingIndex>(items: readonly T[], seen: ReadonlySet<string>): T[] {
   if (!items.length) return []
-  if (!seen.size) return items.slice()
   const out: T[] = []
   for (let i = 0; i < items.length; i++) {
     const item = items[i]
@@ -589,14 +615,58 @@ function filterFresh<T extends RecordingIndex>(items: readonly T[], seen: Readon
   return out
 }
 
+function makeBucket<T extends RecordingIndex>(
+  source: readonly T[],
+  seen: ReadonlySet<string>,
+  clean: boolean,
+): Bucket<T> {
+  if (!source.length) return { kind: 'dense', items: [] }
+  // 零已拥有时使用虚拟 swap-pop，避免复制上万条曲目数组，同时保持随机序列完全一致。
+  if (clean) return { kind: 'virtual', source, len: source.length, overrides: new Map() }
+  return { kind: 'dense', items: filterFresh(source, seen) }
+}
+
+function popFromBucket<T extends RecordingIndex>(
+  bucket: Bucket<T>,
+  seen: ReadonlySet<string>,
+  random: () => number,
+): T | undefined {
+  if (bucket.kind === 'virtual') {
+    const { source, overrides } = bucket
+    while (bucket.len > 0) {
+      const index = Math.floor(random() * bucket.len)
+      const last = bucket.len - 1
+      const chosenIdx = overrides.get(index) ?? index
+      if (index !== last) {
+        overrides.set(index, overrides.get(last) ?? last)
+      }
+      overrides.delete(last)
+      bucket.len = last
+      const item = source[chosenIdx]
+      if (!seen.has(item.recordingId)) return item
+    }
+    return undefined
+  }
+  const { items } = bucket
+  while (items.length > 0) {
+    const index = Math.floor(random() * items.length)
+    const item = items[index]
+    items[index] = items[items.length - 1]
+    items.pop()
+    if (!seen.has(item.recordingId)) return item
+  }
+  return undefined
+}
+
 function getTierBucket<T extends RecordingIndex>(
   group: LazyTieredGroup<T>,
   tierIdx: number,
   seen: ReadonlySet<string>,
-): T[] {
+  seenByTier: Uint32Array,
+): Bucket<T> {
   let bucket = group.byTier[tierIdx]
   if (bucket === null) {
-    bucket = filterFresh(group.source.byTier[tierIdx], seen)
+    bucket = makeBucket(group.source.byTier[tierIdx], seen, seenByTier[tierIdx] === 0)
     group.byTier[tierIdx] = bucket
   }
   return bucket
@@ -605,9 +675,10 @@ function getTierBucket<T extends RecordingIndex>(
 function getUnratedBucket<T extends RecordingIndex>(
   group: LazyTieredGroup<T>,
   seen: ReadonlySet<string>,
-): T[] {
+  seenUnrated: number,
+): Bucket<T> {
   if (group.unrated === null) {
-    group.unrated = filterFresh(group.source.unrated, seen)
+    group.unrated = makeBucket(group.source.unrated, seen, seenUnrated === 0)
   }
   return group.unrated
 }
@@ -616,27 +687,27 @@ function popLazyTiered<T extends RecordingIndex>(
   group: LazyTieredGroup<T>,
   rarity: Rarity,
   seen: ReadonlySet<string>,
+  seenByTier: Uint32Array,
+  seenUnrated: number,
   random: () => number,
 ): T | undefined {
   if (!group.source.total) return undefined
   const target = rarities.indexOf(rarity)
-  const exact = getTierBucket(group, target, seen)
-  if (exact.length) return popRandom(exact, random)
+  const exact = popFromBucket(getTierBucket(group, target, seen, seenByTier), seen, random)
+  if (exact) return exact
   for (let d = 1; d < rarities.length; d++) {
     const lo = target - d
     const hi = target + d
     if (lo >= 0) {
-      const b = getTierBucket(group, lo, seen)
-      if (b.length) return popRandom(b, random)
+      const hit = popFromBucket(getTierBucket(group, lo, seen, seenByTier), seen, random)
+      if (hit) return hit
     }
     if (hi < rarities.length) {
-      const b = getTierBucket(group, hi, seen)
-      if (b.length) return popRandom(b, random)
+      const hit = popFromBucket(getTierBucket(group, hi, seen, seenByTier), seen, random)
+      if (hit) return hit
     }
   }
-  const unrated = getUnratedBucket(group, seen)
-  if (unrated.length) return popRandom(unrated, random)
-  return undefined
+  return popFromBucket(getUnratedBucket(group, seen, seenUnrated), seen, random)
 }
 
 function buildDirectBuckets<T extends RecordingIndex>(items: T[]): TierIndexBuckets<T> {
@@ -733,7 +804,7 @@ function packLabel(pack: Pack, theme: Theme, target?: Target) {
 
 type LogPart = Pick<OpenLog, 'quantity' | 'label' | 'xp'> & { start: number; end: number }
 
-async function addLogs(batch: Drawn[], parts: LogPart[], openedAt: number) {
+async function addLogs(batch: BatchCard[], parts: LogPart[], openedAt: number) {
   // 同一时刻的历史由主键排序。保留 32 位十六进制 ID 格式，末四位记录本次操作内的顺序。
   const prefix = randomId().slice(0, 28)
   const rows = parts.slice(-HISTORY_LIMIT).map(({ start, end, ...part }, i) => ({
@@ -743,7 +814,9 @@ async function addLogs(batch: Drawn[], parts: LogPart[], openedAt: number) {
     cards: batch.slice(start, end).map((card) =>
       'record' in card
         ? { recordingId: card.record.recordingId, rarity: card.rarity }
-        : { seed: card.melody.seed, rarity: card.rarity },
+        : 'entry' in card
+          ? { recordingId: card.entry.recordingId, rarity: card.rarity }
+          : { seed: card.melody.seed, rarity: card.rarity },
     ),
   }))
   await history.bulkAdd(rows)
@@ -751,7 +824,7 @@ async function addLogs(batch: Drawn[], parts: LogPart[], openedAt: number) {
 }
 
 export type DrawQuantity = number | 'all'
-type DrawResult = { batch: Drawn[]; receipt: Receipt; label: string; quantity: number }
+type DrawResult<C extends BatchCard = Drawn> = { batch: C[]; receipt: Receipt; label: string; quantity: number }
 type Stock = Game['stock']
 
 // 先确定这次要开的包并统一扣减，后续升级赠送的黄金包留到下一次。
@@ -783,9 +856,49 @@ export async function drawPacks(
   random: () => number = Math.random,
   target?: Target,
   expectedStock?: Stock,
-): Promise<DrawResult> {
-  const result = await drawTransaction(catalog, albums, theme, pack, quantity, random, target, (r) => r, expectedStock)
+): Promise<DrawResult<Drawn>> {
+  const result = await drawTransaction(
+    catalog,
+    albums,
+    theme,
+    pack,
+    quantity,
+    random,
+    target,
+    (r) => r,
+    expectedStock,
+  )
   if ('missing' in result) throw new Error('未找到录音详情。')
+  return result as DrawResult<Drawn>
+}
+
+// 极速单事务提交：直接依据已校验的轻索引落盘全部收藏、成长与历史，不阻塞等待数十～百余个分片下载。
+// 已在内存缓存中的分片经 peek 同步填充，其余卡片由翻卡页按当前页流式补全。
+export async function drawInstantIndexedPacks(
+  catalog: RecordingIndex[],
+  albums: Album[],
+  theme: Theme,
+  pack: Pack,
+  quantity: DrawQuantity,
+  random: () => number = Math.random,
+  target?: Target,
+  peek?: (id: string) => Recording | undefined,
+  expectedStock?: Stock,
+): Promise<DrawResult<BatchCard>> {
+  const result = await drawTransaction(
+    catalog,
+    albums,
+    theme,
+    pack,
+    quantity,
+    random,
+    target,
+    (entry) => peek?.(entry.recordingId),
+    expectedStock,
+    Math.random,
+    true,
+  )
+  if ('missing' in result) throw new Error('未能完成开包。')
   return result
 }
 
@@ -801,7 +914,7 @@ export async function drawIndexedPacks(
   target: Target | undefined,
   resolve: (ids: string[]) => Promise<Recording[]>,
   expectedStock?: Stock,
-): Promise<DrawResult> {
+): Promise<DrawResult<Drawn>> {
   const details = new Map<string, Recording>()
   const values: number[] = []
   let salt: number | undefined
@@ -820,7 +933,7 @@ export async function drawIndexedPacks(
       expectedStock,
       () => (salt ??= Math.random()),
     )
-    if (!('missing' in result)) return result
+    if (!('missing' in result)) return result as DrawResult<Drawn>
     expectedStock ??= result.stock
     if (pass === maxLoads) break
     const expected = new Set(result.missing)
@@ -847,7 +960,8 @@ async function drawTransaction<T extends RecordingIndex>(
   lookup: (entry: T) => Recording | undefined,
   expectedStock?: Stock,
   salt = Math.random,
-): Promise<DrawResult | { missing: string[]; stock: Stock }> {
+  allowPending = false,
+): Promise<DrawResult<BatchCard> | { missing: string[]; stock: Stock }> {
   if (target && pack !== 'theme') throw new Error('只有录音专题可定向收藏。')
   if (!Object.hasOwn(packSizes, pack)) throw new Error('未知卡包。')
   if (
@@ -880,12 +994,25 @@ async function drawTransaction<T extends RecordingIndex>(
       const seen = new Set(await owned.toCollection().primaryKeys())
       const label = quantity === 'all' ? '全部卡包' : packLabel(pack, theme, target)
       const meta = getCatalogMeta(catalog)
-      const priorCount = ownedCount(catalog, seen)
+
+      // 一次 O(seen.size) 统计各档已拥有计数，便于未拥有档位直接 O(1) 虚拟抽卡零数组复制。
+      const seenByTier = new Uint32Array(rarities.length)
+      let seenUnrated = 0
+      let priorCount = 0
+      for (const id of seen) {
+        const pos = meta.positionById.get(id)
+        if (pos === undefined) continue
+        priorCount++
+        const tIdx = meta.tierOf[pos]
+        if (tIdx < rarities.length) seenByTier[tIdx]++
+        else seenUnrated++
+      }
+
       let themeSource: TierIndexBuckets<T> | null = null
       let remainingPool = catalog.length - priorCount
 
       if (target?.kind === 'artist') {
-        const candidates = catalog.filter((r) => r.artist === target.artist)
+        const candidates = meta.artistGroups().byName.get(target.artist) ?? []
         if (!candidates.some((r) => seen.has(r.recordingId)))
           throw new ClaimError('收集这位歌手的第一张录音卡后解锁。')
         const fresh = recordingPool(candidates, seen, 'all')
@@ -925,26 +1052,29 @@ async function drawTransaction<T extends RecordingIndex>(
       }
 
       if (pack === 'theme' && remainingPool <= 0) return { batch: [], receipt: receipt(), label, quantity: 0 }
+
+      // 多包同开时单遍预热所有涉及的定向包分桶，避免多次遍历全库。
+      if (plan.length > 1) {
+        meta.warmScopedBuckets(
+          plan.map((p) => p.kind),
+          albums,
+        )
+      }
+
       const missing: string[] = []
-      const batch: Drawn[] = []
+      const batch: BatchCard[] = []
       const records: Owned[] = []
       const tunes: Melody[] = []
       const collectedAt = Date.now()
       const parts: LogPart[] = []
-      const emptySource: TierIndexBuckets<T> = {
-        byTier: Array.from({ length: rarities.length }, () => []),
-        unrated: [],
-        total: 0,
-      }
+      const allGroup = makeLazyGroup(meta.allByTier)
+
       for (const { kind, count } of plan) {
         const title = packLabel(kind, theme, target)
-        // 按包种复用曲库预索引分桶，仅按需惰性过滤本次抽中的稀有度桶，杜绝多包全库重复扫描。
-        const split =
-          kind === 'theme'
-            ? { scoped: themeSource!, other: emptySource }
-            : meta.packBuckets(kind, albums)
-        const scoped = makeLazyGroup(split.scoped)
-        const other = makeLazyGroup(split.other)
+        const scopedSource = kind === 'theme' ? themeSource! : meta.scopedBuckets(kind, albums)
+        const isAll = scopedSource === meta.allByTier
+        const scoped = isAll ? allGroup : makeLazyGroup(scopedSource)
+        const fallback = kind === 'theme' || isAll ? null : allGroup
         let start = batch.length
         let xp = game.xp
         let packsInLog = 0
@@ -953,14 +1083,23 @@ async function drawTransaction<T extends RecordingIndex>(
           for (let j = 0; j < size; j++) {
             const rarity = roll(game, kind, random)
             if (kind === 'theme' || (rarity !== 'N' && remainingPool > 0)) {
-              const entry = (popLazyTiered(scoped, rarity, seen, random) ??
-                popLazyTiered(other, rarity, seen, random))!
+              const entry = (popLazyTiered(scoped, rarity, seen, seenByTier, seenUnrated, random) ??
+                (fallback
+                  ? popLazyTiered(fallback, rarity, seen, seenByTier, seenUnrated, random)
+                  : undefined))!
               const { recordingId } = entry
               records.push({ recordingId, collectedAt, rarity, favorite: false })
               seen.add(recordingId)
+              const pos = meta.positionById.get(recordingId)
+              if (pos !== undefined) {
+                const tIdx = meta.tierOf[pos]
+                if (tIdx < rarities.length) seenByTier[tIdx]++
+                else seenUnrated++
+              }
               remainingPool--
               const record = lookup(entry)
               if (record) batch.push({ record, rarity })
+              else if (allowPending) batch.push({ entry, rarity })
               else missing.push(recordingId)
             } else {
               const melody = newMelody(game, rarity, collectedAt, salt)
@@ -985,7 +1124,16 @@ async function drawTransaction<T extends RecordingIndex>(
       if (missing.length) return { missing, stock }
       if (records.length) {
         await owned.bulkAdd(records)
-        await wishes.bulkDelete(records.map((r) => r.recordingId))
+        const wishKeys = await wishes.toCollection().primaryKeys()
+        if (wishKeys.length) {
+          const wishSet = new Set(wishKeys)
+          const toRemove: string[] = []
+          for (let i = 0; i < records.length; i++) {
+            const id = records[i].recordingId
+            if (wishSet.has(id)) toRemove.push(id)
+          }
+          if (toRemove.length) await wishes.bulkDelete(toRemove)
+        }
         await unlockAlbums(albums, seen)
       }
       if (tunes.length) await saveMelodies(tunes)

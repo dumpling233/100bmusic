@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import {
   ChevronLeft,
@@ -43,9 +43,15 @@ export function startOpening(quantity: DrawQuantity = 1) {
 
 export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const catalog = useSession(recordingIndex)
-  const { theme, owned, busy, sound, pack: kind, game, arrivedPacks } = useSession()
+  const theme = useSession((s) => s.theme)
+  const owned = useSession((s) => s.owned)
+  const busy = useSession((s) => s.busy)
+  const sound = useSession((s) => s.sound)
+  const kind = useSession((s) => s.pack)
+  const game = useSession((s) => s.game)
+  const arrivedPacks = useSession((s) => s.arrivedPacks)
   const themed = kind === 'theme'
-  const available = stockPacks.filter((k) => game.stock[k] > 0)
+  const available = useMemo(() => stockPacks.filter((k) => game.stock[k] > 0), [game.stock])
   const id = themed ? packs.findIndex((p) => p.id === theme) : available.indexOf(kind)
   const canSwitch = themed || available.length > 1
   const fallback = available[0]
@@ -57,7 +63,10 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const pack = themed ? packs[id] : stockInfo[kind]
   const totals = useMemo(() => themeProgress(catalog, owned), [catalog, owned])
   const left = themed ? totals[id].total - totals[id].count : game.stock[kind]
-  const totalStock = Object.values(game.stock).reduce((sum, n) => sum + n, 0)
+  const totalStock = useMemo(
+    () => Object.values(game.stock).reduce((sum, n) => sum + n, 0),
+    [game.stock],
+  )
   const size = themed ? Math.min(packSizes.theme, left) : packSizes[kind]
   const picker = useRef<HTMLElement>(null)
   const shadowRef = useRef<HTMLSpanElement>(null)
@@ -102,18 +111,21 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
     const selected = shelf.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (selected) shelf.scrollLeft = selected.offsetLeft + (selected.offsetWidth - shelf.clientWidth) / 2
   }, [themed, kind, id])
-  const choose = (n: number, explicitDir?: -1 | 1) => {
-    if (busy) return
-    const len = themed ? packs.length : available.length
-    if (!len) return
-    const nextIdx = (n + len) % len
-    if (nextIdx === id) return
-    const dir: -1 | 1 = explicitDir ?? (n < id ? -1 : 1)
-    setSwitchAnim((prev) => ({ seq: prev.seq + 1, dir }))
-    if (themed) update({ theme: packs[nextIdx].id })
-    else update({ pack: available[nextIdx] })
-    if (sound) chime('select')
-  }
+  const choose = useCallback(
+    (n: number, explicitDir?: -1 | 1) => {
+      if (busy) return
+      const len = themed ? packs.length : available.length
+      if (!len) return
+      const nextIdx = (n + len) % len
+      if (nextIdx === id) return
+      const dir: -1 | 1 = explicitDir ?? (n < id ? -1 : 1)
+      setSwitchAnim((prev) => ({ seq: prev.seq + 1, dir }))
+      if (themed) update({ theme: packs[nextIdx].id })
+      else update({ pack: available[nextIdx] })
+      if (sound) chime('select')
+    },
+    [busy, themed, available, id, sound],
+  )
   const open = (quantity: DrawQuantity = 1) => {
     const current = useSession.getState()
     if (!left || busy || current.pack !== kind) return
@@ -121,15 +133,16 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
     startOpening(quantity)
   }
   useEffect(() => {
+    if (!canSwitch) return
     const press = (e: KeyboardEvent) => {
-      if (!canSwitch || document.querySelector('dialog[open], [data-modal-open="true"]') || e.altKey || e.ctrlKey || e.metaKey) return
+      if (document.querySelector('dialog[open], [data-modal-open="true"]') || e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'ArrowLeft') choose(id - 1, -1)
       if (e.key === 'ArrowRight') choose(id + 1, 1)
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
-  })
-  const handlePose = (lift: number, yaw: number, openAnim: number) => {
+  }, [canSwitch, choose, id])
+  const handlePose = useCallback((lift: number, yaw: number, openAnim: number) => {
     const el = shadowRef.current
     if (!el) return
     // Floor shadow contracts & fades softly as pack floats higher or turns edge-on (100B VTubers lockstep!)
@@ -138,7 +151,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
     const op = Math.max(0, (0.86 - lift * 0.14) * (1 - openAnim * 0.85))
     el.style.transform = `scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
     el.style.opacity = op.toFixed(3)
-  }
+  }, [])
   const packSpec = useMemo(() => {
     const frame = !themed && 'frame' in pack ? pack.frame : 'normal'
     const holo = frame === 'gold' ? 0.95 : frame === 'purple' ? 0.72 : themed ? 0.55 : 0.44
@@ -197,19 +210,16 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
             />
             <span className="burst" aria-hidden="true" />
             {busy && (
-              <>
-                <span className="release-wave" aria-hidden="true">
-                  {Array.from({ length: 16 }, (_, i) => (
-                    <i
-                      key={i}
-                      style={
-                        { '--ray': i * 22.5 + 'deg', '--length': 48 + ((i * 29) % 38) + '%' } as CSSProperties
-                      }
-                    />
-                  ))}
-                </span>
-                <span className="opening-veil" aria-hidden="true" />
-              </>
+              <span className="release-wave" aria-hidden="true">
+                {Array.from({ length: 16 }, (_, i) => (
+                  <i
+                    key={i}
+                    style={
+                      { '--ray': i * 22.5 + 'deg', '--length': 48 + ((i * 29) % 38) + '%' } as CSSProperties
+                    }
+                  />
+                ))}
+              </span>
             )}
           </div>
         )}

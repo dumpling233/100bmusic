@@ -416,7 +416,9 @@ function MixDetail({ view, all, saved }: { view: View; all: Track[]; saved: (id:
 
 export function Playlists() {
   const index = useSession(recordingIndex)
-  const { owned, melodies, playlists } = useSession()
+  const owned = useSession((s) => s.owned)
+  const melodies = useSession((s) => s.melodies)
+  const playlists = useSession((s) => s.playlists)
   const [active, setActive] = useState('all')
   const [creating, setCreating] = useState(false)
   const { tracks, byKey } = useMemo(

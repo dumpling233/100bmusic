@@ -17,6 +17,7 @@ import { SaveManager } from './SaveManager'
 import { openPack, useSession } from './session'
 import { chime } from './sound'
 import type { Recording } from './library'
+import type { Melody } from './game'
 import './room.css'
 
 const tabs = [
@@ -35,14 +36,18 @@ export function Room({
   tab,
   select,
   show,
+  showMelody,
   showAlbum,
 }: {
   tab: RoomTab
   select: (tab: RoomTab) => void
   show: (record: Recording) => void
+  showMelody?: (melody: Melody) => void
   showAlbum: (id: string) => void
 }) {
-  const { busy, sound, wishes } = useSession()
+  const busy = useSession((s) => s.busy)
+  const sound = useSession((s) => s.sound)
+  const wishCount = useSession((s) => s.wishes.length)
   function target(source: Target) {
     if (sound) chime('open')
     void openPack(0, 1, source)
@@ -56,13 +61,13 @@ export function Room({
             <button key={id} disabled={busy} aria-pressed={tab === id} onClick={() => select(id)}>
               <Icon size={17} />
               {label}
-              {id === 'wishes' && wishes.length > 0 && <b>{wishes.length}</b>}
+              {id === 'wishes' && wishCount > 0 && <b>{wishCount}</b>}
             </button>
           ))}
         </div>
       </div>
       {tab === 'showcase' ? (
-        <Showcase show={show} showAlbum={showAlbum} />
+        <Showcase show={show} showMelody={showMelody} showAlbum={showAlbum} />
       ) : tab === 'playlists' ? (
         <Playlists />
       ) : tab === 'topics' ? (

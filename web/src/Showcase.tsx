@@ -4,19 +4,21 @@ import { collectionAchievements } from './achievements'
 import { Artwork } from './Artwork'
 import { Card } from './Card'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { MedalBook } from './MedalBook'
 import { MelodyCard, PlayMelody } from './Melodies'
 import { Modal } from './Modal'
 import type { Melody } from './game'
 import type { Album, Owned, Recording, RecordingIndex } from './library'
 import { stopMelody } from './melody'
+import { countUniqueSongs, getCatalogMeta } from './catalogIndex'
 import { recordingIndex, useSession } from './session'
 import { RecordingRows, useRecordings } from './RecordingData'
-import { songCount } from './themes'
 import './showcase.css'
 
 type Actions = {
   show: (record: Recording) => void
+  showMelody?: (melody: Melody) => void
   showAlbum: (albumId: string) => void
 }
 type DisplayCard = { record: RecordingIndex; item: Owned } | { item: Melody }
@@ -33,23 +35,33 @@ function collectionReport(
   owned: Owned[] | null,
   melodies: Melody[],
 ) {
-  const collected = new Map(owned?.map((o) => [o.recordingId, o]))
-  const tracks = new Map<string, RecordingIndex>()
-  const groups = new Map<string, RecordingIndex[]>()
+  const meta = getCatalogMeta(catalog)
+  const { byId } = meta
+  const artistIndex = meta.artistGroups()
+  const collected = new Map<string, Owned>()
+  const artistOwned = new Map<string, number>()
   const records: RecordingIndex[] = []
   const cards: DisplayCard[] = []
-  for (const record of catalog) {
-    tracks.set(record.recordingId, record)
-    const group = groups.get(record.artist)
-    if (group) group.push(record)
-    else groups.set(record.artist, [record])
-    const item = collected.get(record.recordingId)
-    if (item) {
-      cards.push({ record, item })
+  let liked = 0
+
+  if (owned) {
+    for (let i = 0; i < owned.length; i++) {
+      const item = owned[i]
+      if (collected.has(item.recordingId)) continue
+      const record = byId.get(item.recordingId)
+      if (!record) continue
+      collected.set(item.recordingId, item)
       records.push(record)
+      cards.push({ record, item })
+      if (item.favorite) liked++
+      artistOwned.set(record.artist, (artistOwned.get(record.artist) ?? 0) + 1)
     }
   }
-  for (const item of melodies) cards.push({ item })
+  for (let i = 0; i < melodies.length; i++) {
+    const item = melodies[i]
+    cards.push({ item })
+    if (item.favorite) liked++
+  }
   cards.sort(
     (a, b) => Number(b.item.favorite) - Number(a.item.favorite) || b.item.collectedAt - a.item.collectedAt,
   )
@@ -58,36 +70,37 @@ function collectionReport(
   const artists: { name: string; count: number }[] = []
   // 以当前目录为准。合并存档后按每条录音的获得时间推算集齐日期。
   function complete(title: string, targets: RecordingIndex[], album?: Album) {
-    const completed = targets.reduce(
-      (last, r) => Math.max(last, collected.get(r.recordingId)!.collectedAt),
-      0,
-    )
+    let completed = 0
+    for (let i = 0; i < targets.length; i++) {
+      const ts = collected.get(targets[i].recordingId)!.collectedAt
+      if (ts > completed) completed = ts
+    }
     awards.push({ title, album, tracks: targets, completed })
   }
-  for (const [name, targets] of groups) {
-    const count = targets.filter((r) => collected.has(r.recordingId)).length
-    if (count) artists.push({ name, count })
-    if (count === targets.length) complete(name, targets)
+  for (const [name, count] of artistOwned) {
+    artists.push({ name, count })
+    const targets = artistIndex.byName.get(name)
+    if (targets && count === targets.length) complete(name, targets)
   }
-  for (const album of albums) {
-    if (album.recordingIds.every((id) => tracks.has(id) && collected.has(id))) {
+  for (let i = 0; i < albums.length; i++) {
+    const album = albums[i]
+    if (album.recordingIds.every((id) => byId.has(id) && collected.has(id))) {
       complete(
         album.title,
-        album.recordingIds.map((id) => tracks.get(id)!),
+        album.recordingIds.map((id) => byId.get(id)!),
         album,
       )
     }
   }
-  const liked = cards.filter((card) => card.item.favorite).length
   return {
-    total: songCount(catalog),
-    songs: songCount(records),
+    total: meta.songCount,
+    songs: countUniqueSongs(records),
     recordings: records.length,
     tunes: melodies.length,
     liked,
     achievements: collectionAchievements(records, albums, melodies.length, liked),
     artists: artists.sort((a, b) => b.count - a.count).slice(0, 3),
-    artistTotal: groups.size,
+    artistTotal: artistIndex.list.length,
     albumTotal: albums.length,
     awards: awards.sort((a, b) => b.completed - a.completed),
     cards,
@@ -170,17 +183,44 @@ function Pager({ name, page }: { name: string; page: ReturnType<typeof usePage> 
         <ChevronLeft size={15} />
         上一页
       </button>
-      <CosmicSelect
-        ariaLabel={name + '跳页'}
-        variant="compact"
-        menuAlign="right"
-        value={String(page.current)}
-        options={Array.from({ length: page.pages }, (_, i) => ({
-          value: String(i + 1),
-          label: `${i + 1} / ${page.pages}`,
-        }))}
-        onChange={(v) => page.jump(+v)}
-      />
+      {page.pages > 100 ? (
+        <form
+          className="record-jump-form"
+          key={page.current + '-' + page.pages}
+          onSubmit={(event) => {
+            event.preventDefault()
+            const input = event.currentTarget.elements.namedItem('jump') as HTMLInputElement
+            const target = input.valueAsNumber
+            if (Number.isInteger(target) && target >= 1 && target <= page.pages) page.jump(target)
+          }}
+        >
+          <input
+            type="number"
+            inputMode="numeric"
+            name="jump"
+            min={1}
+            max={page.pages}
+            required
+            defaultValue={page.current}
+            aria-label={name + '跳页'}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <span>/ {page.pages}</span>
+          <button type="submit">跳转</button>
+        </form>
+      ) : (
+        <CosmicSelect
+          ariaLabel={name + '跳页'}
+          variant="compact"
+          menuAlign="right"
+          value={String(page.current)}
+          options={Array.from({ length: page.pages }, (_, i) => ({
+            value: String(i + 1),
+            label: `${i + 1} / ${page.pages}`,
+          }))}
+          onChange={(v) => page.jump(+v)}
+        />
+      )}
       <button disabled={page.current === page.pages} onClick={() => page.jump(page.current + 1)}>
         下一页
         <ChevronRight size={15} />
@@ -189,12 +229,24 @@ function Pager({ name, page }: { name: string; page: ReturnType<typeof usePage> 
   )
 }
 
-function Wall({ cards, show }: { cards: DisplayCard[]; show: Actions['show'] }) {
+function Wall({
+  cards,
+  show,
+  showMelody,
+}: {
+  cards: DisplayCard[]
+  show: Actions['show']
+  showMelody?: Actions['showMelody']
+}) {
   const [mode, setMode] = useState('all')
-  const filtered = cards.filter(
-    (card) =>
-      mode === 'all' ||
-      (mode === 'liked' ? card.item.favorite : mode === 'record' ? 'record' in card : !('record' in card)),
+  const filtered = useMemo(
+    () =>
+      cards.filter(
+        (card) =>
+          mode === 'all' ||
+          (mode === 'liked' ? card.item.favorite : mode === 'record' ? 'record' in card : !('record' in card)),
+      ),
+    [cards, mode],
   )
   const page = usePage(filtered.length)
   const visible = filtered.slice(page.start, page.start + pageSize)
@@ -245,8 +297,9 @@ function Wall({ cards, show }: { cards: DisplayCard[]; show: Actions['show'] }) 
                     ]
                       .filter(Boolean)
                       .join(' ')}
-                    onClick={() => {
+                    onClick={(e) => {
                       stopMelody()
+                      captureDetailOrigin(e.currentTarget)
                       show(card.record)
                     }}
                   >
@@ -259,7 +312,22 @@ function Wall({ cards, show }: { cards: DisplayCard[]; show: Actions['show'] }) 
                 </li>
               ) : (
                 <li key={'melody-' + card.item.seed}>
-                  <MelodyCard melody={card.item} />
+                  {showMelody ? (
+                    <button
+                      type="button"
+                      className="mel-card-btn"
+                      aria-label={'查看原创旋律 #' + String(card.item.id).padStart(5, '0')}
+                      onClick={(e) => {
+                        stopMelody()
+                        captureDetailOrigin(e.currentTarget)
+                        showMelody(card.item)
+                      }}
+                    >
+                      <MelodyCard melody={card.item} />
+                    </button>
+                  ) : (
+                    <MelodyCard melody={card.item} />
+                  )}
                   <div className="showcase-listen">
                     {card.item.favorite && <Heart size={16} aria-label="喜欢" fill="currentColor" />}
                     <PlayMelody melody={card.item} />
@@ -401,7 +469,8 @@ function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
                 rows.map((record) => (
                   <button
                     key={record.recordingId}
-                    onClick={() => {
+                    onClick={(e) => {
+                      captureDetailOrigin(e.currentTarget)
                       setSelected(undefined)
                       show(record)
                     }}
@@ -424,9 +493,11 @@ function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
   )
 }
 
-export function Showcase({ show, showAlbum }: Actions) {
+export function Showcase({ show, showMelody, showAlbum }: Actions) {
   const catalog = useSession(recordingIndex)
-  const { albums, owned, melodies } = useSession()
+  const albums = useSession((s) => s.albums)
+  const owned = useSession((s) => s.owned)
+  const melodies = useSession((s) => s.melodies)
   const report = useMemo(
     () => collectionReport(catalog, albums, owned, melodies),
     [catalog, albums, owned, melodies],
@@ -435,7 +506,7 @@ export function Showcase({ show, showAlbum }: Actions) {
     <div className="showcase">
       <Summary report={report} />
       <MedalBook achievements={report.achievements} />
-      <Wall cards={report.cards} show={show} />
+      <Wall cards={report.cards} show={show} showMelody={showMelody} />
       <Mementos report={report} show={show} showAlbum={showAlbum} />
     </div>
   )

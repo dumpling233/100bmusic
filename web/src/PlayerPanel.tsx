@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ChestFly3D, type ChestFlightJob } from './ChestFly3D'
+import { getCatalogMeta } from './catalogIndex'
 import {
   PackageOpen,
   ArrowRightLeft,
@@ -49,13 +50,29 @@ function formatChance(p: number) {
 
 function Odds() {
   const catalog = useSession(recordingIndex)
-  const { game, theme, pack, owned } = useSession()
+  const game = useSession((s) => s.game)
+  const theme = useSession((s) => s.theme)
+  const pack = useSession((s) => s.pack)
+  const owned = useSession((s) => s.owned)
   const rates = odds(game, pack)
   const base = baseOdds(game, pack)
   const ordinary = pack === 'basic' || pack === 'mix' || pack === 'theme'
   const name = pack === 'theme' ? packs.find((p) => p.id === theme)?.label : stockInfo[pack].label
-  const ids = new Set(owned?.map((o) => o.recordingId))
-  const complete = catalog.every((r) => ids.has(r.recordingId))
+  const complete = useMemo(() => {
+    if (!catalog.length) return true
+    if (!owned || owned.length < catalog.length) return false
+    const { byId } = getCatalogMeta(catalog)
+    let hit = 0
+    const seen = new Set<string>()
+    for (let i = 0; i < owned.length; i++) {
+      const id = owned[i].recordingId
+      if (!seen.has(id) && byId.has(id)) {
+        seen.add(id)
+        hit++
+      }
+    }
+    return hit >= catalog.length
+  }, [catalog, owned])
   const first = ordinary && !game.opened && !Object.values(game.counts).some(Boolean)
   const newBoost = ordinary && game.opened >= 2 && !hasSRPlus(game.counts)
   return (
@@ -187,6 +204,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
 
   const lv = level(game)
   const slot = shelfSlot(now)
+  const currentShelf = useMemo(() => shelfPacks(slot), [slot])
   const locked = lv < 2
   const ready = now >= game.supplyAt
   const goldLocked = lv < GOLD_SUPPLY_LEVEL
@@ -310,7 +328,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
             )}
           </p>
           <div className="shelf">
-            {shelfPacks(slot).map((pack, i) => {
+            {currentShelf.map((pack, i) => {
               const key = slot + '/' + i
               const claimed = taken.includes(i)
               const waiting = pending.includes(key)

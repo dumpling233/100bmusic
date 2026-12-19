@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronRight, Clock3, ListFilter } from 'lucide-react'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
+import { getCatalogMeta } from './catalogIndex'
 import { rarities, type Game, type Rarity } from './game'
 import type { Recording } from './library'
 import { describeMelody, stopMelody } from './melody'
@@ -63,22 +65,41 @@ function Distribution({ game }: { game: Game }) {
 
 export function History({ show }: { show: (record: Recording) => void }) {
   const catalog = useSession(recordingIndex)
-  const { history, melodies, game } = useSession()
+  const history = useSession((s) => s.history)
+  const melodies = useSession((s) => s.melodies)
+  const game = useSession((s) => s.game)
   const [grade, setGrade] = useState<Rarity | ''>('')
   const [page, setPage] = useState(1)
   const toolbar = useRef<HTMLDivElement>(null)
 
   const tunes = useMemo(() => new Map(melodies.map((m) => [m.seed, m])), [melodies])
-  const results = grade ? history.filter((log) => log.cards.some((c) => c.rarity === grade)) : history
+  const results = useMemo(
+    () => (grade ? history.filter((log) => log.cards.some((c) => c.rarity === grade)) : history),
+    [history, grade],
+  )
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(pages, 1))
-  const visible = results.slice((current - 1) * pageSize, current * pageSize)
-
-  const needed = new Set(
-    visible.flatMap((log) => log.cards.flatMap((c) => ('recordingId' in c ? [c.recordingId] : []))),
+  const visible = useMemo(
+    () => results.slice((current - 1) * pageSize, current * pageSize),
+    [results, current],
   )
-  const { records: rows, status } = useRecordings(catalog.filter((r) => needed.has(r.recordingId)))
-  const records = new Map(rows.map((r) => [r.recordingId, r]))
+
+  const neededEntries = useMemo(() => {
+    const { byId } = getCatalogMeta(catalog)
+    const seen = new Set<string>()
+    const list = []
+    for (const log of visible) {
+      for (const card of log.cards) {
+        if (!('recordingId' in card) || seen.has(card.recordingId)) continue
+        seen.add(card.recordingId)
+        const entry = byId.get(card.recordingId)
+        if (entry) list.push(entry)
+      }
+    }
+    return list
+  }, [catalog, visible])
+  const { records: rows, status } = useRecordings(neededEntries)
+  const records = useMemo(() => new Map(rows.map((r) => [r.recordingId, r])), [rows])
 
   function changePage(value: number) {
     setPage(value)
@@ -139,8 +160,9 @@ export function History({ show }: { show: (record: Recording) => void }) {
                       {record ? (
                         <button
                           className="history-track"
-                          onClick={() => {
+                          onClick={(e) => {
                             stopMelody()
+                            captureDetailOrigin(e.currentTarget)
                             show(record)
                           }}
                         >

@@ -1,5 +1,5 @@
 import type { Owned, RecordingIndex, Theme } from './library'
-import { fastThemeProgress, getCatalogMeta } from './catalogIndex'
+import { countUniqueSongs, fastThemeProgress } from './catalogIndex'
 
 export const packs = [
   { id: 'all', label: '全曲精选', tint: '#be9aff', hue: 0 },
@@ -14,7 +14,7 @@ export function inTheme(record: RecordingIndex, theme: Theme) {
 }
 
 export function songCount(records: RecordingIndex[]) {
-  return getCatalogMeta(records).songCount
+  return countUniqueSongs(records)
 }
 
 export function hashId(id: string) {

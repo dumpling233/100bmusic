@@ -1,3 +1,4 @@
+import { getCatalogMeta } from './catalogIndex'
 import type { Melody } from './game'
 import type { Owned, Recording, RecordingIndex } from './library'
 import { describeMelody } from './melody'
@@ -16,7 +17,7 @@ export type Track = {
 }
 
 export function libraryTracks(catalog: (Recording | RecordingIndex)[], owned: Owned[], melodies: Melody[]) {
-  const positions = new Map(catalog.map((r, i) => [r.recordingId, i]))
+  const positions = getCatalogMeta(catalog).positionById
   const tracks: Track[] = []
   for (const { recordingId, collectedAt, favorite } of owned) {
     const position = positions.get(recordingId)

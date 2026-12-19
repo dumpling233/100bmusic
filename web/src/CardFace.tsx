@@ -11,7 +11,12 @@ function position(value: number) {
 function reflect({ currentTarget: card, clientX, clientY, pointerType }: PointerEvent<HTMLDivElement>) {
   // 以静止的父容器为参照，避免卡片倾斜后自身边界变化导致抖动。
   const frame = card.parentElement
-  if (pointerType !== 'mouse' || !frame?.matches('.face[aria-hidden="false"], .detail-card')) return
+  if (
+    pointerType !== 'mouse' ||
+    !frame?.matches('.face[aria-hidden="false"], .back:enabled, .detail-card, .catalog-item, .mel-grid article, .mel-card-btn, .showcase-wall li')
+  ) {
+    return
+  }
   const entering = !card.hasAttribute('data-inspecting')
   if (entering && !window.matchMedia?.(inspectionMedia).matches) return
   const { left, top, width, height } = frame.getBoundingClientRect()

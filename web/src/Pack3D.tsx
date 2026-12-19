@@ -241,12 +241,33 @@ export function Pack3D({
     }
 
     const fxCtx = fxCanvas.getContext('2d')
+    const projBuf = new Float32Array(16)
+    const modelBuf = new Float32Array(16)
     let raf = 0
     let lastTs = performance.now()
     let floatPhase = 0
 
+    const scheduleNext = () => {
+      if (!alive || document.hidden || raf) return
+      raf = requestAnimationFrame(render)
+    }
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf)
+          raf = 0
+        }
+      } else {
+        lastTs = performance.now()
+        scheduleNext()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
     const render = (ts: number) => {
-      if (!alive || !renderer) return
+      raf = 0
+      if (!alive || !renderer || document.hidden) return
       raf = requestAnimationFrame(render)
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000))
       lastTs = ts
@@ -308,12 +329,12 @@ export function Pack3D({
       p.tear += (p.targetTear - p.tear) * Math.min(1, dt * tearSpeed)
       if (p.targetTear === 0 && p.tear < 0.002) p.tear = 0
 
-      // Opening launch progression (0..640ms, aligned with 660ms cutscene handoff)
+      // Opening lift-and-flip progression (0..620ms, solid presence right up to card handoff)
       let alpha = 1
       if (isBusy && p.openStartedAt > 0) {
-        p.openAnim = Math.min(1, (ts - p.openStartedAt) / 600)
-        if (p.openAnim > 0.72) {
-          alpha = Math.max(0, 1 - (p.openAnim - 0.72) / 0.28)
+        p.openAnim = Math.min(1, (ts - p.openStartedAt) / 620)
+        if (p.openAnim > 0.9) {
+          alpha = Math.max(0.2, 1 - ((p.openAnim - 0.9) / 0.1) * 0.8)
         }
       }
 
@@ -348,13 +369,13 @@ export function Pack3D({
         })
       }
 
-      // Draw 3D WebGL Foil Pouch
+      // Draw 3D WebGL Foil Pouch (zero per-frame typed-array allocations!)
       const w = glSize.w
       const h = glSize.h
-      const proj = mat4Perspective((34 * Math.PI) / 180, w / h, 0.1, 20)
+      const proj = mat4Perspective((34 * Math.PI) / 180, w / h, 0.1, 20, projBuf)
       const zPos = -3.55 + p.grabWeight * 0.16
       const scale = p.popScale * (1 + p.grabWeight * 0.022)
-      const model = mat4Model(0, idleFloat, zPos, p.pitch, p.yaw, p.roll, scale)
+      const model = mat4Model(0, idleFloat, zPos, p.pitch, p.yaw, p.roll, scale, modelBuf)
       renderer.beginFrame(w, h)
       renderer.drawPack({
         proj,
@@ -507,10 +528,11 @@ export function Pack3D({
       }
     }
 
-    raf = requestAnimationFrame(render)
+    scheduleNext()
     return () => {
       alive = false
-      cancelAnimationFrame(raf)
+      if (raf) cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
       ro?.disconnect()
       releasePackRenderer('stage')
     }

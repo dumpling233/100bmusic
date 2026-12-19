@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ArrowRightCircle,
   CalendarDays,
@@ -13,12 +13,13 @@ import {
 } from 'lucide-react'
 import { Artwork } from './Artwork'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { packSizes } from './game'
 import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
 import type { Target } from './profile'
 import { recordingIndex, useSession } from './session'
-import { songCount } from './themes'
+import { countUniqueSongs } from './catalogIndex'
 import { decadeOf, matchesTopic, topicLabel, type Facets } from './topics'
 import './topics.css'
 
@@ -29,35 +30,56 @@ const dimensions = [
 ] as const
 const pageSize = 16
 
-// 每一列都按另外两项条件计数，保留零命中的选项，便于了解曲库覆盖范围。
-function options(catalog: RecordingIndex[], facets: Facets, field: keyof Facets) {
-  const other = { ...facets }
-  delete other[field]
-  const counts = new Map<string, number>()
-  for (const record of catalog) {
-    const raw = field === 'decade' ? decadeOf(record) : record[field]
-    if (raw === undefined) continue
-    const key = String(raw)
-    counts.set(key, (counts.get(key) ?? 0) + Number(matchesTopic(record, other)))
+// 单遍扫描同时计算三列在另外两项条件下的计数，保留零命中的选项，便于了解曲库覆盖范围。
+function allFacetOptions(catalog: RecordingIndex[], facets: Facets) {
+  const genreMap = new Map<string, number>()
+  const regionMap = new Map<string, number>()
+  const decadeMap = new Map<string, number>()
+  const fGenre = facets.genre
+  const fRegion = facets.region
+  const fDecade = facets.decade
+  for (let i = 0; i < catalog.length; i++) {
+    const r = catalog[i]
+    const dec = decadeOf(r)
+    const mGenre = fGenre === undefined || fGenre === r.genre
+    const mRegion = fRegion === undefined || fRegion === r.region
+    const mDecade = fDecade === undefined || fDecade === dec
+    if (r.genre !== undefined) {
+      genreMap.set(r.genre, (genreMap.get(r.genre) ?? 0) + (mRegion && mDecade ? 1 : 0))
+    }
+    if (r.region !== undefined) {
+      regionMap.set(r.region, (regionMap.get(r.region) ?? 0) + (mGenre && mDecade ? 1 : 0))
+    }
+    const decKey = String(dec)
+    decadeMap.set(decKey, (decadeMap.get(decKey) ?? 0) + (mGenre && mRegion ? 1 : 0))
   }
-  return [...counts].sort(([a], [b]) =>
-    field === 'decade' ? Number(b) - Number(a) : a.localeCompare(b, 'zh-CN'),
-  )
+  return {
+    genre: [...genreMap].sort(([a], [b]) => a.localeCompare(b, 'zh-CN')),
+    region: [...regionMap].sort(([a], [b]) => a.localeCompare(b, 'zh-CN')),
+    decade: [...decadeMap].sort(([a], [b]) => Number(b) - Number(a)),
+  }
 }
 
 // 推荐只取仍可收集的完整组合。在同一份曲库和进度下，按首次出现顺序循环。
-function recommendation(catalog: RecordingIndex[], seen: Set<string>, facets: Facets) {
+function buildRecommendations(catalog: RecordingIndex[], seen: Set<string>) {
   const picks = new Map<string, Facets>()
-  for (const record of catalog) {
+  for (let i = 0; i < catalog.length; i++) {
+    const record = catalog[i]
     const { region, genre, recordingId } = record
     if (!region || !genre || seen.has(recordingId)) continue
-    const choice = { region, genre, decade: decadeOf(record) }
-    picks.set(topicLabel(choice), choice)
+    const decade = decadeOf(record)
+    const key = region + '\0' + genre + '\0' + decade
+    if (!picks.has(key)) picks.set(key, { region, genre, decade })
   }
-  const keys = [...picks.keys()]
-  const at = keys.indexOf(topicLabel(facets))
-  if (!keys.length || (at === 0 && keys.length === 1)) return
-  return picks.get(keys[(at + 1) % keys.length])
+  return [...picks.values()]
+}
+
+function nextRecommendation(choices: Facets[], facets: Facets) {
+  if (!choices.length) return undefined
+  const current = topicLabel(facets)
+  const at = choices.findIndex((c) => topicLabel(c) === current)
+  if (at === 0 && choices.length === 1) return undefined
+  return choices[(at + 1) % choices.length]
 }
 
 export function Topics({
@@ -68,21 +90,29 @@ export function Topics({
   target: (value: Target) => void
 }) {
   const catalog = useSession(recordingIndex)
-  const { owned, busy } = useSession()
+  const owned = useSession((s) => s.owned)
+  const busy = useSession((s) => s.busy)
   const [facets, setFacets] = useState<Facets>({})
   const [missing, setMissing] = useState(false)
   const [page, setPage] = useState(1)
   const listHead = useRef<HTMLDivElement>(null)
-  const seen = new Set(owned?.map((r) => r.recordingId))
+  const seen = useMemo(() => new Set(owned?.map((r) => r.recordingId)), [owned])
   const selected = Object.keys(facets).length > 0
-  const all = catalog.filter((r) => matchesTopic(r, facets))
-  const left = all.filter((r) => !seen.has(r.recordingId))
+  const facetOptions = useMemo(() => allFacetOptions(catalog, facets), [catalog, facets])
+  const all = useMemo(
+    () => (selected ? catalog.filter((r) => matchesTopic(r, facets)) : catalog),
+    [catalog, facets, selected],
+  )
+  const left = useMemo(() => all.filter((r) => !seen.has(r.recordingId)), [all, seen])
+  const songs = useMemo(() => countUniqueSongs(all), [all])
   const count = all.length - left.length
-  const next = recommendation(catalog, seen, facets)
+  const choices = useMemo(() => buildRecommendations(catalog, seen), [catalog, seen])
+  const next = useMemo(() => nextRecommendation(choices, facets), [choices, facets])
   const results = missing ? left : all
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(1, pages))
   const start = (current - 1) * pageSize
+  const pageEntries = useMemo(() => results.slice(start, start + pageSize), [results, start])
   const complete = all.length > 0 && !left.length
 
   function choose(value: Facets) {
@@ -143,7 +173,7 @@ export function Topics({
               value={String(facets[field] ?? '')}
               options={[
                 { value: '', label: '不限' },
-                ...options(catalog, facets, field).map(([value, size]) => ({
+                ...facetOptions[field].map(([value, size]) => ({
                   value,
                   label: field === 'decade' ? value + ' 年代' : value,
                   meta: String(facets[field]) !== value ? String(size) : undefined,
@@ -157,7 +187,7 @@ export function Topics({
         <div className="topic-stats">
           <div>
             <p role="status" aria-atomic="true">
-              {songCount(all)} 首歌 <span>·</span> 已收集 <b>{count}</b> / {all.length} 张录音
+              {songs} 首歌 <span>·</span> 已收集 <b>{count}</b> / {all.length} 张录音
             </p>
             <progress aria-label="专题收集进度" value={count} max={all.length || 1} />
             <p>
@@ -219,22 +249,49 @@ export function Topics({
             <span role="status">
               {start + 1}–{Math.min(start + pageSize, results.length)} / {results.length} 张
             </span>
-            <CosmicSelect
-              ariaLabel="跳转至专题页"
-              variant="compact"
-              menuAlign="right"
-              value={String(current)}
-              options={Array.from({ length: pages }, (_, i) => ({
-                value: String(i + 1),
-                label: `第 ${i + 1} / ${pages} 页`,
-              }))}
-              onChange={(v) => setPage(Number(v))}
-            />
+            {pages > 100 ? (
+              <form
+                className="record-jump-form"
+                key={current + '-' + pages}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const input = event.currentTarget.elements.namedItem('jump') as HTMLInputElement
+                  const targetPage = input.valueAsNumber
+                  if (Number.isInteger(targetPage) && targetPage >= 1 && targetPage <= pages) jump(targetPage)
+                }}
+              >
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  name="jump"
+                  min={1}
+                  max={pages}
+                  required
+                  defaultValue={current}
+                  aria-label="跳转至专题页"
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <span>/ {pages} 页</span>
+                <button type="submit">跳转</button>
+              </form>
+            ) : (
+              <CosmicSelect
+                ariaLabel="跳转至专题页"
+                variant="compact"
+                menuAlign="right"
+                value={String(current)}
+                options={Array.from({ length: pages }, (_, i) => ({
+                  value: String(i + 1),
+                  label: `第 ${i + 1} / ${pages} 页`,
+                }))}
+                onChange={(v) => setPage(Number(v))}
+              />
+            )}
           </div>
         )}
       </div>
       {results.length > 0 ? (
-        <RecordingRows entries={results.slice(start, start + pageSize)}>
+        <RecordingRows entries={pageEntries}>
           {(records) => (
             <ol className="topic-tracks" start={start + 1}>
               {records.map((r) => {
@@ -242,7 +299,10 @@ export function Topics({
                 return (
                   <li key={r.recordingId}>
                     <button
-                      onClick={() => show(r)}
+                      onClick={(e) => {
+                        captureDetailOrigin(e.currentTarget)
+                        show(r)
+                      }}
                       aria-label={[
                         r.title,
                         r.artist,

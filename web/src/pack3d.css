@@ -232,8 +232,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage-reticle::after,
-  .opening-veil {
+  .stage-reticle::after {
     animation: none;
   }
   .stock-stage .pack-picker .mini {

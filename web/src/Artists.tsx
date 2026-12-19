@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleCheck, Disc3, LockKeyhole, Search, Star, Trophy, X } from 'lucide-react'
+import { getCatalogMeta } from './catalogIndex'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { packSizes } from './game'
 import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
@@ -23,17 +25,20 @@ type TrackProps = {
 const filters = ['全部歌手', '可定向', '未开始', '已集齐']
 
 function groupArtists(catalog: RecordingIndex[], seen: Set<string>) {
-  const groups = new Map<string, RecordingIndex[]>()
-  for (const record of catalog) {
-    const group = groups.get(record.artist)
-    if (group) group.push(record)
-    else groups.set(record.artist, [record])
+  const meta = getCatalogMeta(catalog)
+  const ownedByArtist = new Map<string, number>()
+  for (const id of seen) {
+    const rec = meta.byId.get(id)
+    if (rec) ownedByArtist.set(rec.artist, (ownedByArtist.get(rec.artist) ?? 0) + 1)
   }
-  return Array.from(groups, ([name, tracks]) => {
-    const count = tracks.filter((r) => seen.has(r.recordingId)).length
-    const status = count === 0 ? 2 : count < tracks.length ? 1 : 3
-    return { name, tracks, count, status }
-  }).sort((a, b) => a.status - b.status)
+  return meta
+    .artistGroups()
+    .list.map(({ name, normalized, tracks }) => {
+      const count = ownedByArtist.get(name) ?? 0
+      const status = count === 0 ? 2 : count < tracks.length ? 1 : 3
+      return { name, normalized, tracks, count, status }
+    })
+    .sort((a, b) => a.status - b.status)
 }
 
 function Tracks({ tracks, show, seen, wanted, busy, wishes }: TrackProps & { wishes?: boolean }) {
@@ -46,7 +51,13 @@ function Tracks({ tracks, show, seen, wanted, busy, wishes }: TrackProps & { wis
             const action = added ? '移出心愿单' : '加入心愿单'
             return (
               <li key={r.recordingId}>
-                <button onClick={() => show(r)} className="artist-track">
+                <button
+                  onClick={(e) => {
+                    captureDetailOrigin(e.currentTarget)
+                    show(r)
+                  }}
+                  className="artist-track"
+                >
                   <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
                   <span>
                     <strong>{r.title}</strong>
@@ -179,11 +190,17 @@ function ArtistIndex({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(0)
   const [selected, setSelected] = useState('')
-  const groups = groupArtists(catalog, props.seen)
-  const term = query.normalize('NFKC').trim().toLowerCase()
-  const matches = groups.filter(
-    (g) => (!filter || g.status === filter) && g.name.normalize('NFKC').toLowerCase().includes(term),
+  const rosterRef = useRef<HTMLDivElement>(null)
+  const deferredQuery = useDeferredValue(query)
+  const groups = useMemo(() => groupArtists(catalog, props.seen), [catalog, props.seen])
+  const term = deferredQuery.normalize('NFKC').trim().toLowerCase()
+  const matches = useMemo(
+    () => groups.filter((g) => (!filter || g.status === filter) && g.normalized.includes(term)),
+    [groups, filter, term],
   )
+  useEffect(() => {
+    if (rosterRef.current) rosterRef.current.scrollTop = 0
+  }, [term, filter])
   const current = matches.find((g) => g.name === selected) ?? matches[0]
   return (
     <div className="artist-index">
@@ -215,7 +232,7 @@ function ArtistIndex({
             {matches.length} / {groups.length} 组
           </span>
         </div>
-        <div key={term + ':' + filter} className="artist-roster" role="group" aria-label="歌手目录">
+        <div ref={rosterRef} className="artist-roster" role="group" aria-label="歌手目录">
           {matches.map(({ name, tracks, count }) => (
             <button key={name} aria-pressed={current.name === name} onClick={() => setSelected(name)}>
               <span
@@ -263,17 +280,23 @@ function ArtistIndex({
 
 export function Artists({ mode, show, target }: Actions & { mode: 'artists' | 'wishes' }) {
   const catalog = useSession(recordingIndex)
-  const { owned, busy, wishes } = useSession()
-  const seen = new Set(owned?.map((item) => item.recordingId))
-  const wanted = new Set(wishes.map((item) => item.recordingId))
+  const owned = useSession((s) => s.owned)
+  const busy = useSession((s) => s.busy)
+  const wishes = useSession((s) => s.wishes)
+  const seen = useMemo(() => new Set(owned?.map((item) => item.recordingId)), [owned])
+  const wanted = useMemo(() => new Set(wishes.map((item) => item.recordingId)), [wishes])
   const props = { show, seen, wanted, busy }
+  const wishTracks = useMemo(() => {
+    if (mode !== 'wishes') return []
+    const { byId } = getCatalogMeta(catalog)
+    return [...wishes]
+      .sort((a, b) => b.addedAt - a.addedAt)
+      .map((item) => byId.get(item.recordingId))
+      .filter((r): r is RecordingIndex => !!r && !seen.has(r.recordingId))
+  }, [mode, catalog, wishes, seen])
   if (mode === 'artists') return <ArtistIndex {...props} catalog={catalog} target={target} />
 
-  const lookup = new Map(catalog.map((r) => [r.recordingId, r]))
-  const tracks = [...wishes]
-    .sort((a, b) => b.addedAt - a.addedAt)
-    .map((item) => lookup.get(item.recordingId))
-    .filter((r): r is RecordingIndex => !!r && !seen.has(r.recordingId))
+  const tracks = wishTracks
   return (
     <section aria-label="我的心愿单">
       <div className="artist-feature artist-wishes">

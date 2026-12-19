@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart, ListFilter, Music2, Play, Search, Square, X } from 'lucide-react'
 import { rarities, type Melody, type Rarity } from './game'
 import { describeMelody, playMelody } from './melody'
 import { colors } from './packInfo'
 import { CardFace } from './CardFace'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { SaveTrack } from './PlaylistActions'
 import './melodies.css'
 
@@ -13,12 +14,30 @@ function serial(id: number) {
 }
 
 // A printed waveform with an orbital motif. Its paths are stable across redraws.
-export function WaveArt({ seed }: { seed: number }) {
+// Collapses 32 stars + 45 waveform bars into 3 SVG paths (85 -> 13 DOM nodes) for 60fps bulk reveals.
+export const WaveArt = memo(function WaveArt({ seed }: { seed: number }) {
   const id = useId()
   const hue = (seed >>> 0) % 360
   const center = 86 + ((seed >>> 8) % 65)
   const waves = 2 + ((seed >>> 12) % 4)
   const tilt = 14 + ((seed >>> 16) % 15)
+  const { bigStars, smallStars, wavePath } = useMemo(() => {
+    let big = ''
+    let small = ''
+    for (let i = 0; i < 32; i++) {
+      const cx = (i * i * 29 + center) % 240
+      const cy = (i * 41 + tilt) % 182
+      if (i % 9 === 0) big += `M${cx} ${cy}h.01`
+      else small += `M${cx} ${cy}h.01`
+    }
+    let bars = ''
+    for (let i = 0; i < 45; i++) {
+      const x = +(i * 4.7 + 16).toFixed(1)
+      const h = 1 + Math.abs(Math.sin(i * waves * 0.08 + tilt) * Math.sin(i + center)) * 17
+      bars += `M${x} ${(147 - h).toFixed(1)}v${(h * 2).toFixed(1)}`
+    }
+    return { bigStars: big, smallStars: small, wavePath: bars }
+  }, [center, waves, tilt])
   return (
     <svg className="mel-art" aria-hidden="true" viewBox="0 0 240 182">
       <defs>
@@ -34,16 +53,8 @@ export function WaveArt({ seed }: { seed: number }) {
         </linearGradient>
       </defs>
       <rect width="240" height="182" fill={'url(#' + id + ')'} />
-      {Array.from({ length: 32 }, (_, i) => (
-        <circle
-          key={i}
-          fill="#fff"
-          opacity=".8"
-          r={i % 9 === 0 ? 1.5 : 0.7}
-          cx={(i * i * 29 + center) % 240}
-          cy={(i * 41 + tilt) % 182}
-        />
-      ))}
+      <path d={smallStars} stroke="#fff" opacity=".8" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+      <path d={bigStars} stroke="#fff" opacity=".8" strokeWidth="3" strokeLinecap="round" fill="none" />
       <circle cx={center} cy="73" r="47" fill={'url(#' + id + 'moon)'} />
       <g stroke="#fff" fill="none" opacity=".8" transform={`rotate(${-tilt} ${center} 73)`}>
         <ellipse cx={center} cy="73" rx="86" ry="16" />
@@ -59,18 +70,12 @@ export function WaveArt({ seed }: { seed: number }) {
         opacity=".65"
       />
       <path d="M16 123H224 M16 171H224" stroke="#fff" strokeDasharray="1 6" opacity=".48" />
-      <g className="mel-wave" stroke="var(--card-color)" strokeWidth="2.5" strokeLinecap="round">
-        {Array.from({ length: 45 }, (_, i) => {
-          const x = i * 4.7 + 16
-          const height = 1 + Math.abs(Math.sin(i * waves * 0.08 + tilt) * Math.sin(i + center)) * 17
-          return <path key={i} d={`M${x} ${147 - height} v${height * 2}`} />
-        })}
-      </g>
+      <path className="mel-wave" d={wavePath} stroke="var(--card-color)" strokeWidth="2.5" strokeLinecap="round" fill="none" />
     </svg>
   )
-}
+})
 
-export function MelodyCard({ melody }: { melody: Melody }) {
+export const MelodyCard = memo(function MelodyCard({ melody }: { melody: Melody }) {
   const { title, style, bpm, key } = describeMelody(melody)
   return (
     <CardFace className="mel-card" grade={melody.rarity} color={colors[melody.rarity]}>
@@ -90,7 +95,7 @@ export function MelodyCard({ melody }: { melody: Melody }) {
       </div>
     </CardFace>
   )
-}
+})
 
 export function PlayMelody({
   melody,
@@ -206,21 +211,29 @@ export function MelodyDetails({
 }
 
 const pageSize = 20
-type Props = { melodies: Melody[]; onFavorite: (id: number) => void }
+type Props = {
+  melodies: Melody[]
+  onFavorite: (id: number) => void
+  onSelect?: (melody: Melody) => void
+}
 
-export function Melodies({ melodies, onFavorite }: Props) {
+export function Melodies({ melodies, onFavorite, onSelect }: Props) {
   const [query, setQuery] = useState('')
   const [grade, setGrade] = useState<Rarity | ''>('')
   const [liked, setLiked] = useState(false)
   const [page, setPage] = useState(1)
   const toolbar = useRef<HTMLDivElement>(null)
   const search = query.trim().toLowerCase()
-  const results = melodies.filter((m) => {
-    if ((grade && m.rarity !== grade) || (liked && !m.favorite)) return false
-    if (!search) return true
-    const { title, style } = describeMelody(m)
-    return [title, style, serial(m.id)].some((text) => text.includes(search))
-  })
+  const results = useMemo(
+    () =>
+      melodies.filter((m) => {
+        if ((grade && m.rarity !== grade) || (liked && !m.favorite)) return false
+        if (!search) return true
+        const { title, style } = describeMelody(m)
+        return [title, style, serial(m.id)].some((text) => text.includes(search))
+      }),
+    [melodies, grade, liked, search],
+  )
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, pages)
   const visible = results.slice((current - 1) * pageSize, current * pageSize)
@@ -299,7 +312,21 @@ export function Melodies({ melodies, onFavorite }: Props) {
         <div className="mel-grid">
           {visible.map((m) => (
             <article key={m.id}>
-              <MelodyCard melody={m} />
+              {onSelect ? (
+                <button
+                  type="button"
+                  className="mel-card-btn"
+                  aria-label={'查看 ' + describeMelody(m).title + ' ' + serial(m.id)}
+                  onClick={(e) => {
+                    captureDetailOrigin(e.currentTarget)
+                    onSelect(m)
+                  }}
+                >
+                  <MelodyCard melody={m} />
+                </button>
+              ) : (
+                <MelodyCard melody={m} />
+              )}
               <div className="mel-actions">
                 <PlayMelody melody={m} />
                 <SaveTrack

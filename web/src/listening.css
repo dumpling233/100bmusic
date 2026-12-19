@@ -1,6 +1,10 @@
 body:has(.detail-overlay[data-modal-open='true']) {
   overflow: hidden;
 }
+[data-hero-source='hidden'] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
 .detail-overlay {
   position: fixed;
   inset: 0;
@@ -8,14 +12,17 @@ body:has(.detail-overlay[data-modal-open='true']) {
   display: grid;
   place-items: center;
   padding: 12px;
+  perspective: 1450px;
   background: #050311b8;
   backdrop-filter: blur(10px);
   opacity: 0;
   transition:
-    opacity 220ms cubic-bezier(0.22, 0.8, 0.25, 1),
-    visibility 220ms linear;
+    opacity 240ms cubic-bezier(0.22, 0.8, 0.25, 1),
+    visibility 240ms linear;
 }
-.detail-overlay[data-state='open'] {
+.detail-overlay[data-state='flipping-in'],
+.detail-overlay[data-state='open'],
+.detail-overlay[data-state='closing-prep'] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -25,11 +32,33 @@ body:has(.detail-overlay[data-modal-open='true']) {
   visibility: visible;
   pointer-events: auto;
 }
+.detail-overlay.is-hero-flip[data-state='entering'] {
+  /* 一镜到底首帧保持卡面实体可见，仅背景遮罩渐入，避免弹窗整体凭空渐现 */
+  opacity: 1;
+  background: #05031100;
+  backdrop-filter: blur(0px);
+  transition: none;
+}
+.detail-overlay.is-hero-flip[data-state='flipping-in'] {
+  background: #050311b8;
+  backdrop-filter: blur(10px);
+  transition:
+    background-color 360ms ease-out,
+    backdrop-filter 360ms ease-out;
+}
 .detail-overlay[data-state='closing'] {
   opacity: 0;
   visibility: visible;
   pointer-events: none;
   transition-duration: 195ms;
+}
+.detail-overlay.is-hero-flip[data-state='closing'] {
+  opacity: 1;
+  background: #05031100;
+  backdrop-filter: blur(0px);
+  transition:
+    background-color 320ms ease-in,
+    backdrop-filter 320ms ease-in;
 }
 .detail-overlay[data-state='closed'] {
   display: none;
@@ -37,9 +66,35 @@ body:has(.detail-overlay[data-modal-open='true']) {
   visibility: hidden;
   pointer-events: none;
 }
-.detail-sheet {
+.detail-flip-stage {
   position: relative;
   width: min(94vw, 660px);
+  max-height: 92svh;
+  transform-style: flat;
+}
+.detail-hero-front {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: rotateY(0deg);
+}
+.detail-hero-card {
+  width: var(--hero-w, min(320px, 82%));
+  max-width: 100%;
+  aspect-ratio: 0.699;
+  filter: drop-shadow(0 24px 44px rgba(4, 2, 16, 0.72));
+}
+.detail-hero-card > * {
+  width: 100%;
+  height: 100%;
+}
+.detail-sheet {
+  position: relative;
+  width: 100%;
   max-height: 92svh;
   border: 1px solid #dfd6ff2c;
   border-radius: 25px;
@@ -48,23 +103,85 @@ body:has(.detail-overlay[data-modal-open='true']) {
   background: linear-gradient(130deg, #241e3a, #141226 93%);
   overflow: hidden;
   padding: 0;
-  transform: translate3d(var(--from-x, 0px), var(--from-y, 24px), 0) scale(0.86);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* 无来源定位（如键盘/测试回退）：简洁中心缩放 */
+.detail-overlay:not(.is-hero-flip) .detail-sheet {
+  transform: translate3d(0, 20px, 0) scale(0.9);
   opacity: 0;
   transition:
-    transform 260ms cubic-bezier(0.2, 0.88, 0.24, 1),
-    opacity 210ms ease-out;
-  will-change: transform, opacity;
+    transform 240ms cubic-bezier(0.2, 0.88, 0.24, 1),
+    opacity 200ms ease-out;
 }
-.detail-overlay[data-state='open'] .detail-sheet {
-  transform: translate3d(0, 0, 0) scale(1);
+.detail-overlay:not(.is-hero-flip)[data-state='open'] .detail-sheet {
+  transform: none;
   opacity: 1;
 }
-.detail-overlay[data-state='closing'] .detail-sheet {
-  transform: translate3d(var(--from-x, 0px), var(--from-y, 18px), 0) scale(0.88);
+.detail-overlay:not(.is-hero-flip)[data-state='closing'] .detail-sheet {
+  transform: translate3d(0, 16px, 0) scale(0.9);
   opacity: 0;
   transition:
     transform 195ms cubic-bezier(0.4, 0, 0.7, 0.2),
     opacity 175ms ease-in;
+}
+
+/* 全项目一镜到底：从被点击的卡牌位置原地起飞 -> 放大到屏幕中央并 3D 翻面展开 -> 关闭时原路翻回原卡牌 */
+.detail-overlay.is-hero-flip[data-state='entering'] .detail-flip-stage {
+  transform-style: preserve-3d;
+  transform: translate3d(var(--flip-x, 0px), var(--flip-y, 0px), 0) scale(var(--flip-scale, 0.5)) rotateY(0deg);
+  transition: none;
+  will-change: transform;
+}
+.detail-overlay.is-hero-flip[data-state='entering'] .detail-sheet,
+.detail-overlay.is-hero-flip[data-state='flipping-in'] .detail-sheet,
+.detail-overlay.is-hero-flip[data-state='closing-prep'] .detail-sheet,
+.detail-overlay.is-hero-flip[data-state='closing'] .detail-sheet {
+  transform: rotateY(180deg);
+}
+.detail-overlay.is-hero-flip[data-state='flipping-in'] .detail-flip-stage {
+  transform-style: preserve-3d;
+  transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
+  transition: transform 460ms cubic-bezier(0.2, 0.88, 0.24, 1);
+  will-change: transform;
+}
+/* 落地静止后切换为扁平态，确保详情文字与 Apple Music iframe 100% 锐利无模糊 */
+.detail-overlay.is-hero-flip[data-state='open'] .detail-flip-stage {
+  transform-style: flat;
+  transform: none;
+  transition: none;
+}
+.detail-overlay.is-hero-flip[data-state='open'] .detail-sheet {
+  transform: none;
+}
+/* 关闭起手帧：同步恢复 3D 180°（视觉像素与静止态完全一致），下一帧丝滑翻回原卡牌坐标 */
+.detail-overlay.is-hero-flip[data-state='closing-prep'] .detail-flip-stage {
+  transform-style: preserve-3d;
+  transform: translate3d(0, 0, 0) scale(1) rotateY(180deg);
+  transition: none;
+  will-change: transform;
+}
+.detail-overlay.is-hero-flip[data-state='closing'] .detail-flip-stage {
+  transform-style: preserve-3d;
+  transform: translate3d(var(--flip-x, 0px), var(--flip-y, 0px), 0) scale(var(--flip-scale, 0.5)) rotateY(0deg);
+  transition: transform 380ms cubic-bezier(0.32, 0.04, 0.22, 1);
+  will-change: transform;
+}
+.detail-overlay.is-hero-flip[data-origin='row'][data-state='entering'] .detail-flip-stage {
+  opacity: 0.12;
+}
+.detail-overlay.is-hero-flip[data-origin='row'][data-state='flipping-in'] .detail-flip-stage {
+  opacity: 1;
+  transition:
+    transform 460ms cubic-bezier(0.2, 0.88, 0.24, 1),
+    opacity 160ms ease-out;
+}
+.detail-overlay.is-hero-flip[data-origin='row'][data-state='closing'] .detail-flip-stage {
+  opacity: 0;
+  transition:
+    transform 380ms cubic-bezier(0.32, 0.04, 0.22, 1),
+    opacity 220ms 140ms ease-in;
 }
 .detail-sheet > .close,
 .modal-content:has(.record-details) > .close {

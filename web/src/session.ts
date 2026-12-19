@@ -1,9 +1,11 @@
 import { create } from 'zustand'
 import { liveQuery } from 'dexie'
-import { loadDirectory, type CatalogSource, type CatalogDirectory } from './catalogLoader'
+import { getCatalogMeta } from './catalogIndex'
+import { loadDirectory, loadDirectoryFast, type CatalogSource, type CatalogDirectory } from './catalogLoader'
 import {
   drawPacks,
-  drawIndexedPacks,
+  drawInstantIndexedPacks,
+  type BatchCard,
   type DrawQuantity,
   loadProfile,
   toggleWish,
@@ -11,7 +13,7 @@ import {
   syncRewards,
   toggleFavorite,
 } from './library'
-import type { Album, AlbumReward, Recording, Owned, Theme, Drawn, Receipt } from './library'
+import type { Album, AlbumReward, Recording, Owned, Theme, Receipt } from './library'
 import type { Target, OpenLog, Wish } from './profile'
 import type { Playlist } from './playlist'
 import { level, newGame, type Pack, type Game, type Melody, type StockPack } from './game'
@@ -47,7 +49,7 @@ type State = {
   pack: Pack
   game: Game
   melodies: Melody[]
-  batch: Drawn[]
+  batch: BatchCard[]
   openedLabel: string
   openedAll: boolean
   wishes: Wish[]
@@ -125,6 +127,8 @@ export function setSound(sound: boolean) {
   }
 }
 
+let catalogPromise: Promise<void> | null = null
+
 export function startSession() {
   const controller = new AbortController()
   const { signal } = controller
@@ -133,66 +137,166 @@ export function startSession() {
     if (!signal.aborted)
       update({ loadingError: true, error: '无法打开本地存档，请允许浏览器存储站点数据。' })
   }
-  loadDirectory(signal)
-    .then(async (directory) => {
-      const { entries, albums, source, initial } = directory
-      if (signal.aborted) return
-      try {
-        // Apply new album goals to existing collections before showing reward controls.
-        await syncRewards(albums, entries)
+
+  const applyDirectory = async (directory: CatalogDirectory, sync = true) => {
+    const { entries, albums, source, initial } = directory
+    if (signal.aborted) return
+    update({
+      catalog: initial,
+      directory: directory.shardCount ? directory : null,
+      albums,
+      catalogSource: source,
+      latest: directory.latest,
+    })
+    // 空闲时预热 7.7 万曲基础索引（byId / positionById / tierOf / allByTier），让首次开包与切页零延迟。
+    const warm = () => {
+      if (!signal.aborted) getCatalogMeta(entries)
+    }
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 1200 })
+    else globalThis.setTimeout(warm, 80)
+    if (sync) {
+      await syncRewards(albums, entries)
+    }
+  }
+
+  const startProfileSubscription = () => {
+    if (signal.aborted || unsubscribe) return
+    const subscription = liveQuery(loadProfile).subscribe({
+      next: (snapshot) => {
+        if (!signal.aborted) update(snapshot)
+      },
+      error: storageError,
+    })
+    unsubscribe = () => subscription.unsubscribe()
+  }
+
+  const hasCustomRoster = !!import.meta.env.VITE_ROSTER_URL?.trim()
+
+  if (hasCustomRoster) {
+    // 外置名录模式保持先校验名录再订阅存档，确保跨版本切换测试行为一致。
+    const pending = loadDirectory(signal)
+      .then(async (directory) => {
         if (signal.aborted) return
-        const subscription = liveQuery(loadProfile).subscribe({
-          next: (snapshot) => {
-            if (!signal.aborted)
-              update({
-                catalog: initial,
-                directory: directory.shardCount ? directory : null,
-                albums,
-                catalogSource: source,
-                latest: directory.latest,
-                ...snapshot,
-              })
-          },
-          error: storageError,
-        })
-        unsubscribe = () => subscription.unsubscribe()
-      } catch {
-        storageError()
-      }
+        try {
+          await syncRewards(directory.albums, directory.entries)
+          if (signal.aborted) return
+          const subscription = liveQuery(loadProfile).subscribe({
+            next: (snapshot) => {
+              if (!signal.aborted)
+                update({
+                  catalog: directory.initial,
+                  directory: directory.shardCount ? directory : null,
+                  albums: directory.albums,
+                  catalogSource: directory.source,
+                  latest: directory.latest,
+                  ...snapshot,
+                })
+            },
+            error: storageError,
+          })
+          unsubscribe = () => subscription.unsubscribe()
+        } catch {
+          storageError()
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) update({ loadingError: true, error: '曲库加载失败，请刷新后重试。' })
+      })
+    catalogPromise = pending
+  } else {
+    // 默认极速首屏模式：本地存档与 SWR/Worker 曲库并行加载，约 5ms 立即呈现 3D 主页、市场与奖杯，零白屏等待！
+    startProfileSubscription()
+    const pending = loadDirectoryFast(signal, (fresh) => {
+      void applyDirectory(fresh, true).catch(() => {})
     })
-    .catch(() => {
-      if (!controller.signal.aborted) update({ loadingError: true, error: '曲库加载失败，请刷新后重试。' })
-    })
+      .then(async (directory) => {
+        if (signal.aborted) return
+        try {
+          await applyDirectory(directory, true)
+        } catch {
+          storageError()
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) update({ loadingError: true, error: '曲库加载失败，请刷新后重试。' })
+      })
+    catalogPromise = pending
+  }
+
   return () => {
     controller.abort()
     unsubscribe?.()
   }
 }
 
+const REVEAL_PAGE_SIZE = 60
+
 export async function openPack(animationMs: number, quantity: DrawQuantity = 1, target?: Target) {
-  const { busy, catalog, directory, albums, theme, pack, game } = useSession.getState()
-  if (busy) return
+  const initial = useSession.getState()
+  if (initial.busy) return
   update({ busy: true, error: '' })
   try {
+    const animWait =
+      animationMs > 0
+        ? new Promise<void>((resolve) => globalThis.setTimeout(resolve, animationMs))
+        : Promise.resolve()
+
+    // 若用户在首屏前 200ms 极速点击开包，在 3D 拆包动画播放期间平滑等待后台曲库就绪。
+    if (!recordingIndex(useSession.getState()).length && catalogPromise) {
+      await catalogPromise
+    }
+    const { catalog, directory, albums, theme, pack, game } = useSession.getState()
+    if (!directory && !catalog.length) {
+      throw new Error('曲库仍在加载中，请稍候再试。')
+    }
+
     const kind = target ? 'theme' : pack
     const expectedStock = quantity === 'all' ? game.stock : undefined
-    const [{ batch, receipt, label, quantity: opened }] = await Promise.all([
-      directory
-        ? drawIndexedPacks(
-            directory.entries,
-            albums,
-            theme,
-            kind,
-            quantity,
-            Math.random,
-            target,
-            directory.resolve,
-            expectedStock,
-          )
-        : drawPacks(catalog, albums, theme, kind, quantity, Math.random, target, expectedStock),
-      new Promise((resolve) => window.setTimeout(resolve, animationMs)),
-    ])
-    if (batch.length) {
+
+    const drawResult = directory
+      ? await drawInstantIndexedPacks(
+          directory.entries,
+          albums,
+          theme,
+          kind,
+          quantity,
+          Math.random,
+          target,
+          directory.peek,
+          expectedStock,
+        )
+      : await drawPacks(catalog, albums, theme, kind, quantity, Math.random, target, expectedStock)
+
+    // 拆包过场期间在后台预热首屏卡片分片，绝不阻塞切入翻卡页。
+    if (directory && drawResult.batch.length) {
+      const firstPage = quantity === 'all' ? drawResult.batch.slice(0, REVEAL_PAGE_SIZE) : drawResult.batch
+      const pendingIds: string[] = []
+      for (let i = 0; i < firstPage.length; i++) {
+        const card = firstPage[i]
+        if ('entry' in card) pendingIds.push(card.entry.recordingId)
+      }
+      if (pendingIds.length) {
+        const prefetch = directory.resolveStream
+          ? directory.resolveStream(pendingIds, () => {})
+          : directory.resolve(pendingIds)
+        void prefetch.catch(() => {})
+      }
+    }
+
+    await animWait
+
+    // 将过场期间已下载完毕的卡片同步升格为完整录音，尽量减少占位态闪烁。
+    const finalBatch: BatchCard[] =
+      directory?.peek && drawResult.batch.length
+        ? drawResult.batch.map((card) => {
+            if (!('entry' in card)) return card
+            const hydrated = directory.peek!(card.entry.recordingId)
+            return hydrated ? { record: hydrated, rarity: card.rarity } : card
+          })
+        : drawResult.batch
+
+    const { receipt, label, quantity: opened } = drawResult
+    if (finalBatch.length) {
       const prev = useSession.getState().homeFeedback
       const homeFeedback: HomeFeedback | null =
         receipt.xp > 0
@@ -207,27 +311,29 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
             }
           : prev
       update({
-        batch,
+        batch: finalBatch,
         receipt,
         homeFeedback,
         quantity: opened,
         openedLabel: label,
         openedAll: quantity === 'all',
+        busy: false,
       })
-    } else
+    } else {
       update({
         error:
           target?.kind === 'wishes' ? '心愿单里没有待收集的录音了。' : '这个卡包已集齐，来看看其他主题吧。',
+        busy: false,
       })
+    }
   } catch (e) {
     update({
       error:
         e instanceof Error && e.name === 'Error'
           ? e.message
           : '未能保存本次收藏，请检查浏览器存储空间后重试。',
+      busy: false,
     })
-  } finally {
-    update({ busy: false })
   }
 }
 

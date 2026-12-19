@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   Check,
@@ -15,7 +15,9 @@ import { AlbumArt } from './AlbumArt'
 import { AlbumPreview } from './AlbumPreview'
 import { Card } from './Card'
 import { CosmicSelect } from './CosmicSelect'
+import { captureDetailOrigin } from './DetailOverlay'
 import { Modal } from './Modal'
+import { getCatalogMeta } from './catalogIndex'
 import { redeemAlbum, type Recording, type Theme } from './library'
 import type { AlbumProgress } from './progress'
 import { useRecordings } from './RecordingData'
@@ -146,8 +148,12 @@ function AlbumView({
   const [onlyMissing, setOnlyMissing] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const catalog = useSession(recordingIndex)
-  const byId = new Map(catalog.map((r) => [r.recordingId, r]))
-  const { records: tracks, status: loading } = useRecordings(album.recordingIds.map((id) => byId.get(id)!))
+  const meta = getCatalogMeta(catalog)
+  const albumEntries = useMemo(
+    () => album.recordingIds.map((id) => meta.byId.get(id)!),
+    [album.recordingIds, meta],
+  )
+  const { records: tracks, status: loading } = useRecordings(albumEntries)
   if (loading) return loading
   const missingIds = new Set(missing)
   const claimed =
@@ -164,12 +170,11 @@ function AlbumView({
       : reward?.claimedRecordingId
         ? '已使用自选机会'
         : '再收集 ' + (threshold - count) + ' 张可自选 1 张'
+  const songVersions = meta.bySongId()
   const hasAlternateVersion =
     !complete &&
     tracks.some(
-      (t) =>
-        missingIds.has(t.recordingId) &&
-        catalog.some((r) => r.songId === t.songId && r.recordingId !== t.recordingId),
+      (t) => missingIds.has(t.recordingId) && (songVersions.get(t.songId)?.length ?? 0) > 1,
     )
   return (
     <div className={'album-content tone-' + (hashId(album.albumId) % 3)}>
@@ -263,7 +268,13 @@ function AlbumView({
             if (onlyMissing && has) return null
             return (
               <li key={id}>
-                <button className={'track-row' + (has ? ' has' : '')} onClick={() => show(r)}>
+                <button
+                  className={'track-row' + (has ? ' has' : '')}
+                  onClick={(e) => {
+                    captureDetailOrigin(e.currentTarget)
+                    show(r)
+                  }}
+                >
                   <span className="track-index">{String(i + 1).padStart(2, '0')}</span>
                   <span className="track-name">{r.title}</span>
                   <span className="track-version">{r.version}</span>

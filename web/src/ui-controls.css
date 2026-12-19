@@ -689,8 +689,10 @@ main.room,
   }
 }
 
-/* Unified tactile micro-press on pill & nav buttons */
-.game-nav button:active:not(:disabled),
+/* Unified tactile micro-press on pill & tab buttons (bottom nav stays rock-steady with zero displacement) */
+.game-nav button:active:not(:disabled) {
+  background: #eeeaff18;
+}
 .room-tabs button:active:not(:disabled),
 .market-tabs button:active:not(:disabled),
 .tier-pill:active:not(:disabled),

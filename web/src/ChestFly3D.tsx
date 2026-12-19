@@ -196,6 +196,8 @@ export function ChestFly3D({
     }
 
     const fxCtx = fxCanvas.getContext('2d')
+    const projBuf = new Float32Array(16)
+    const modelBuf = new Float32Array(16)
     const startTs = performance.now()
     let lastTs = startTs
     let raf = 0
@@ -216,7 +218,7 @@ export function ChestFly3D({
       const depth = 6.0
       const worldH = 2 * depth * Math.tan(fovRad / 2)
       const worldW = worldH * (vw / vh)
-      const proj = mat4Perspective(fovRad, vw / vh, 0.1, 30)
+      const proj = mat4Perspective(fovRad, vw / vh, 0.1, 30, projBuf)
 
       renderer.beginFrame(w, h)
 
@@ -293,7 +295,7 @@ export function ChestFly3D({
         const rx = Math.sin(t * Math.PI * 2) * 0.34
         const rz = f.tiltZ * (1 - t)
 
-        const model = mat4Model(wx, wy, -depth, rx, ry, rz, scaleWorld)
+        const model = mat4Model(wx, wy, -depth, rx, ry, rz, scaleWorld, modelBuf)
         renderer!.drawPack({
           proj,
           model,

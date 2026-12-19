@@ -134,6 +134,18 @@
 .mel-grid article {
   min-width: 0;
 }
+.mel-card-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.mel-card-btn:active .mel-card {
+  transform: scale(0.97);
+}
 .mel-grid .mel-actions {
   margin-top: 10px;
 }

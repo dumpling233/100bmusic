@@ -1,4 +1,4 @@
-import type { Album, Drawn, RecordingIndex } from './library'
+import type { Album, BatchCard, RecordingIndex } from './library'
 import { getCatalogMeta } from './catalogIndex'
 import { decadeOf } from './topics'
 
@@ -88,13 +88,14 @@ export function newAchievements(
   albums: readonly Album[],
   seen: ReadonlySet<string>,
   melodyCount: number,
-  batch: readonly Drawn[],
+  batch: readonly BatchCard[],
 ): Achievement[] {
   if (!batch.length) return []
   const incoming = new Set<string>()
   let tunes = 0
   for (const card of batch) {
     if ('record' in card) incoming.add(card.record.recordingId)
+    else if ('entry' in card) incoming.add(card.entry.recordingId)
     else tunes++
   }
   const totals = tally()

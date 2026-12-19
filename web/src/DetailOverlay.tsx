@@ -1,21 +1,113 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
-export type DetailOrigin = { x: number; y: number }
+export type DetailOrigin = {
+  left: number
+  top: number
+  width: number
+  height: number
+  isCard: boolean
+  element?: HTMLElement | null
+}
+
+function resolveCardElement(el?: HTMLElement | null): HTMLElement | null {
+  if (!el) return null
+  return el.querySelector<HTMLElement>('.music-card, .mel-card') ?? el
+}
 
 export function originFromElement(el?: HTMLElement | null): DetailOrigin | null {
-  if (!el || typeof window === 'undefined') return null
-  const rect = el.getBoundingClientRect()
+  const target = resolveCardElement(el)
+  if (!target || typeof window === 'undefined') return null
+  const rect = target.getBoundingClientRect()
   if (!rect.width && !rect.height) return null
-  const cx = rect.left + rect.width / 2 - window.innerWidth / 2
-  const cy = rect.top + rect.height / 2 - window.innerHeight / 2
   return {
-    x: Math.max(-96, Math.min(96, Math.round(cx * 0.28))),
-    y: Math.max(-128, Math.min(128, Math.round(cy * 0.28))),
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    isCard:
+      target.classList.contains('music-card') ||
+      target.classList.contains('mel-card') ||
+      rect.height / Math.max(1, rect.width) >= 0.85,
+    element: target,
   }
 }
 
-type Phase = 'closed' | 'entering' | 'open' | 'closing'
+let capturedOrigin: { origin: DetailOrigin; at: number } | null = null
+
+export function captureDetailOrigin(el?: HTMLElement | null) {
+  const origin = originFromElement(el)
+  if (origin) capturedOrigin = { origin, at: Date.now() }
+}
+
+export function consumeCapturedOrigin(): DetailOrigin | null {
+  const item = capturedOrigin
+  capturedOrigin = null
+  if (!item || Date.now() - item.at > 600) return null
+  return item.origin
+}
+
+type Phase = 'closed' | 'entering' | 'flipping-in' | 'open' | 'closing-prep' | 'closing'
+
+type FlipMetrics = {
+  x: number
+  y: number
+  scale: number
+  heroWidth: number
+  isCard: boolean
+}
+
+const CARD_ASPECT = 0.699
+
+function measureStageBox(stage: HTMLElement): { left: number; top: number; width: number; height: number } {
+  const w = stage.offsetWidth
+  const h = stage.offsetHeight
+  if (w > 0 && h > 0 && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+    return {
+      left: (window.innerWidth - w) / 2,
+      top: (window.innerHeight - h) / 2,
+      width: w,
+      height: h,
+    }
+  }
+  const rect = stage.getBoundingClientRect()
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+}
+
+function computeFlipMetrics(
+  origin: DetailOrigin | null,
+  stage: HTMLElement | null,
+): FlipMetrics | null {
+  if (!origin || !stage) return null
+  const stageBox = measureStageBox(stage)
+  if (!stageBox.width || !stageBox.height) return null
+  // 优先读取元素实时坐标（关闭时即便窗口缩放或滚动也能精准原路飞回原卡牌位置）
+  let rect: { left: number; top: number; width: number; height: number } = origin
+  if (origin.element?.isConnected) {
+    const live = origin.element.getBoundingClientRect()
+    if (live.width > 0 && live.height > 0) {
+      const inView =
+        live.bottom > -240 &&
+        live.top < window.innerHeight + 240 &&
+        live.right > -240 &&
+        live.left < window.innerWidth + 240
+      if (inView) rect = live
+    }
+  }
+  const dx = rect.left + rect.width / 2 - (stageBox.left + stageBox.width / 2)
+  const dy = rect.top + rect.height / 2 - (stageBox.top + stageBox.height / 2)
+  // 卡牌正面预览容器严格按 0.699 等比落位于 stage 内，避免窄屏竖向拉伸
+  const heroWidth = Math.max(120, Math.round(Math.min(stageBox.width * 0.92, stageBox.height * CARD_ASPECT)))
+  const heroHeight = heroWidth / CARD_ASPECT
+  const scale = origin.isCard
+    ? Math.max(0.24, Math.min(0.98, rect.height / heroHeight))
+    : Math.max(0.32, Math.min(0.72, Math.min(rect.width / stageBox.width, 0.52)))
+  return { x: Math.round(dx), y: Math.round(dy), scale, heroWidth, isCard: origin.isCard }
+}
+
+const OPEN_MS = 460
+const CLOSE_HERO_MS = 380
+const CLOSE_SIMPLE_MS = 210
 
 export function DetailOverlay({
   open,
@@ -23,6 +115,7 @@ export function DetailOverlay({
   close,
   keepMounted = false,
   origin = null,
+  heroFront,
   children,
 }: {
   open: boolean
@@ -30,39 +123,129 @@ export function DetailOverlay({
   close: () => void
   keepMounted?: boolean
   origin?: DetailOrigin | null
+  heroFront?: ReactNode
   children: ReactNode
 }) {
+  const hasHero = Boolean(heroFront)
   const [phase, setPhase] = useState<Phase>(() => (open ? 'entering' : 'closed'))
+  const [metrics, setMetrics] = useState<FlipMetrics | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const closeRef = useRef(close)
   closeRef.current = close
+  const hasHeroRef = useRef(hasHero)
+  hasHeroRef.current = hasHero
+  const originRef = useRef<DetailOrigin | null>(origin)
+  if (origin) originRef.current = origin
+  const hiddenElRef = useRef<HTMLElement | null>(null)
 
-  useEffect(() => {
+  const restoreSource = () => {
+    const el = hiddenElRef.current
+    if (el) {
+      delete el.dataset.heroSource
+      hiddenElRef.current = null
+    }
+  }
+
+  const hideSource = (orig: DetailOrigin | null) => {
+    restoreSource()
+    if (orig?.isCard && orig.element?.isConnected) {
+      orig.element.dataset.heroSource = 'hidden'
+      hiddenElRef.current = orig.element
+    }
+  }
+
+  useEffect(() => () => restoreSource(), [])
+
+  // 打开/关闭一镜到底 3D 翻面状态机
+  useLayoutEffect(() => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (open) {
+      originRef.current = origin
       if (reduced) {
+        setMetrics(null)
         setPhase('open')
         return
       }
       setPhase('entering')
-      let raf2 = 0
-      const raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => setPhase('open'))
-      })
-      return () => {
-        window.cancelAnimationFrame(raf1)
-        window.cancelAnimationFrame(raf2)
-      }
+      return
     }
     if (phase === 'closed') return
     if (reduced) {
+      restoreSource()
       setPhase('closed')
       return
     }
+    const activeOrigin = originRef.current
+    if (activeOrigin && hasHeroRef.current && stageRef.current) {
+      const nextMetrics = computeFlipMetrics(activeOrigin, stageRef.current)
+      if (nextMetrics) {
+        setMetrics(nextMetrics)
+        hideSource(activeOrigin)
+        setPhase('closing-prep')
+        return
+      }
+    }
+    setMetrics(null)
     setPhase('closing')
-    const timer = window.setTimeout(() => setPhase('closed'), 210)
-    return () => window.clearTimeout(timer)
   }, [open])
+
+  // 测量并驱动进入动画：Frame 0 精准贴合原卡牌 -> Frame 1 放大至屏幕中央并 3D 翻面
+  useLayoutEffect(() => {
+    if (phase !== 'entering') return
+    const activeOrigin = originRef.current
+    const measured = computeFlipMetrics(activeOrigin, stageRef.current)
+    setMetrics(measured)
+    if (measured && hasHero) hideSource(activeOrigin)
+
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setPhase(measured && hasHero ? 'flipping-in' : 'open')
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [phase, hasHero])
+
+  // 3D 翻面落地后切换为扁平静止态（保证 Apple Music iframe 与文字 100% 锐利）
+  useEffect(() => {
+    if (phase !== 'flipping-in') return
+    const timer = window.setTimeout(() => {
+      setPhase('open')
+    }, OPEN_MS)
+    return () => window.clearTimeout(timer)
+  }, [phase])
+
+  // 关闭第一帧：从展平态无缝还原为 3D 180° 态并挂载原卡牌背面，下一帧原路 3D 翻回并飞回原位
+  useLayoutEffect(() => {
+    if (phase !== 'closing-prep') return
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setPhase('closing')
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [phase])
+
+  // 等待关闭动画落地后卸载并恢复原卡牌可见
+  const isHero = !!metrics && hasHero
+  useEffect(() => {
+    if (phase !== 'closing') return
+    const duration = isHero ? CLOSE_HERO_MS : CLOSE_SIMPLE_MS
+    const timer = window.setTimeout(() => {
+      restoreSource()
+      setMetrics(null)
+      setPhase('closed')
+    }, duration)
+    return () => window.clearTimeout(timer)
+  }, [phase, isHero])
 
   useEffect(() => {
     if (!open) return
@@ -81,16 +264,21 @@ export function DetailOverlay({
 
   if (!keepMounted && phase === 'closed') return null
 
-  const active = phase === 'open' || phase === 'entering'
+  const active = phase === 'open' || phase === 'entering' || phase === 'flipping-in'
+  const showHeroFace = isHero && phase !== 'open' && phase !== 'closed'
+
   const style = {
-    '--from-x': (origin?.x ?? 0) + 'px',
-    '--from-y': (origin?.y ?? 24) + 'px',
+    '--flip-x': (metrics?.x ?? 0) + 'px',
+    '--flip-y': (metrics?.y ?? 20) + 'px',
+    '--flip-scale': String(metrics?.scale ?? 0.86),
+    '--hero-w': metrics ? metrics.heroWidth + 'px' : undefined,
   } as CSSProperties
 
   return (
     <div
-      className="detail-overlay"
+      className={'detail-overlay' + (isHero ? ' is-hero-flip' : '')}
       data-state={phase}
+      data-origin={metrics ? (metrics.isCard ? 'card' : 'row') : undefined}
       data-modal-open={active ? 'true' : undefined}
       role={phase === 'closed' ? undefined : 'dialog'}
       aria-modal={active ? 'true' : undefined}
@@ -102,11 +290,18 @@ export function DetailOverlay({
         if (e.target === e.currentTarget && active) close()
       }}
     >
-      <div className="detail-sheet modal-content">
-        <button ref={closeBtn} className="icon-btn close" aria-label="关闭" onClick={close}>
-          <X size={19} />
-        </button>
-        {children}
+      <div ref={stageRef} className="detail-flip-stage">
+        {showHeroFace && (
+          <div className="detail-hero-front" aria-hidden="true">
+            <div className="detail-hero-card">{heroFront}</div>
+          </div>
+        )}
+        <div className="detail-sheet modal-content">
+          <button ref={closeBtn} className="icon-btn close" aria-label="关闭" onClick={close}>
+            <X size={19} />
+          </button>
+          {children}
+        </div>
       </div>
     </div>
   )

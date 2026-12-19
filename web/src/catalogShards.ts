@@ -1,5 +1,12 @@
 import type { CatalogDirectory } from './catalogLoader'
-import { isRecordingIndex, parseAlbums, parseCatalog, parseLatest, type Recording, type RecordingIndex } from './library'
+import {
+  isRecordingDetails,
+  isRecordingIndex,
+  parseAlbums,
+  parseLatest,
+  type Recording,
+  type RecordingIndex,
+} from './library'
 
 type PartReader = <T>(hash: string, parse: (value: unknown) => T) => Promise<T>
 type Shard = { hash: string; count: number; start: number }
@@ -19,9 +26,32 @@ function sameEntry(record: Recording, entry: RecordingIndex) {
     record.region === entry.region &&
     record.popularity === entry.popularity &&
     record.tier === entry.tier &&
+    Array.isArray(record.themes) &&
     record.themes.length === entry.themes.length &&
     record.themes.every((v, i) => v === entry.themes[i])
   )
+}
+
+function parseShardRecords(data: unknown, entries: RecordingIndex[], start: number, count: number): Recording[] {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('schemaVersion' in data) ||
+    data.schemaVersion !== 1 ||
+    !('recordings' in data) ||
+    !Array.isArray(data.recordings) ||
+    data.recordings.length !== count
+  ) {
+    throw new Error('录音与曲库索引不匹配。')
+  }
+  const rows = data.recordings as Recording[]
+  for (let i = 0; i < count; i++) {
+    const row = rows[i]
+    if (!isRecordingDetails(row) || !sameEntry(row, entries[start + i])) {
+      throw new Error('录音与曲库索引不匹配。')
+    }
+  }
+  return rows
 }
 
 function isSearchRow(row: unknown): row is SearchRow {
@@ -86,7 +116,9 @@ function parseIndex(value: unknown) {
     shardCount: hashes.size,
     searchHash,
     albums:
-      Array.isArray(albums) && !albums.length ? [] : parseAlbums({ schemaVersion: 1, albums }, entries),
+      Array.isArray(albums) && !albums.length
+        ? []
+        : parseAlbums({ schemaVersion: 1, albums }, entries, locations),
   }
 }
 
@@ -128,16 +160,7 @@ export function shardDirectory(
     const previous = pending.get(part)
     if (previous) return previous
     const request = run(async () => {
-      const rows = await readPart(part.hash, (data) => {
-        const records = parseCatalog(data)
-        if (
-          records.length !== part.count ||
-          !records.every((row, i) => sameEntry(row, entries[part.start + i]))
-        ) {
-          throw new Error('录音与曲库索引不匹配。')
-        }
-        return records
-      })
+      const rows = await readPart(part.hash, (data) => parseShardRecords(data, entries, part.start, part.count))
       // 长时间浏览仅在内存保留最近使用的分片，其他分片可从持久缓存读取。
       if (loaded.size >= retainedParts) loaded.delete(loaded.keys().next().value!)
       loaded.set(part, rows)
@@ -169,6 +192,11 @@ export function shardDirectory(
     shardCount,
     latest,
     initial: [],
+    peek(id) {
+      const location = locations.get(id)
+      if (!location) return undefined
+      return loaded.get(location.part)?.[location.offset]
+    },
     ...(searchHash ? { search: () => search(searchHash) } : {}),
     async resolve(ids) {
       if (signal.aborted) throw signal.reason
@@ -197,6 +225,53 @@ export function shardDirectory(
       await Promise.all(Array.from({ length: Math.min(maxConcurrent, parts.size) }, worker))
       if (signal.aborted) throw signal.reason
       return positions.map(({ part, offset }) => rows.get(part)![offset])
+    },
+    async resolveStream(ids, onChunk, childSignal) {
+      if (signal.aborted) throw signal.reason
+      if (childSignal?.aborted || !ids.length) return { failed: [] }
+      const byPart = new Map<Shard, { id: string; offset: number }[]>()
+      const immediate: Recording[] = []
+      const failed: string[] = []
+      const seenIds = new Set<string>()
+      for (const id of ids) {
+        if (seenIds.has(id)) continue
+        seenIds.add(id)
+        const location = locations.get(id)
+        if (!location) {
+          failed.push(id)
+          continue
+        }
+        const hot = loaded.get(location.part)
+        if (hot) {
+          immediate.push(hot[location.offset])
+          continue
+        }
+        const bucket = byPart.get(location.part)
+        if (bucket) bucket.push({ id, offset: location.offset })
+        else byPart.set(location.part, [{ id, offset: location.offset }])
+      }
+      if (immediate.length) onChunk(immediate)
+      if (!byPart.size || childSignal?.aborted) return { failed }
+
+      // 按卡片出现顺序流式加载分片，每完成一片立即回调渲染，无需等待全部分片结束。
+      const queue = byPart.entries()
+      async function worker() {
+        while (!signal.aborted && !childSignal?.aborted) {
+          const next = queue.next()
+          if (next.done) break
+          const [part, items] = next.value
+          try {
+            const rows = await load(part)
+            if (signal.aborted || childSignal?.aborted) return
+            onChunk(items.map(({ offset }) => rows[offset]))
+          } catch {
+            if (signal.aborted || childSignal?.aborted) return
+            for (const item of items) failed.push(item.id)
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(maxConcurrent, byPart.size) }, worker))
+      return { failed }
     },
   }
 }

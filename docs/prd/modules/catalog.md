@@ -72,7 +72,7 @@
 | 方式 | 行为 |
 | --- | --- |
 | `npm --prefix web run build:embedded` | 将已发布 JSON 编入 JS，启动时直接解析校验。忽略独立文件配置，无需曲库请求。曲库变更需重新构建。 |
-| `npm --prefix web run build` 或开发模式 | 有 Web Crypto 时优先读取同站 `catalog.index.json.gz` 和 JSON，索引失败再尝试 v1 `catalog.json.gz` 和 JSON。网络读取均失败后依次查已验证的索引和整库缓存。没有 Web Crypto 时直接走 v1。 |
+| `npm --prefix web run build` 或开发模式 | 默认启动路径（`loadDirectoryFast`）采用 SWR 缓存优先 + 独立 Web Worker（`catalogParseWorker.ts`）后台解压解析，配合 `index.html` 预载 `./catalog.index.json.gz`（898 KB）：二次访问零网络等待秒读压缩态 Cache Storage 并在后台 `no-cache` 静默比对更新；首次访问复用预载流离线线程解压解析并按压缩原字节写入缓存，不阻塞主页 3D 舞台交互。索引或 Web Crypto 不可用时平滑回退标准 `loadDirectory` 及 v1 `catalog.json.gz`/JSON。 |
 | 常规版可选 `VITE_ROSTER_URL` | 构建时指定独立 v2 索引或 v1 目录的 JSON 地址，可相对页面或使用 HTTP(S) 绝对地址，不接受 URL 内凭据。读取不附带凭据和来源，跨域需允许 CORS。4 秒超时或校验失败先读同地址缓存，无有效结果再走默认站内流程。 |
 
 Cache Storage 按来源和 URL 隔离，仅在校验成功后写入，读缓存限时 1 秒并再次校验。缓存受浏览器配额和隐私策略影响，读取或写入失败不会阻塞可用的其他路径。缓存不包含网页壳和音频，不保证断网时能首次打开网页。两种构建都输出至 `web/dist/`，使用静态 HTTP 托管。

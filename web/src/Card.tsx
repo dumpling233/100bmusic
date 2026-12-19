@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Artwork } from './Artwork'
 import { CardFace } from './CardFace'
 import { Heart, LockKeyhole, Disc3 } from 'lucide-react'
@@ -6,7 +7,7 @@ import type { Recording } from './library'
 import type { Rarity } from './game'
 import { colors } from './packInfo'
 
-export function Card({
+export const Card = memo(function Card({
   record,
   favorite,
   locked,
@@ -65,16 +66,16 @@ export function Card({
       </div>
     </CardFace>
   )
-}
+})
 
-export function CardBack({ index }: { index: number }) {
+export const CardBack = memo(function CardBack({ index }: { index: number }) {
   return (
-    <div className="card-back">
+    <CardFace className="card-back" color="#c8a8ff">
       <div className="card-back-frame">
         <b>100B MUSIC</b>
         <div className="vinyl" />
         <span>点击翻开 · {String(index + 1).padStart(2, '0')}</span>
       </div>
-    </div>
+    </CardFace>
   )
-}
+})

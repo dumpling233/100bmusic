@@ -89,22 +89,23 @@ void main() {
     float mouthOpen = smoothstep(0.18, 0.48, uOpenAnim) * smoothstep(0.38, SEAM_Y, pos.y);
     pos.z += aSide * mouthOpen * 0.065;
 
-    // vt-snap-pack phase: main pouch tilts ~24deg Y, -11deg X and drops swiftly toward floor shadow
-    if (uOpenAnim > 0.20) {
-      float drop = clamp((uOpenAnim - 0.20) / 0.80, 0.0, 1.0);
-      float easeOut = 1.0 - pow(1.0 - drop, 2.4);
-      float easeIn = drop * drop;
-      float yawSnap = uTearDir * 0.44 * easeOut;
-      float pitchSnap = -0.20 * easeOut;
-      float cy = cos(yawSnap), sy = sin(yawSnap);
-      float cx = cos(pitchSnap), sx = sin(pitchSnap);
-      // Local X-tilt then Y-turn
+    // In-place buoyant lift + 180-deg 3D flip handoff (zero fade-out/disappear feel)
+    if (uOpenAnim > 0.18) {
+      float flipT = clamp((uOpenAnim - 0.18) / 0.82, 0.0, 1.0);
+      float ease = flipT < 0.5
+        ? 4.0 * flipT * flipT * flipT
+        : 1.0 - pow(-2.0 * flipT + 2.0, 3.0) * 0.5;
+      float liftArc = sin(flipT * 3.14159);
+      float yawFlip = uTearDir * 3.14159 * ease;
+      float pitchTilt = liftArc * 0.14;
+      float cy = cos(yawFlip), sy = sin(yawFlip);
+      float cx = cos(pitchTilt), sx = sin(pitchTilt);
       vec3 p1 = vec3(pos.x, pos.y * cx - pos.z * sx, pos.y * sx + pos.z * cx);
       pos = vec3(p1.x * cy + p1.z * sy, p1.y, -p1.x * sy + p1.z * cy);
       vec3 n1 = vec3(norm.x, norm.y * cx - norm.z * sx, norm.y * sx + norm.z * cx);
       norm = vec3(n1.x * cy + n1.z * sy, n1.y, -n1.x * sy + n1.z * cy);
-      pos.y -= easeIn * 0.64;
-      pos.z -= easeOut * 0.26;
+      pos.y += liftArc * 0.16;
+      pos.z += liftArc * 0.28;
     }
   }
 
@@ -250,22 +251,46 @@ void main() {
 }
 `
 
+const rgbCache = new Map<string, [number, number, number]>()
+
 export function hexToRgb(hex: string): [number, number, number] {
+  const hit = rgbCache.get(hex)
+  if (hit) return hit
   const clean = hex.replace('#', '')
   const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16)
-  if (Number.isNaN(num)) return [0.76, 0.65, 1]
-  return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255]
+  const rgb: [number, number, number] = Number.isNaN(num)
+    ? [0.76, 0.65, 1]
+    : [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255]
+  rgbCache.set(hex, rgb)
+  return rgb
 }
 
-export function mat4Perspective(fovRad: number, aspect: number, near: number, far: number): Float32Array {
+export function mat4Perspective(
+  fovRad: number,
+  aspect: number,
+  near: number,
+  far: number,
+  out: Float32Array = new Float32Array(16),
+): Float32Array {
   const f = 1 / Math.tan(fovRad / 2)
   const nf = 1 / (near - far)
-  return new Float32Array([
-    f / aspect, 0, 0, 0,
-    0, f, 0, 0,
-    0, 0, (far + near) * nf, -1,
-    0, 0, 2 * far * near * nf, 0,
-  ])
+  out[0] = f / aspect
+  out[1] = 0
+  out[2] = 0
+  out[3] = 0
+  out[4] = 0
+  out[5] = f
+  out[6] = 0
+  out[7] = 0
+  out[8] = 0
+  out[9] = 0
+  out[10] = (far + near) * nf
+  out[11] = -1
+  out[12] = 0
+  out[13] = 0
+  out[14] = 2 * far * near * nf
+  out[15] = 0
+  return out
 }
 
 export function mat4Model(
@@ -276,6 +301,7 @@ export function mat4Model(
   ry: number,
   rz: number,
   scale: number,
+  out: Float32Array = new Float32Array(16),
 ): Float32Array {
   const cx = Math.cos(rx), sx = Math.sin(rx)
   const cy = Math.cos(ry), sy = Math.sin(ry)
@@ -292,12 +318,23 @@ export function mat4Model(
   const r21 = cy * sx
   const r22 = cy * cx
 
-  return new Float32Array([
-    r00 * scale, r10 * scale, r20 * scale, 0,
-    r01 * scale, r11 * scale, r21 * scale, 0,
-    r02 * scale, r12 * scale, r22 * scale, 0,
-    tx, ty, tz, 1,
-  ])
+  out[0] = r00 * scale
+  out[1] = r10 * scale
+  out[2] = r20 * scale
+  out[3] = 0
+  out[4] = r01 * scale
+  out[5] = r11 * scale
+  out[6] = r21 * scale
+  out[7] = 0
+  out[8] = r02 * scale
+  out[9] = r12 * scale
+  out[10] = r22 * scale
+  out[11] = 0
+  out[12] = tx
+  out[13] = ty
+  out[14] = tz
+  out[15] = 1
+  return out
 }
 
 type PouchGeometry = {

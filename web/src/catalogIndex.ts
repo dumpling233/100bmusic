@@ -13,18 +13,47 @@ export type PackBucketSplit<T extends RecordingIndex = RecordingIndex> = {
   other: TierIndexBuckets<T>
 }
 
+export type ArtistGroup<T extends RecordingIndex = RecordingIndex> = {
+  name: string
+  normalized: string
+  tracks: T[]
+}
+
+export type ArtistIndex<T extends RecordingIndex = RecordingIndex> = {
+  byName: Map<string, T[]>
+  list: ArtistGroup<T>[]
+}
+
 export type CatalogMeta<T extends RecordingIndex = RecordingIndex> = {
   byId: Map<string, T>
+  positionById: Map<string, number>
   tierOf: Uint8Array
   themeTotals: Record<Theme, number>
   songCount: number
   allByTier: TierIndexBuckets<T>
   themeBuckets: (theme: Theme) => TierIndexBuckets<T>
+  scopedBuckets: (pack: Pack, albums: readonly Album[]) => TierIndexBuckets<T>
+  warmScopedBuckets: (kinds: readonly Pack[], albums: readonly Album[]) => void
   packBuckets: (pack: Pack, albums: readonly Album[]) => PackBucketSplit<T>
+  bySongId: () => Map<string, T[]>
+  artistGroups: () => ArtistIndex<T>
 }
 
 const tierLookup = new Map<string, number>(rarities.map((r, i) => [r, i]))
 const cache = new WeakMap<readonly RecordingIndex[], CatalogMeta>()
+const emptySet = new Set<string>()
+
+function isGlobalPack(pack: Pack): boolean {
+  return (
+    pack === 'basic' ||
+    pack === 'mix' ||
+    pack === 'rare' ||
+    pack === 'studio' ||
+    pack === 'mega' ||
+    pack === 'gold' ||
+    pack === 'theme'
+  )
+}
 
 export function matchesPackEntry(
   entry: RecordingIndex,
@@ -70,12 +99,28 @@ function pushTiered<T extends RecordingIndex>(buckets: TierIndexBuckets<T>, item
   buckets.total++
 }
 
+/**
+ * Counts unique songIds without allocating a full CatalogMeta object on temporary filtered slices.
+ */
+export function countUniqueSongs(records: readonly RecordingIndex[]): number {
+  const cached = cache.get(records)
+  if (cached) return cached.songCount
+  const len = records.length
+  if (len <= 1) return len
+  const songs = new Set<string>()
+  for (let i = 0; i < len; i++) {
+    songs.add(records[i].songId)
+  }
+  return songs.size
+}
+
 export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]): CatalogMeta<T> {
   const existing = cache.get(catalog)
   if (existing) return existing as CatalogMeta<T>
 
   const len = catalog.length
   const byId = new Map<string, T>()
+  const positionById = new Map<string, number>()
   const tierOf = new Uint8Array(len)
   const themeTotals: Record<Theme, number> = {
     all: len,
@@ -90,6 +135,7 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
   for (let i = 0; i < len; i++) {
     const item = catalog[i]
     byId.set(item.recordingId, item)
+    positionById.set(item.recordingId, i)
     songs.add(item.songId)
     const tIdx = item.tier ? (tierLookup.get(item.tier) ?? 255) : 255
     tierOf[i] = tIdx
@@ -103,8 +149,11 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
   const themeCache = new Map<Theme, TierIndexBuckets<T>>()
   themeCache.set('all', allByTier)
 
-  const packCache = new Map<string, PackBucketSplit<T>>()
+  const scopedCache = new Map<string, TierIndexBuckets<T>>()
+  const splitCache = new Map<string, PackBucketSplit<T>>()
   const albumKeyCache = new WeakMap<readonly Album[], { key: string; targets: Set<string> }>()
+  let songMap: Map<string, T[]> | undefined
+  let artists: ArtistIndex<T> | undefined
 
   function getAlbumInfo(albums: readonly Album[]) {
     let info = albumKeyCache.get(albums)
@@ -134,53 +183,128 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
     return buckets
   }
 
-  const empty = emptyBuckets<T>()
-
-  function packBuckets(pack: Pack, albums: readonly Album[]): PackBucketSplit<T> {
-    if (
-      pack === 'basic' ||
-      pack === 'mix' ||
-      pack === 'rare' ||
-      pack === 'studio' ||
-      pack === 'mega' ||
-      pack === 'gold' ||
-      pack === 'theme'
-    ) {
-      return { scoped: allByTier, other: empty }
+  function scopedKey(pack: Pack, albums: readonly Album[]) {
+    if (pack === 'album') {
+      const info = getAlbumInfo(albums)
+      return { key: `${pack}:${info.key}`, targets: info.targets as ReadonlySet<string> }
     }
-    const albumInfo = pack === 'album' ? getAlbumInfo(albums) : null
-    const key = albumInfo ? `${pack}:${albumInfo.key}` : pack
-    const hit = packCache.get(key)
-    if (hit) return hit
+    return { key: pack, targets: emptySet as ReadonlySet<string> }
+  }
 
-    const scoped = emptyBuckets<T>()
-    const other = emptyBuckets<T>()
-    const targets = albumInfo ? albumInfo.targets : (emptySet as ReadonlySet<string>)
+  // Builds all uncached scoped pack buckets needed by a batch open in ONE single pass over catalog.
+  function warmScopedBuckets(kinds: readonly Pack[], albums: readonly Album[]) {
+    const pending: { pack: Pack; key: string; buckets: TierIndexBuckets<T> }[] = []
+    let albumTargets: ReadonlySet<string> = emptySet
+    const queued = new Set<string>()
+    for (let i = 0; i < kinds.length; i++) {
+      const pack = kinds[i]
+      if (isGlobalPack(pack)) continue
+      const { key, targets } = scopedKey(pack, albums)
+      if (scopedCache.has(key) || queued.has(key)) continue
+      queued.add(key)
+      if (pack === 'album') albumTargets = targets
+      pending.push({ pack, key, buckets: emptyBuckets<T>() })
+    }
+    if (!pending.length) return
+    const pendingCount = pending.length
     for (let i = 0; i < len; i++) {
       const item = catalog[i]
       const tIdx = tierOf[i]
-      if (matchesPackEntry(item, pack, targets)) pushTiered(scoped, item, tIdx)
-      else pushTiered(other, item, tIdx)
+      for (let k = 0; k < pendingCount; k++) {
+        const entry = pending[k]
+        if (matchesPackEntry(item, entry.pack, albumTargets)) {
+          pushTiered(entry.buckets, item, tIdx)
+        }
+      }
     }
+    for (let k = 0; k < pendingCount; k++) {
+      scopedCache.set(pending[k].key, pending[k].buckets)
+    }
+  }
+
+  function scopedBuckets(pack: Pack, albums: readonly Album[]): TierIndexBuckets<T> {
+    if (isGlobalPack(pack)) return allByTier
+    const { key } = scopedKey(pack, albums)
+    const hit = scopedCache.get(key)
+    if (hit) return hit
+    warmScopedBuckets([pack], albums)
+    return scopedCache.get(key)!
+  }
+
+  const empty = emptyBuckets<T>()
+
+  function packBuckets(pack: Pack, albums: readonly Album[]): PackBucketSplit<T> {
+    if (isGlobalPack(pack)) {
+      return { scoped: allByTier, other: empty }
+    }
+    const { key, targets } = scopedKey(pack, albums)
+    const hit = splitCache.get(key)
+    if (hit) return hit
+
+    const scoped = scopedCache.get(key) ?? emptyBuckets<T>()
+    const buildScoped = !scopedCache.has(key)
+    const other = emptyBuckets<T>()
+    for (let i = 0; i < len; i++) {
+      const item = catalog[i]
+      const tIdx = tierOf[i]
+      if (matchesPackEntry(item, pack, targets)) {
+        if (buildScoped) pushTiered(scoped, item, tIdx)
+      } else {
+        pushTiered(other, item, tIdx)
+      }
+    }
+    if (buildScoped) scopedCache.set(key, scoped)
     const split = { scoped, other }
-    packCache.set(key, split)
+    splitCache.set(key, split)
     return split
+  }
+
+  function bySongId(): Map<string, T[]> {
+    if (songMap) return songMap
+    songMap = new Map()
+    for (let i = 0; i < len; i++) {
+      const item = catalog[i]
+      const list = songMap.get(item.songId)
+      if (list) list.push(item)
+      else songMap.set(item.songId, [item])
+    }
+    return songMap
+  }
+
+  function artistGroups(): ArtistIndex<T> {
+    if (artists) return artists
+    const byName = new Map<string, T[]>()
+    for (let i = 0; i < len; i++) {
+      const item = catalog[i]
+      const list = byName.get(item.artist)
+      if (list) list.push(item)
+      else byName.set(item.artist, [item])
+    }
+    const list: ArtistGroup<T>[] = []
+    for (const [name, tracks] of byName) {
+      list.push({ name, normalized: name.normalize('NFKC').toLowerCase(), tracks })
+    }
+    artists = { byName, list }
+    return artists
   }
 
   const meta: CatalogMeta<T> = {
     byId,
+    positionById,
     tierOf,
     themeTotals,
     songCount: songs.size,
     allByTier,
     themeBuckets,
+    scopedBuckets,
+    warmScopedBuckets,
     packBuckets,
+    bySongId,
+    artistGroups,
   }
   cache.set(catalog, meta as CatalogMeta)
   return meta
 }
-
-const emptySet = new Set<string>()
 
 export function fastThemeProgress(
   catalog: readonly RecordingIndex[],

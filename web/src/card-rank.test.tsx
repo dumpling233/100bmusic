@@ -47,7 +47,7 @@ it('卡背、未获得的录音和未评级的旧卡不显示稀有度', () => {
   expect(html).not.toContain('card-rank')
 })
 
-it('只在已翻开或详情场景跟随鼠标，触屏与减少动态效果不启用，离开和取消时复位', () => {
+it('已翻开卡片、未翻卡背、图鉴与详情场景统一跟随鼠标，隐藏卡面、触屏与减少动态效果不启用，离开和取消时复位', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const motion = vi.fn().mockReturnValue({ matches: true })
   vi.stubGlobal('matchMedia', motion)
@@ -75,19 +75,22 @@ it('只在已翻开或详情场景跟随鼠标，触屏与减少动态效果不�
           <div className="catalog-item">
             <Card record={record} rarity="UR" />
           </div>
+          <button className="back" type="button">
+            <CardBack index={0} />
+          </button>
         </>,
       ),
     )
     const [melody, detail, hidden, gallery] = host.querySelectorAll<HTMLElement>('[data-grade]')
-    for (const card of [melody, detail, hidden, gallery]) {
+    const back = host.querySelector<HTMLElement>('.card-back')!
+    for (const card of [melody, detail, hidden, gallery, back]) {
       card.parentElement!.getBoundingClientRect = () => new DOMRect(20, 20, 200, 300)
       move(card, 'touch')
       expect(card.hasAttribute('data-inspecting')).toBe(false)
       move(card)
     }
     expect(hidden.hasAttribute('data-inspecting')).toBe(false)
-    expect(gallery.hasAttribute('data-inspecting')).toBe(false)
-    for (const card of [melody, detail]) {
+    for (const card of [melody, detail, gallery, back]) {
       expect(card.hasAttribute('data-inspecting')).toBe(true)
       expect(Number(card.style.getPropertyValue('--light-x'))).toBe(0.75)
       expect(Number(card.style.getPropertyValue('--light-y'))).toBe(0.25)
