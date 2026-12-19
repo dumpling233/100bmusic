@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
+  PACK_SEAM_Y,
   acquirePackRenderer,
+  computeOpenBodyPose,
   getLoadedPackArtwork,
+  hexToRgb,
   loadPackArtwork,
   mat4Model,
   mat4Perspective,
+  projectLocalPoint,
   releasePackRenderer,
   type PackWebGLRenderer,
   type PackVisualSpec,
@@ -12,7 +16,7 @@ import {
 import './pack3d.css'
 
 type Particle = {
-  x: number
+  x: number // FX canvas physical pixels
   y: number
   vx: number
   vy: number
@@ -21,15 +25,19 @@ type Particle = {
   size: number
   sparkle: boolean
   tintMix: number
+  phase: number
 }
 
-type ShockRing = {
-  x: number
-  y: number
+type OrbitHalo = {
   life: number
   maxLife: number
-  maxRadius: number
-  color: string
+  maxRx: number // fraction of glHost width
+  tilt: number
+  white: boolean
+}
+
+function rgbaFromRgb(rgb: [number, number, number], alpha: number) {
+  return `rgba(${Math.round(rgb[0] * 255)}, ${Math.round(rgb[1] * 255)}, ${Math.round(rgb[2] * 255)}, ${alpha.toFixed(3)})`
 }
 
 type Props = {
@@ -83,7 +91,11 @@ export function Pack3D({
     lastDragTs: 0,
     hoverX: 0,
     hoverY: 0,
+    hovering: false,
+    hoverWeight: 0,
     grabWeight: 0, // 0..1 tactile pickup lift when pressed
+    currentY: 0, // live floating Y preserved smoothly into opening lift
+    openStartY: 0,
     popScale: 1,
     vScale: 0,
     flash: 0,
@@ -92,9 +104,11 @@ export function Pack3D({
     tearDir: 1,
     openAnim: 0,
     openStartedAt: 0,
+    pendingOpenBurst: false,
+    pendingSwapBurst: 0 as -1 | 0 | 1,
     mode: 'idle' as 'idle' | 'spin' | 'tear',
     particles: [] as Particle[],
-    rings: [] as ShockRing[],
+    halos: [] as OrbitHalo[],
     artwork: getLoadedPackArtwork() as HTMLImageElement | null,
     fxDirty: false,
   })
@@ -125,59 +139,24 @@ export function Pack3D({
     p.tear = 0
     p.targetTear = 0
     p.mode = 'idle'
-    // Delicate swap shimmer particles around pack rim
-    for (let i = 0; i < 10; i++) {
-      const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.4
-      const spd = 45 + Math.random() * 75
-      p.particles.push({
-        x: 0.5 + Math.cos(ang) * 0.16,
-        y: 0.5 + Math.sin(ang) * 0.2,
-        vx: Math.cos(ang) * spd + dir * 28,
-        vy: Math.sin(ang) * spd - 20,
-        life: 0,
-        maxLife: 0.28 + Math.random() * 0.18,
-        size: 1.6 + Math.random() * 2.2,
-        sparkle: true,
-        tintMix: 0.5,
-      })
-    }
+    p.pendingSwapBurst = dir
   }, [switchSeq, switchDir, spec.key])
 
-  // Trigger 100B VTubers opening cutscene (shockwave ring + horizontal slice + vt-snap-pack eruption)
+  // Trigger opening choreography locked to live 3D projected coordinates (spawned inside rAF after projection)
   useEffect(() => {
     const p = phys.current
     if (busy) {
       p.openStartedAt = performance.now()
+      p.openStartY = p.currentY
       p.targetTear = 1
       p.targetYaw = 0
-      p.targetPitch = -0.05
-      p.flash = 1.0
-      const cx = 0.5
-      const cy = 0.255
-      // Expanding shockwave rings right at top perforation seal
-      p.rings.push(
-        { x: cx, y: cy, life: 0, maxLife: 0.42, maxRadius: 0.36, color: '#ffffff' },
-        { x: cx, y: cy, life: -0.06, maxLife: 0.52, maxRadius: 0.46, color: specRef.current.tint },
-      )
-      // Dramatic celebratory diamond star & foil shard eruption
-      for (let i = 0; i < 48; i++) {
-        const ang = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.32
-        const speed = 115 + Math.random() * 265
-        p.particles.push({
-          x: cx + (Math.random() - 0.5) * 0.26,
-          y: cy + (Math.random() - 0.5) * 0.035,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed - 82,
-          life: 0,
-          maxLife: 0.38 + Math.random() * 0.34,
-          size: 2.0 + Math.random() * 4.6,
-          sparkle: i % 3 !== 2,
-          tintMix: i % 2 === 0 ? 0.15 : 0.85,
-        })
-      }
+      p.targetPitch = -0.04
+      p.flash = 0.85
+      p.pendingOpenBurst = true
     } else {
       p.openAnim = 0
       p.openStartedAt = 0
+      p.pendingOpenBurst = false
       p.tear = 0
       p.targetTear = 0
       p.mode = 'idle'
@@ -216,9 +195,11 @@ export function Pack3D({
 
     // Measure canvases ONLY via ResizeObserver (zero getBoundingClientRect inside rAF!)
     const glSize = { w: 420, h: 580 }
-    const fxSize = { w: 540, h: 680, cssW: 270, cssH: 340 }
+    const fxSize = { w: 1080, h: 1200 }
+    const glInFx = { x: 330, y: 310, w: 420, h: 580, dpr: 1 }
     const syncSizes = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      glInFx.dpr = dpr
       const gr = glHost.getBoundingClientRect()
       if (gr.width > 1 && gr.height > 1) {
         glSize.w = Math.max(2, Math.round(gr.width * dpr))
@@ -226,10 +207,14 @@ export function Pack3D({
       }
       const fr = fxCanvas.getBoundingClientRect()
       if (fr.width > 1 && fr.height > 1) {
-        fxSize.cssW = fr.width
-        fxSize.cssH = fr.height
         fxSize.w = Math.max(2, Math.round(fr.width * dpr))
         fxSize.h = Math.max(2, Math.round(fr.height * dpr))
+      }
+      if (gr.width > 1 && gr.height > 1 && fr.width > 1 && fr.height > 1) {
+        glInFx.x = (gr.left - fr.left) * dpr
+        glInFx.y = (gr.top - fr.top) * dpr
+        glInFx.w = gr.width * dpr
+        glInFx.h = gr.height * dpr
       }
     }
     syncSizes()
@@ -281,9 +266,11 @@ export function Pack3D({
         floatPhase += dt
       }
 
-      // Smooth grab pickup lift & switch recoil pop spring
+      // Smooth grab pickup lift, 3D seam hover cue & switch recoil pop spring
       const targetGrab = isPressed && !isBusy ? 1 : 0
       p.grabWeight += (targetGrab - p.grabWeight) * Math.min(1, dt * 16)
+      const targetHover = !isBusy && (p.hovering || p.mode === 'tear') ? 1 : 0
+      p.hoverWeight += (targetHover - p.hoverWeight) * Math.min(1, dt * 10)
       p.vScale += ((1 - p.popScale) * 210 - p.vScale * 14.5) * dt
       p.popScale += p.vScale * dt
       if (p.flash > 0.002) p.flash = Math.max(0, p.flash - dt * 2.5)
@@ -338,11 +325,17 @@ export function Pack3D({
         }
       }
 
-      // 100B VTubers exact 3.4s buoyant levitation + subtle organic roll
+      // 3.4s buoyant levitation carried smoothly into opening lift (zero vertical jump on click!)
       const floatCycle = Math.sin((floatPhase * Math.PI * 2) / 3.4)
-      const idleFloat = isBusy ? 0 : floatCycle * 0.042 * (1 - p.grabWeight * 0.65)
+      if (isBusy) {
+        const blend = p.openAnim * p.openAnim * (3 - 2 * p.openAnim)
+        p.currentY = p.openStartY * (1 - blend)
+      } else {
+        const targetY = floatCycle * 0.042 * (1 - p.grabWeight * 0.65)
+        p.currentY += (targetY - p.currentY) * Math.min(1, dt * 18)
+      }
       const targetRoll = isBusy
-        ? -p.tearDir * 0.04
+        ? -p.tearDir * 0.035
         : p.mode === 'tear'
           ? -p.tearDir * p.tear * 0.065
           : p.mode === 'spin'
@@ -353,29 +346,13 @@ export function Pack3D({
       // Drive live elliptical floor shadow on pedestal in exact lockstep with 3D pouch!
       poseRef.current?.(floatCycle, p.yaw, p.openAnim)
 
-      // Spawn glowing cyan-gold sparks along tear point while actively ripping top crimp
-      if (p.mode === 'tear' && p.tear > 0.06 && Math.random() < 0.82) {
-        const seamX = p.tearDir >= 0 ? 0.31 + p.tear * 0.38 : 0.69 - p.tear * 0.38
-        p.particles.push({
-          x: seamX + (Math.random() - 0.5) * 0.035,
-          y: 0.255 + (Math.random() - 0.5) * 0.02,
-          vx: (Math.random() - 0.5) * 105 + p.tearDir * 55,
-          vy: -52 - Math.random() * 125,
-          life: 0,
-          maxLife: 0.32 + Math.random() * 0.24,
-          size: 1.8 + Math.random() * 3.4,
-          sparkle: true,
-          tintMix: Math.random() < 0.5 ? 0.1 : 0.75,
-        })
-      }
-
       // Draw 3D WebGL Foil Pouch (zero per-frame typed-array allocations!)
       const w = glSize.w
       const h = glSize.h
       const proj = mat4Perspective((34 * Math.PI) / 180, w / h, 0.1, 20, projBuf)
       const zPos = -3.55 + p.grabWeight * 0.16
       const scale = p.popScale * (1 + p.grabWeight * 0.022)
-      const model = mat4Model(0, idleFloat, zPos, p.pitch, p.yaw, p.roll, scale, modelBuf)
+      const model = mat4Model(0, p.currentY, zPos, p.pitch, p.yaw, p.roll, scale, modelBuf)
       renderer.beginFrame(w, h)
       renderer.drawPack({
         proj,
@@ -389,14 +366,102 @@ export function Pack3D({
         tearDir: p.tearDir,
         openAnim: p.openAnim,
         flash: p.flash,
+        hover: p.hoverWeight,
         alpha,
       })
 
-      // Idle-skip 2D FX canvas completely when no tear/cutscene/particles/rings are active!
+      // Project exact 3D points (floating/tilting top seam & rising body center) into FX canvas pixels!
+      const projectFx = (lx: number, ly: number, lz: number) => {
+        const pt = projectLocalPoint(lx, ly, lz, proj, model)
+        return {
+          x: glInFx.x + (pt.ndcX * 0.5 + 0.5) * glInFx.w,
+          y: glInFx.y + (0.5 - pt.ndcY * 0.5) * glInFx.h,
+        }
+      }
+      const dpr = glInFx.dpr
+      const bodyPose = computeOpenBodyPose(p.openAnim, p.tearDir)
+      const cosFlip = Math.cos(bodyPose.yawFlip)
+      const halfSpanX = 0.45 * Math.max(0.18, Math.abs(cosFlip))
+      const seamLeft = projectFx(-halfSpanX, PACK_SEAM_Y + bodyPose.liftY, 0.03 + bodyPose.liftZ)
+      const seamRight = projectFx(halfSpanX, PACK_SEAM_Y + bodyPose.liftY, 0.03 + bodyPose.liftZ)
+      const seamMid = projectFx(0, PACK_SEAM_Y + bodyPose.liftY, 0.03 + bodyPose.liftZ)
+      const bodyCenter = projectFx(0, bodyPose.liftY, 0.04 + bodyPose.liftZ)
+
+      // Deferred pack-switch shimmer motes anchored to live 3D body center
+      if (p.pendingSwapBurst !== 0) {
+        const dir = p.pendingSwapBurst
+        p.pendingSwapBurst = 0
+        const rx = glInFx.w * 0.17
+        const ry = glInFx.h * 0.22
+        for (let i = 0; i < 9; i++) {
+          const ang = (Math.PI * 2 * i) / 9 + Math.random() * 0.45
+          const spd = (55 + Math.random() * 65) * dpr
+          p.particles.push({
+            x: bodyCenter.x + Math.cos(ang) * rx,
+            y: bodyCenter.y + Math.sin(ang) * ry,
+            vx: Math.cos(ang) * spd + dir * 32 * dpr,
+            vy: Math.sin(ang) * spd - 24 * dpr,
+            life: 0,
+            maxLife: 0.3 + Math.random() * 0.18,
+            size: (1.4 + Math.random() * 1.8) * dpr,
+            sparkle: true,
+            tintMix: 0.5,
+            phase: Math.random() * 6.28,
+          })
+        }
+      }
+
+      // Deferred opening burst anchored to live projected 3D seam & rising body!
+      if (p.pendingOpenBurst) {
+        p.pendingOpenBurst = false
+        p.halos.push(
+          { life: 0, maxLife: 0.48, maxRx: 0.52, tilt: p.roll - 0.14, white: true },
+          { life: -0.07, maxLife: 0.56, maxRx: 0.62, tilt: p.roll + 0.1, white: false },
+        )
+        for (let i = 0; i < 34; i++) {
+          const u = Math.random()
+          const sx0 = seamLeft.x + (seamRight.x - seamLeft.x) * u
+          const sy0 = seamLeft.y + (seamRight.y - seamLeft.y) * u
+          const spread = (u - 0.5) * 2.1 + (Math.random() - 0.5) * 0.65
+          const speed = (110 + Math.random() * 210) * dpr
+          p.particles.push({
+            x: sx0,
+            y: sy0 + (Math.random() - 0.5) * 6 * dpr,
+            vx: spread * speed * 0.72,
+            vy: -Math.abs(Math.cos(spread * 0.55)) * speed - 35 * dpr,
+            life: 0,
+            maxLife: 0.38 + Math.random() * 0.3,
+            size: (1.3 + Math.random() * 2.4) * dpr,
+            sparkle: i % 3 !== 2,
+            tintMix: i % 2 === 0 ? 0.12 : 0.85,
+            phase: Math.random() * 6.28,
+          })
+        }
+      }
+
+      // Spawn delicate sparks right at the moving tear point along the real 3D seam!
+      if (p.mode === 'tear' && p.tear > 0.06 && Math.random() < 0.75) {
+        const u = p.tearDir >= 0 ? p.tear : 1 - p.tear
+        const tx = seamLeft.x + (seamRight.x - seamLeft.x) * u
+        const ty = seamLeft.y + (seamRight.y - seamLeft.y) * u
+        p.particles.push({
+          x: tx + (Math.random() - 0.5) * 5 * dpr,
+          y: ty + (Math.random() - 0.5) * 4 * dpr,
+          vx: ((Math.random() - 0.5) * 75 + p.tearDir * 42) * dpr,
+          vy: (-48 - Math.random() * 88) * dpr,
+          life: 0,
+          maxLife: 0.28 + Math.random() * 0.2,
+          size: (1.2 + Math.random() * 2.1) * dpr,
+          sparkle: true,
+          tintMix: Math.random() < 0.5 ? 0.12 : 0.78,
+          phase: Math.random() * 6.28,
+        })
+      }
+
+      // Idle-skip 2D FX canvas completely when no tear/cutscene/particles/halos are active!
       const hasFx =
-        p.tear > 0.005 || p.openAnim > 0 || p.particles.length > 0 || p.rings.length > 0
+        p.tear > 0.005 || p.openAnim > 0 || p.particles.length > 0 || p.halos.length > 0
       if (fxCtx && (hasFx || p.fxDirty)) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2)
         const fw = fxSize.w
         const fh = fxSize.h
         if (fxCanvas.width !== fw || fxCanvas.height !== fh) {
@@ -407,123 +472,161 @@ export function Pack3D({
         p.fxDirty = hasFx
 
         if (hasFx) {
-          const sx = fw * 0.5
-          const sy = fh * 0.255
+          const tintRgb = hexToRgb(specRef.current.tint)
+          fxCtx.save()
+          // Additive optical blending: pure light without murky grey wash or rectangular clipping!
+          fxCtx.globalCompositeOperation = 'lighter'
 
-          // 1) Expanding shockwave rings on open trigger
-          for (let i = p.rings.length - 1; i >= 0; i--) {
-            const ring = p.rings[i]
-            ring.life += dt
-            if (ring.life >= ring.maxLife) {
-              p.rings.splice(i, 1)
+          // 1) Soft body-tracked optical aura rising & flipping with the 3D pack
+          if (p.openAnim > 0.02) {
+            const auraStrength = Math.sin(Math.min(1, p.openAnim) * Math.PI)
+            const auraR = Math.min(glInFx.w, glInFx.h) * (0.42 + bodyPose.liftArc * 0.14)
+            const ag = fxCtx.createRadialGradient(
+              bodyCenter.x,
+              bodyCenter.y,
+              0,
+              bodyCenter.x,
+              bodyCenter.y,
+              auraR,
+            )
+            ag.addColorStop(0, `rgba(255, 255, 255, ${(auraStrength * 0.22).toFixed(3)})`)
+            ag.addColorStop(0.28, rgbaFromRgb(tintRgb, auraStrength * 0.26))
+            ag.addColorStop(0.62, rgbaFromRgb(tintRgb, auraStrength * 0.07))
+            ag.addColorStop(1, rgbaFromRgb(tintRgb, 0))
+            fxCtx.fillStyle = ag
+            fxCtx.beginPath()
+            fxCtx.arc(bodyCenter.x, bodyCenter.y, auraR, 0, Math.PI * 2)
+            fxCtx.fill()
+          }
+
+          // 2) Vinyl-orbit perspective-tilted luminous halos centered on the live rising 3D pack
+          for (let i = p.halos.length - 1; i >= 0; i--) {
+            const halo = p.halos[i]
+            halo.life += dt
+            if (halo.life >= halo.maxLife) {
+              p.halos.splice(i, 1)
               continue
             }
-            if (ring.life < 0) continue
-            const progress = ring.life / ring.maxLife
+            if (halo.life < 0) continue
+            const progress = halo.life / halo.maxLife
             const eased = 1 - Math.pow(1 - progress, 3)
-            const rad = fw * (0.04 + ring.maxRadius * eased)
+            const rx = glInFx.w * (0.16 + halo.maxRx * eased)
+            const ry = rx * (0.3 + 0.08 * bodyPose.liftArc)
+            const fade = Math.sin(Math.min(1, progress * 1.15) * Math.PI) * (1 - progress)
+
             fxCtx.save()
-            fxCtx.globalAlpha = Math.max(0, (1 - progress) * 0.85)
-            fxCtx.strokeStyle = ring.color
-            fxCtx.lineWidth = (3.5 - 2.5 * progress) * dpr
+            fxCtx.translate(bodyCenter.x, bodyCenter.y)
+            fxCtx.rotate(halo.tilt + p.tearDir * eased * 0.22)
+            const hg = fxCtx.createLinearGradient(-rx, 0, rx, 0)
+            const peakAlpha = halo.white ? fade * 0.72 : fade * 0.56
+            const baseRgb: [number, number, number] = halo.white ? [0.92, 0.98, 1] : tintRgb
+            hg.addColorStop(0, rgbaFromRgb(baseRgb, 0))
+            hg.addColorStop(0.22, rgbaFromRgb(baseRgb, peakAlpha * 0.75))
+            hg.addColorStop(0.5, `rgba(255, 255, 255, ${(peakAlpha * 1.1).toFixed(3)})`)
+            hg.addColorStop(0.78, rgbaFromRgb(baseRgb, peakAlpha * 0.75))
+            hg.addColorStop(1, rgbaFromRgb(baseRgb, 0))
+            fxCtx.strokeStyle = hg
+            fxCtx.lineWidth = (2.6 - 1.6 * progress) * dpr
             fxCtx.beginPath()
-            fxCtx.arc(ring.x * fw, ring.y * fh, rad, 0, Math.PI * 2)
+            fxCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2)
             fxCtx.stroke()
             fxCtx.restore()
           }
 
-          // 2) Horizontal energy tear slit + upward volumetric god-rays
-          const flare = Math.max(
-            p.tear,
-            p.openAnim > 0 ? Math.sin(Math.min(1, p.openAnim * 1.15) * Math.PI) * 1.65 : 0,
-          )
-          if (flare > 0.03) {
-            // Core luminous halo
-            const radius = fw * (0.14 + flare * 0.29)
-            const g = fxCtx.createRadialGradient(sx, sy, 2, sx, sy, radius)
-            g.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.98, flare * 0.86)})`)
-            g.addColorStop(0.28, `${specRef.current.tint}bb`)
-            g.addColorStop(1, 'rgba(255,255,255,0)')
-            fxCtx.fillStyle = g
-            fxCtx.beginPath()
-            fxCtx.arc(sx, sy, radius, 0, Math.PI * 2)
-            fxCtx.fill()
+          // 3) 3D-aligned razor tear-seam light streak (locked to live seamLeft -> seamRight!)
+          const openSeamPulse =
+            p.openAnim > 0 && p.openAnim < 0.58
+              ? Math.sin((p.openAnim / 0.58) * Math.PI) * 1.15
+              : 0
+          const seamPower = Math.max(p.tear * 0.95, openSeamPulse)
+          if (seamPower > 0.03) {
+            const dx = seamRight.x - seamLeft.x
+            const dy = seamRight.y - seamLeft.y
+            const span = Math.hypot(dx, dy)
+            if (span > 4) {
+              const ang = Math.atan2(dy, dx)
+              const ext = span * (0.54 + Math.min(1, seamPower) * 0.22)
 
-            // Crisp cyan-white jagged light slice across perforation
-            const slitHalf = fw * (0.12 + Math.min(1, flare) * 0.16)
-            const sg = fxCtx.createLinearGradient(sx - slitHalf, sy, sx + slitHalf, sy)
-            sg.addColorStop(0, 'rgba(255,255,255,0)')
-            sg.addColorStop(0.25, '#a8f8ff')
-            sg.addColorStop(0.5, '#ffffff')
-            sg.addColorStop(0.75, '#a8f8ff')
-            sg.addColorStop(1, 'rgba(255,255,255,0)')
-            fxCtx.save()
-            fxCtx.globalAlpha = Math.min(1, flare * 0.95)
-            fxCtx.strokeStyle = sg
-            fxCtx.lineWidth = (2.2 + flare * 2.6) * dpr
-            fxCtx.beginPath()
-            fxCtx.moveTo(sx - slitHalf, sy)
-            fxCtx.lineTo(sx + slitHalf, sy)
-            fxCtx.stroke()
-            fxCtx.restore()
+              fxCtx.save()
+              fxCtx.translate(seamMid.x, seamMid.y)
+              fxCtx.rotate(ang)
 
-            // Upward volumetric light rays erupting from torn foil mouth
-            fxCtx.save()
-            fxCtx.translate(sx, sy)
-            const rayCount = p.openAnim > 0 ? 16 : 8
-            for (let i = 0; i < rayCount; i++) {
-              const ang =
-                -Math.PI + (Math.PI * (i + 0.5)) / rayCount + Math.sin(timeSec * 3.4 + i) * 0.07
-              const len = fw * (0.15 + flare * 0.27) * (0.68 + 0.32 * Math.sin(i * 2.4))
-              const rg = fxCtx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len)
-              rg.addColorStop(0, `rgba(255,255,255,${Math.min(0.9, flare * 0.72)})`)
-              rg.addColorStop(0.52, `${specRef.current.tint}77`)
-              rg.addColorStop(1, 'rgba(255,255,255,0)')
-              fxCtx.strokeStyle = rg
-              fxCtx.lineWidth = (2.2 + flare * 3.1) * dpr
-              fxCtx.lineCap = 'round'
+              // Tight vertical feather bloom right along the torn lip
+              const bloomR = Math.min(span * 0.56, glInFx.w * 0.34)
+              const bg = fxCtx.createRadialGradient(0, 0, 0, 0, 0, bloomR)
+              bg.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.78, seamPower * 0.55)).toFixed(3)})`)
+              bg.addColorStop(0.32, rgbaFromRgb(tintRgb, Math.min(0.45, seamPower * 0.32)))
+              bg.addColorStop(1, rgbaFromRgb(tintRgb, 0))
+              fxCtx.save()
+              fxCtx.scale(1.18, 0.36)
+              fxCtx.fillStyle = bg
               fxCtx.beginPath()
-              fxCtx.moveTo(0, 0)
-              fxCtx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len)
+              fxCtx.arc(0, 0, bloomR, 0, Math.PI * 2)
+              fxCtx.fill()
+              fxCtx.restore()
+
+              // Razor-sharp anamorphic cyan-white slit aligned to the exact 3D seam
+              const sg = fxCtx.createLinearGradient(-ext, 0, ext, 0)
+              sg.addColorStop(0, 'rgba(180, 245, 255, 0)')
+              sg.addColorStop(0.24, `rgba(168, 244, 255, ${(Math.min(0.85, seamPower * 0.72)).toFixed(3)})`)
+              sg.addColorStop(0.5, `rgba(255, 255, 255, ${(Math.min(1, seamPower * 0.95)).toFixed(3)})`)
+              sg.addColorStop(0.76, `rgba(168, 244, 255, ${(Math.min(0.85, seamPower * 0.72)).toFixed(3)})`)
+              sg.addColorStop(1, 'rgba(180, 245, 255, 0)')
+              fxCtx.strokeStyle = sg
+              fxCtx.lineCap = 'round'
+              fxCtx.lineWidth = (1.6 + seamPower * 1.8) * dpr
+              fxCtx.beginPath()
+              fxCtx.moveTo(-ext, 0)
+              fxCtx.lineTo(ext, 0)
               fxCtx.stroke()
+              fxCtx.restore()
             }
-            fxCtx.restore()
           }
 
-          // 3) Diamond star sparkles & foil embers
+          // 4) Delicate floating starlight motes with smooth air drag & upward buoyancy
+          const dragDecay = Math.pow(0.18, dt)
           const nextParticles: Particle[] = []
           for (const pt of p.particles) {
             pt.life += dt
             if (pt.life >= pt.maxLife) continue
-            pt.x += (pt.vx * dt) / Math.max(120, fxSize.cssW)
-            pt.y += (pt.vy * dt) / Math.max(120, fxSize.cssH)
-            pt.vy += 175 * dt
+            pt.vx *= dragDecay
+            pt.vy = pt.vy * dragDecay - 26 * dpr * dt
+            pt.x += pt.vx * dt
+            pt.y += pt.vy * dt
             const t = 1 - pt.life / pt.maxLife
-            const px = pt.x * fw
-            const py = pt.y * fh
-            const sz = pt.size * dpr * (0.4 + 0.6 * t)
+            const twinkle = 0.72 + 0.28 * Math.sin(timeSec * 16 + pt.phase)
+            const sz = pt.size * (0.38 + 0.62 * t)
+            const a = Math.min(1, t * 1.35) * twinkle
 
             fxCtx.save()
-            fxCtx.globalAlpha = Math.min(1, t * 1.4)
-            fxCtx.fillStyle = pt.tintMix < 0.4 ? '#ffffff' : specRef.current.tint
+            fxCtx.translate(pt.x, pt.y)
             if (pt.sparkle) {
-              fxCtx.translate(px, py)
+              fxCtx.fillStyle =
+                pt.tintMix < 0.4
+                  ? `rgba(255, 255, 255, ${a.toFixed(3)})`
+                  : rgbaFromRgb(tintRgb, a * 0.92)
               fxCtx.beginPath()
-              fxCtx.moveTo(0, -sz * 2.2)
-              fxCtx.quadraticCurveTo(sz * 0.24, -sz * 0.24, sz * 1.85, 0)
-              fxCtx.quadraticCurveTo(sz * 0.24, sz * 0.24, 0, sz * 2.2)
-              fxCtx.quadraticCurveTo(-sz * 0.24, sz * 0.24, -sz * 1.85, 0)
-              fxCtx.quadraticCurveTo(-sz * 0.24, -sz * 0.24, 0, -sz * 2.2)
+              fxCtx.moveTo(0, -sz * 2.1)
+              fxCtx.quadraticCurveTo(sz * 0.22, -sz * 0.22, sz * 1.75, 0)
+              fxCtx.quadraticCurveTo(sz * 0.22, sz * 0.22, 0, sz * 2.1)
+              fxCtx.quadraticCurveTo(-sz * 0.22, sz * 0.22, -sz * 1.75, 0)
+              fxCtx.quadraticCurveTo(-sz * 0.22, -sz * 0.22, 0, -sz * 2.1)
               fxCtx.fill()
             } else {
+              const pg = fxCtx.createRadialGradient(0, 0, 0, 0, 0, sz * 2.2)
+              pg.addColorStop(0, `rgba(255, 255, 255, ${(a * 0.9).toFixed(3)})`)
+              pg.addColorStop(0.45, rgbaFromRgb(tintRgb, a * 0.45))
+              pg.addColorStop(1, rgbaFromRgb(tintRgb, 0))
+              fxCtx.fillStyle = pg
               fxCtx.beginPath()
-              fxCtx.arc(px, py, sz, 0, Math.PI * 2)
+              fxCtx.arc(0, 0, sz * 2.2, 0, Math.PI * 2)
               fxCtx.fill()
             }
             fxCtx.restore()
             nextParticles.push(pt)
           }
           p.particles = nextParticles
+          fxCtx.restore()
         }
       }
     }
@@ -669,9 +772,13 @@ export function Pack3D({
       onClick={(e) => {
         if (!e.detail || !dragged.current) onOpen()
       }}
+      onPointerEnter={() => {
+        phys.current.hovering = true
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerLeave={(e) => {
+        phys.current.hovering = false
         phys.current.hoverX = 0
         phys.current.hoverY = 0
         e.currentTarget.style.removeProperty('--rx')
@@ -694,13 +801,6 @@ export function Pack3D({
           <i className="foil-light" />
           <i className="seam" aria-hidden="true" />
         </span>
-      )}
-      {webglReady && !busy && !disabled && (
-        <span
-          className="pack3d-seal-cue"
-          aria-hidden="true"
-          style={{ '--tint': spec.tint } as CSSProperties}
-        />
       )}
     </button>
   )

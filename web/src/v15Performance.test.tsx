@@ -8,6 +8,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { serializeBackup } from './backup'
 import { Card } from './Card'
 import { countUniqueSongs, getCatalogMeta } from './catalogIndex'
+import {
+  PACK_SEAM_Y,
+  computeOpenBodyPose,
+  mat4Model,
+  mat4Perspective,
+  projectLocalPoint,
+} from './packMesh3d'
+import { Pack3D } from './Pack3D'
 import { loadDirectoryFast, type CatalogDirectory } from './catalogLoader'
 import {
   DetailOverlay,
@@ -499,5 +507,44 @@ it('catalogIndex 惰性索引与 galleryIndex searchText NFKC 快速路径语义
   ]) {
     const expected = sample.normalize('NFKC').toLowerCase().replace(/[’‘]/g, "'")
     expect(searchText(sample)).toBe(expected)
+  }
+})
+
+it('Pack3D 移除悬空固定斜线，3D 投影坐标严格随卡包上下悬浮与开包抬升实时联动', () => {
+  const proj = mat4Perspective((34 * Math.PI) / 180, 420 / 580, 0.1, 20)
+  const lowModel = mat4Model(0, -0.042, -3.55, 0, 0, 0, 1)
+  const highModel = mat4Model(0, 0.042, -3.55, 0, 0, 0, 1)
+
+  const lowSeam = projectLocalPoint(0, PACK_SEAM_Y, 0.03, proj, lowModel)
+  const highSeam = projectLocalPoint(0, PACK_SEAM_Y, 0.03, proj, highModel)
+  // 卡包上浮时，投影后的顶部撕封 NDC Y 同步上移，不再固定死在单一高度
+  expect(highSeam.ndcY).toBeGreaterThan(lowSeam.ndcY)
+
+  const midOpen = computeOpenBodyPose(0.59, 1)
+  expect(midOpen.liftY).toBeGreaterThan(0.14)
+  const liftedCenter = projectLocalPoint(0, midOpen.liftY, 0.04 + midOpen.liftZ, proj, lowModel)
+  const restCenter = projectLocalPoint(0, 0, 0.04, proj, lowModel)
+  expect(liftedCenter.ndcY).toBeGreaterThan(restCenter.ndcY)
+
+  // Pack3D 不再渲染脱离 3D 网格的悬空 DOM 斜线 .pack3d-seal-cue
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    act(() => {
+      root.render(
+        <Pack3D
+          spec={{ key: 'basic', label: '基础包', hue: 0, tint: '#c5a8ff', size: 1 }}
+          busy={false}
+          disabled={false}
+          ariaLabel="打开基础包"
+          onOpen={vi.fn()}
+        />,
+      )
+    })
+    expect(host.querySelector('.pack3d-seal-cue')).toBeNull()
+  } finally {
+    act(() => root.unmount())
+    host.remove()
   }
 })

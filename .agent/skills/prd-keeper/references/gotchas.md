@@ -26,6 +26,7 @@
 - 3D 翻面展开的详情弹窗（`DetailOverlay`）落地进入静止 `open` 态后必须移除 `transform-style: preserve-3d` 并复位 `transform: none`，否则内嵌 Apple Music 跨域 `<iframe>` 在 Chromium OOPIF 合成器下会出现光栅模糊；关闭时先用单帧 `closing-prep` 还原 3D 180° 再翻回原位。计算一镜到底终点坐标时必须以 `.detail-overlay.getBoundingClientRect()`（不含滚动条）而非 `window.innerWidth` 为中心基准，并在测量前清除原卡 `data-inspecting` 倾斜且于整个关闭期间锁定 `body { overflow: hidden }`，避免 Windows 17px 滚动条导致终点偏左约 8.5px 后瞬移对齐。
 - 向 Web Worker 使用 Transferable（`[bytes]`）转移 `ArrayBuffer` 前，必须先对小体积压缩缓冲留存 `bytes.slice(0)` 副本，既可保证 `worker.onerror` 时无损回退主线程解析，也可直接以压缩原字节写入 Cache Storage（898 KB 替代 13 MB）。
 - 既有单测大量使用 `expect(show).toHaveBeenCalledWith(record)` 精确断言单参回调；为全局卡片点击透传来源坐标时，应通过一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 旁路传递，避免向公共 `show(record)` 回调强行追加第二参数破坏调用契约。
+- `styles.css` 在 `main.tsx` 中晚于子组件 CSS 引入，`.foil { transform: rotateZ(6deg); }` 会覆盖同优先级的 `.pack3d-btn { transform: none; }` 导致整个 WebGL 按钮及 2D 特效画布整体歪斜 6°；WebGL 覆盖必须用 `.foil.pack3d-btn.is-webgl` 提高优先级，且所有叠在 3D 卡包上的光学特效都必须经 `proj * model` 投影对齐、使用 `globalCompositeOperation = 'lighter'` 加法混合并预留大画幅避免方框硬裁切。
 
 ## 记录门槛
 

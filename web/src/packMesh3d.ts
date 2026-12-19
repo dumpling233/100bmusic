@@ -7,6 +7,8 @@
  * - Pools reusable WebGL canvas+renderer instances to prevent context leaks and 0ms remounts.
  */
 
+export const PACK_SEAM_Y = 0.651
+
 export type PackVisualSpec = {
   key: string
   label: string
@@ -36,6 +38,7 @@ varying vec3 vViewPos;
 varying float vSide;
 varying float vSeal;
 varying float vTearGlow;
+varying float vSealAlpha;
 varying vec2 vLocal;
 
 void main() {
@@ -123,6 +126,7 @@ void main() {
   vSide = aSide;
   vSeal = aSeal;
   vTearGlow = clamp(tearGlow, 0.0, 2.2);
+  vSealAlpha = aSeal > 0.5 ? (1.0 - smoothstep(0.28, 0.72, uOpenAnim)) : 1.0;
   vLocal = aPos.xy;
 }
 `
@@ -136,6 +140,7 @@ uniform vec2 uPointer;   // -1..1
 uniform float uTime;
 uniform float uHolo;
 uniform float uFlash;    // 0..1 pack-switch / tap specular flash sweep
+uniform float uHover;    // 0..1 pointer hover presence for 3D-attached seam shimmer
 uniform float uAlpha;
 
 varying vec2 vUv;
@@ -144,6 +149,7 @@ varying vec3 vViewPos;
 varying float vSide;
 varying float vSeal;
 varying float vTearGlow;
+varying float vSealAlpha;
 varying vec2 vLocal;
 
 vec3 rainbow(float t) {
@@ -243,11 +249,15 @@ void main() {
   vec3 seamLight = mix(vec3(0.75, 0.97, 1.0), uTint, 0.32) * vTearGlow * 1.55;
   lit += seamLight;
 
-  // Subtle bright dotted tear-guide sheen right along y = 0.651 on front
-  float guideLine = exp(-abs(vLocal.y - 0.651) * 165.0) * step(0.15, sin(vLocal.x * 115.0));
-  lit += mix(vec3(1.0), uTint, 0.25) * guideLine * 0.22 * step(0.0, vSide);
+  // 3D-attached pearlescent tear-seam shimmer along y = 0.651 on front face
+  // Moves/floats/tilts in exact 3D lockstep with the foil mesh (zero detached 2D overlay line!)
+  float seamEdgeFade = smoothstep(0.49, 0.36, abs(vLocal.x));
+  float seamBand = exp(-abs(vLocal.y - 0.651) * 180.0) * seamEdgeFade * step(0.0, vSide);
+  float seamTravel = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(vLocal.x * 5.2 - uTime * 3.6), 2.0);
+  float seamDots = 0.35 + 0.65 * smoothstep(0.05, 0.65, sin(vLocal.x * 110.0));
+  lit += mix(vec3(0.86, 0.98, 1.0), uTint, 0.35) * seamBand * (0.09 * seamDots + uHover * 0.44 * seamTravel);
 
-  gl_FragColor = vec4(lit, silAlpha * uAlpha);
+  gl_FragColor = vec4(lit, silAlpha * uAlpha * vSealAlpha);
 }
 `
 
@@ -335,6 +345,50 @@ export function mat4Model(
   out[14] = tz
   out[15] = 1
   return out
+}
+
+/**
+ * Matches VERT_SRC body lift/flip kinematics so 2D optical effects lock 1:1 to the moving 3D pouch.
+ */
+export function computeOpenBodyPose(openAnim: number, tearDir: number) {
+  if (openAnim <= 0.18) {
+    return { flipT: 0, liftArc: 0, liftY: 0, liftZ: 0, yawFlip: 0, pitchTilt: 0 }
+  }
+  const flipT = Math.max(0, Math.min(1, (openAnim - 0.18) / 0.82))
+  const ease =
+    flipT < 0.5 ? 4 * flipT * flipT * flipT : 1 - Math.pow(-2 * flipT + 2, 3) * 0.5
+  const liftArc = Math.sin(flipT * Math.PI)
+  return {
+    flipT,
+    liftArc,
+    liftY: liftArc * 0.16,
+    liftZ: liftArc * 0.28,
+    yawFlip: tearDir * Math.PI * ease,
+    pitchTilt: liftArc * 0.14,
+  }
+}
+
+/**
+ * Projects a local 3D point on the pack mesh through model & projection matrices into WebGL NDC (-1..+1).
+ */
+export function projectLocalPoint(
+  lx: number,
+  ly: number,
+  lz: number,
+  proj: Float32Array,
+  model: Float32Array,
+): { ndcX: number; ndcY: number; depth: number } {
+  const vx = model[0] * lx + model[4] * ly + model[8] * lz + model[12]
+  const vy = model[1] * lx + model[5] * ly + model[9] * lz + model[13]
+  const vz = model[2] * lx + model[6] * ly + model[10] * lz + model[14]
+  const vw = model[3] * lx + model[7] * ly + model[11] * lz + model[15]
+
+  const cx = proj[0] * vx + proj[4] * vy + proj[8] * vz + proj[12] * vw
+  const cy = proj[1] * vx + proj[5] * vy + proj[9] * vz + proj[13] * vw
+  const cz = proj[2] * vx + proj[6] * vy + proj[10] * vz + proj[14] * vw
+  const cw = proj[3] * vx + proj[7] * vy + proj[11] * vz + proj[15] * vw
+  const invW = Math.abs(cw) > 1e-5 ? 1 / cw : 1
+  return { ndcX: cx * invW, ndcY: cy * invW, depth: cz * invW }
 }
 
 type PouchGeometry = {
@@ -686,6 +740,7 @@ export class PackWebGLRenderer {
       uTearDir: gl.getUniformLocation(prog, 'uTearDir'),
       uOpenAnim: gl.getUniformLocation(prog, 'uOpenAnim'),
       uFlash: gl.getUniformLocation(prog, 'uFlash'),
+      uHover: gl.getUniformLocation(prog, 'uHover'),
       uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
     }
 
@@ -784,6 +839,7 @@ export class PackWebGLRenderer {
     tearDir?: number
     openAnim?: number
     flash?: number
+    hover?: number
     alpha?: number
   }) {
     const gl = this.gl
@@ -809,6 +865,7 @@ export class PackWebGLRenderer {
     gl.uniform1f(this.loc.uTearDir, params.tearDir ?? 1)
     gl.uniform1f(this.loc.uOpenAnim, params.openAnim ?? 0)
     gl.uniform1f(this.loc.uFlash, params.flash ?? 0)
+    gl.uniform1f(this.loc.uHover, params.hover ?? 0)
     gl.uniform1f(this.loc.uAlpha, params.alpha ?? 1)
 
     gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0)

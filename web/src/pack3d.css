@@ -1,5 +1,5 @@
 /* 3D WebGL Foil Pack Stage, Dynamic Floor Shadow & 100B VTubers Exact Rail/Cutscene Choreography */
-.pack3d-btn {
+.foil.pack3d-btn.is-webgl {
   transform: none;
   cursor: grab;
   touch-action: none;
@@ -9,7 +9,7 @@
 .pack3d-btn[data-grabbed='true'] {
   cursor: grabbing;
 }
-.pack3d-btn:not(.is-webgl) {
+.foil.pack3d-btn:not(.is-webgl) {
   transform: rotateZ(6deg) rotateX(var(--rx, 0)) rotateY(var(--ry, 0));
   touch-action: pan-y;
 }
@@ -39,33 +39,16 @@
 }
 .pack3d-fx {
   position: absolute;
-  left: -46%;
-  top: -28%;
-  width: 192%;
-  height: 156%;
+  left: -145%;
+  top: -95%;
+  width: 390%;
+  height: 290%;
   pointer-events: none;
   display: block;
   z-index: 2;
 }
-.pack3d-seal-cue {
-  position: absolute;
-  left: 9%;
-  right: 9%;
-  top: 6.4%;
-  height: 2px;
-  border-radius: 2px;
-  pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(90deg, transparent, #a8f8ff, #fff, var(--tint, #d2b6ff), transparent);
-  box-shadow: 0 0 12px var(--tint, #d2b6ff);
-  transition: opacity 0.22s ease;
-}
-.pack3d-btn.is-webgl:hover .pack3d-seal-cue,
-.pack3d-btn.is-dragging-tear .pack3d-seal-cue {
-  opacity: 0.78;
-}
 
-/* Dynamic elliptical contact shadow directly beneath the floating 3D pouch (100B VTubers lockstep!) */
+/* Dynamic elliptical contact shadow directly beneath the floating 3D pouch */
 .pedestal-shadow {
   position: absolute;
   left: 50%;
@@ -79,36 +62,6 @@
   filter: blur(5px);
   will-change: transform, opacity;
   pointer-events: none;
-}
-
-/* Seamless luminous opening flash veil bridging 3D pouch snap -> Reveal emergence */
-.opening-veil {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 30;
-  background: radial-gradient(
-    ellipse 58% 48% at 50% 42%,
-    rgba(255, 255, 255, 0.92),
-    color-mix(in srgb, var(--tint, #c5a8ff) 48%, transparent) 44%,
-    transparent 78%
-  );
-  opacity: 0;
-  animation: opening-veil-flash 640ms cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
-}
-@keyframes opening-veil-flash {
-  0%, 42% {
-    opacity: 0;
-    transform: scale(0.55);
-  }
-  78% {
-    opacity: 0.88;
-    transform: scale(1.18);
-  }
-  100% {
-    opacity: 0.42;
-    transform: scale(1.42);
-  }
 }
 
 /* 100B VTubers Stage Subtle Reticle Grid & Drifting Spotlights */
