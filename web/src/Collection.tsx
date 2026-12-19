@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   Search,
   Star,
@@ -14,10 +14,12 @@ import {
   LayoutGrid,
 } from 'lucide-react'
 import { Card } from './Card'
+import { Artwork } from './Artwork'
 import { Listening, songLinks } from './Listening'
 import { SaveTrack } from './PlaylistActions'
 import { coverSource } from './covers'
 import type { Recording, Owned } from './library'
+import { colors } from './packInfo'
 import { packs } from './themes'
 import { indexGallery, orderGallery, searchGallery } from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
@@ -370,14 +372,19 @@ export function Details({
   return (
     <div className="record-details">
       <div className="details">
-        <div className="detail-card">
-          <Card record={record} favorite={entry?.favorite} rarity={entry?.rarity} locked={!entry} />
+        <div className={'detail-cover' + (!entry ? ' is-locked' : '')}>
+          <Artwork release={record} />
         </div>
         <div className="detail-info">
           <div className="record-heading">
             <div className="eyebrow">
               <Disc3 size={15} />
               {entry ? '已收集' : '未收集'}
+              {entry?.rarity && (
+                <span className="detail-grade" style={{ '--grade-color': colors[entry.rarity] } as CSSProperties}>
+                  {entry.rarity}
+                </span>
+              )}
             </div>
             <h2>{record.title}</h2>
             <p>{record.artist}</p>
@@ -496,7 +503,7 @@ export function Details({
             ))}
         </div>
       </div>
-      <Listening key={record.recordingId} record={record} preview={!!preview} embedded />
+      <Listening record={record} preview={!!preview} embedded />
     </div>
   )
 }

@@ -154,11 +154,11 @@ it('从录音专题返回我的卡包时选中基础包，退出后停止倒计�
   expect(vi.getTimerCount()).toBe(0)
 })
 
-function mountBar(chests = 0) {
+function mountBar(chests = 0, onPacksArrived?: (count: number) => void) {
   const original = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close }
   Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() })
-  update({ game: { ...newGame(), chests } })
-  act(() => root.render(<PlayerBar />))
+  update({ game: { ...newGame(), chests }, batch: [], homeFeedback: null, error: '' })
+  act(() => root.render(<PlayerBar onPacksArrived={onPacksArrived} />))
   return {
     chest: host.querySelector<HTMLButtonElement>('.claim-chests')!,
     dispose() {
@@ -184,51 +184,98 @@ it('主页进度区只保留概率和宝箱入口，空宝箱不可领，查看�
   }
 })
 
-it('点击一次即开启全部宝箱，保存中不重入，汇总同种卡包，前往指定包不自动拆开', async () => {
+it('点击宝箱不再弹出弹窗，改为直接领取并播放卡包飞向我的卡包的动画，保存中不重入且不改变选中专题', async () => {
   let resolve!: (packs: StockPack[]) => void
-  const request = new Promise<StockPack[]>((done) => { resolve = done })
+  const request = new Promise<StockPack[]>((done) => {
+    resolve = done
+  })
   const claim = vi.spyOn(library, 'claimAllChests').mockReturnValue(request)
-  const { chest, dispose } = mountBar(3)
+  const arrived = vi.fn()
+  const { chest, dispose } = mountBar(3, arrived)
   try {
     act(() => {
       chest.click()
       chest.click()
     })
     expect(claim).toHaveBeenCalledOnce()
-    expect(host.querySelector('[role=status]')?.textContent).toContain('正在领取')
+    expect(host.querySelector('dialog')).toBeNull()
     expect(chest.disabled).toBe(true)
     await act(async () => {
       const { game } = useSession.getState()
       update({ game: { ...game, chests: 0, stock: { ...game.stock, mix: 2, rare: 1 } } })
       resolve(['mix', 'rare', 'mix'])
     })
-    expect(host.querySelector('[role=status]')?.textContent).toContain('已开启 3 个宝箱')
-    const packs = Array.from(host.querySelectorAll<HTMLButtonElement>('.chest-prizes button'))
-    expect(packs.map((p) => p.querySelector('strong')?.textContent)).toEqual(['合辑包 ×2', '蓝调包 ×1'])
-    expect(useSession.getState().pack).toBe('theme')
-    act(() => packs[1].click())
     expect(host.querySelector('dialog')).toBeNull()
+    expect(document.querySelectorAll('.chest-fly-layer .chest-fly-pack')).toHaveLength(3)
+    expect(useSession.getState().pack).toBe('theme')
+
+    act(() => {
+      vi.advanceTimersByTime(700)
+    })
+    expect(arrived).toHaveBeenCalledWith(3)
+
+    act(() => {
+      vi.advanceTimersByTime(2000)
+    })
+    expect(document.querySelector('.chest-fly-layer')).toBeNull()
     expect(chest.disabled).toBe(true)
-    expect(useSession.getState()).toMatchObject({ pack: 'rare', game: { opened: 0, stock: { rare: 1 } } })
+    expect(vi.getTimerCount()).toBe(0)
   } finally {
     dispose()
   }
 })
 
-it('领取失败后可关闭并重新领取，关闭奖励不改变选中的专题', async () => {
-  const claim = vi.spyOn(library, 'claimAllChests')
+it('领取失败不弹窗而是上报错误并支持原地重试', async () => {
+  const claim = vi
+    .spyOn(library, 'claimAllChests')
     .mockRejectedValueOnce(new Error('保存失败'))
     .mockResolvedValueOnce(['basic'])
-  const { chest, dispose } = mountBar(1)
+  const arrived = vi.fn()
+  const { chest, dispose } = mountBar(1, arrived)
   try {
     await act(async () => chest.click())
-    expect(host.querySelector('[role=alert]')?.textContent).toBe('保存失败')
-    act(() => host.querySelector<HTMLButtonElement>('dialog .close')!.click())
+    expect(host.querySelector('dialog')).toBeNull()
+    expect(useSession.getState().error).toBe('保存失败')
     await act(async () => chest.click())
     expect(claim).toHaveBeenCalledTimes(2)
-    act(() => host.querySelector<HTMLButtonElement>('.chest-done')!.click())
-    expect(host.querySelector('dialog')).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(2500)
+    })
+    expect(arrived).toHaveBeenCalledWith(1)
     expect(useSession.getState().pack).toBe('theme')
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    dispose()
+  }
+})
+
+it('返回主页后在经验条右侧播放经验增量与升级宝箱动画，结束后自动清理', () => {
+  const { dispose } = mountBar(3)
+  try {
+    act(() =>
+      update({
+        homeFeedback: {
+          id: 1,
+          xp: 34,
+          beforeLevel: 31,
+          level: 34,
+          levelUps: 3,
+          trophies: ['warmup'],
+          achievements: ['初次入藏'],
+        },
+      }),
+    )
+    expect(useSession.getState().homeFeedback).toBeNull()
+    expect(host.querySelector('.xp-row .xp-gain-pop')?.textContent).toBe('+34 XP')
+    expect(host.querySelector('.home-milestone')?.textContent).toContain('升至 Lv. 34 · 宝箱 +3')
+    expect(host.querySelector('.home-milestone')?.textContent).toContain('唱针落下')
+    expect(host.querySelector('.home-milestone')?.textContent).toContain('初次入藏')
+    act(() => {
+      vi.advanceTimersByTime(4100)
+    })
+    expect(host.querySelector('.xp-gain-pop')).toBeNull()
+    expect(host.querySelector('.home-milestone')).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
   } finally {
     dispose()
   }

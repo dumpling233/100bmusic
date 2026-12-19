@@ -1,262 +1,16 @@
 main.reveal {
   justify-content: flex-start;
-  padding: 14px 18px 156px;
-}
-.reveal-bar {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(var(--dock) - 2px);
-  z-index: 9;
-  width: min(760px, 94vw);
-  padding: 9px 12px;
-  border: 1px solid #c9b2ff38;
-  border-radius: 18px;
-  background: linear-gradient(165deg, #211c39f2, #131024f5);
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 10px 28px #05031099,
-    inset 0 1px #efe9ff18;
-}
-.reveal-bar-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.reveal-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 32px;
-  padding: 0 10px 0 6px;
-  border-radius: 10px;
-  border: 1px solid #d9c8ff30;
-  background: #282245;
-  color: #f3ecff;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.reveal-back:hover:enabled {
-  border-color: #d6beff70;
-  background: #332a59;
-}
-.reveal-back:disabled {
-  opacity: 0.55;
-}
-.reveal-title {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-.reveal-title .eyebrow {
-  margin: 0;
-  font-size: 13px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.reveal .flip-count {
-  margin: 0;
-  padding: 2px 8px;
-  border-radius: 24px;
-  border: 1px solid #c9b2ff38;
-  color: #e7dafa;
-  background: #c29bfa14;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.reward-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 9px;
-  border-radius: 999px;
-  border: 1px solid #ffce874a;
-  background: #392842cc;
-  color: #ffdaa3;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.reward-pill:hover {
-  border-color: #ffd99c90;
-  background: #473052;
-}
-.reward-pill.has-milestone::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #7bf0dc;
-  box-shadow: 0 0 6px #7bf0dc;
-}
-.reveal-bar .actions {
-  margin-top: 7px;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-.reveal-bar .actions button {
-  height: 35px;
-  min-width: 0;
-  padding: 0 13px;
-  border-radius: 10px;
-  font-size: 13px;
-  letter-spacing: 0.02em;
-  gap: 5px;
-  white-space: nowrap;
-}
-.reveal-subbar {
-  margin-bottom: 7px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #ffffff16;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px 12px;
-}
-.reveal-subbar .reveal-link {
-  margin: 0;
-  font-size: 12px;
-  padding: 2px 9px;
-}
-.reveal-subbar .record-pages {
-  margin: 0;
-  gap: 6px;
-  font-size: 12px;
-}
-.reveal-subbar .record-pages button {
-  height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-/* 轻提示相对停靠在底部操作栏正上方，绝不遮挡操作按钮或顶部卡片。 */
-.reveal-toast-layer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 10px);
-  z-index: 10;
-  pointer-events: none;
-}
-.reveal-toast {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 7px;
-  margin: 0 auto;
-  width: min(440px, 100%);
-  padding: 10px 12px;
-  border-radius: 16px;
-  border: 1px solid #d5bcff48;
-  background: linear-gradient(155deg, #271e42f5, #151226f8);
-  box-shadow:
-    0 12px 32px #04020ec2,
-    inset 0 1px #ffffff24;
-  backdrop-filter: blur(14px);
-  text-align: left;
-  animation: toast-pop 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes toast-pop {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.97);
-  }
-}
-.reveal-toast-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  font-size: 12px;
-  font-weight: 600;
-  color: #d6cae9;
-}
-.reveal-toast-close {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #d2c6eb;
-  background: #ffffff14;
-  flex-shrink: 0;
-}
-.reveal-toast-close:hover {
-  background: #ffffff28;
-  color: #fff;
-}
-.reveal-toast-items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.toast-xp,
-.toast-level,
-.new-trophy,
-.new-medal {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.toast-xp {
-  background: #ffce8722;
-  border: 1px solid #ffce874a;
-  color: #ffd99d;
-  font-weight: 700;
-}
-.toast-level {
-  background: #c59cff24;
-  border: 1px solid #d8b8ff52;
-  color: #f3e4ff;
-  font-weight: 700;
-}
-.new-trophy {
-  background: #ffb9571e;
-  border: 1px solid #ffce8244;
-  color: #ffd796;
-}
-.reveal .new-medal {
-  border: 1px solid #70ebda4a;
-  color: #9cf2e1;
-  background: #59f1d516;
-  animation: medal-in 0.3s ease-out backwards;
-}
-@keyframes medal-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-.reveal .batch-summary {
-  color: #d8cce9;
+  padding: 16px 18px 28px;
 }
 .reveal .dealt-slot {
-  animation: deal-card 400ms var(--deal-delay) cubic-bezier(0.17, 0.7, 0.22, 1) backwards;
+  animation: deal-card 380ms var(--deal-delay) cubic-bezier(0.18, 0.78, 0.24, 1) backwards;
+}
+.reveal.bulk-reveal .dealt-slot {
+  animation: deal-card 340ms var(--deal-delay) cubic-bezier(0.18, 0.78, 0.24, 1) backwards;
 }
 @keyframes deal-card {
   from {
-    transform: translateY(55px) rotate(var(--deal-angle)) scale(0.84);
+    transform: translateY(44px) rotate(var(--deal-angle)) scale(0.84);
     opacity: 0;
   }
   to {
@@ -265,7 +19,10 @@ main.reveal {
   }
 }
 .reveal .turn {
-  transition: transform 500ms cubic-bezier(0.22, 0.68, 0.19, 1);
+  transition: transform 480ms cubic-bezier(0.22, 0.68, 0.19, 1);
+}
+.reveal.bulk-reveal .turn {
+  transition: transform 420ms cubic-bezier(0.22, 0.68, 0.19, 1);
 }
 .reveal .turn[data-front='true'] {
   transform: rotateY(180deg);
@@ -277,39 +34,13 @@ main.reveal {
 .reveal .face-clickable {
   cursor: pointer;
 }
-/* 试听按钮内嵌于卡面封套/波形右下角，不占用卡片外侧空间。 */
-.reveal .face .card-play {
-  position: absolute;
-  right: 5%;
-  top: 42%;
-  width: 22%;
-  min-width: 24px;
-  max-width: 42px;
-  height: auto;
-  aspect-ratio: 1;
-  padding: 0;
-  gap: 0;
-  border-radius: 50%;
-  border: 1px solid #e7d4ff78;
-  background: #17122ce3;
-  color: #f6efff;
-  box-shadow: 0 4px 12px #05020fa6;
-  backdrop-filter: blur(6px);
-  z-index: 2;
+.reveal .face-clickable:active .music-card,
+.reveal .face-clickable:active .mel-card {
+  transform: scale(0.97);
 }
-.reveal .face .card-play svg {
-  width: 48%;
-  height: 48%;
-}
-.reveal .face .card-play:hover {
-  border-color: #f3e4ff;
-  background: #2b214cf0;
-  transform: scale(1.06);
-}
-.reveal .face .card-play[aria-pressed='true'] {
-  color: #1c1130;
-  background: linear-gradient(120deg, #b89cff, #eab6ff);
-  border-color: #fff9;
+.reveal .music-card,
+.reveal .mel-card {
+  transition: transform 140ms ease;
 }
 .reveal .card-back {
   border: 1px solid transparent;
@@ -362,14 +93,14 @@ main.reveal {
   }
 }
 .reveal .play-order {
-  background: #2e2449;
-  border: 1px solid #ddc8ff4f;
+  background: #2e2449eb;
+  border: 1px solid #ddc8ff59;
 }
-.reveal .play-order:hover {
-  background: #392d59;
+.reveal .play-order:hover:enabled {
+  background: #3a2d5c;
 }
 .reveal:not(.many-cards) .dealt {
-  margin: 8px auto 12px;
+  margin: 14px auto 20px;
 }
 .reveal.many-cards .dealt {
   display: grid;
@@ -377,54 +108,62 @@ main.reveal {
   justify-content: center;
   width: min(1160px, 100%);
   gap: 12px;
-  margin: 0 auto 12px;
+  margin: 0 auto 18px;
 }
 .reveal.dense-cards .dealt {
   grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   width: min(1220px, 100%);
   gap: 10px;
 }
-.reveal .saved {
-  margin: 8px 0 4px;
-  font-size: 12px;
+.reveal .reveal-pages {
+  margin: 4px 0 12px;
+  gap: 10px;
+  font-size: 13px;
+}
+.reveal .reveal-pages button {
+  height: 34px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+.reveal .reveal-actions {
+  position: sticky;
+  bottom: calc(var(--dock) + 8px);
+  z-index: 6;
+  margin-top: 8px;
+  gap: 12px;
+  animation: reveal-actions-in 240ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+@keyframes reveal-actions-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.reveal .reveal-actions button {
+  height: 44px;
+  min-width: 148px;
+  padding: 0 20px;
+  border-radius: 14px;
+  font-size: 15px;
+  gap: 7px;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px #060312b5;
+}
+.reveal .reveal-actions .secondary {
+  background: #241d3de8;
+  backdrop-filter: blur(10px);
 }
 @media (max-width: 760px) {
   main.reveal {
-    padding: 10px 8px 154px;
-  }
-  .reveal-bar {
-    width: min(480px, 94vw);
-    bottom: calc(var(--dock) - 4px);
-    padding: 8px 10px;
-    border-radius: 16px;
-  }
-  .reveal-back {
-    height: 30px;
-    padding: 0 8px 0 5px;
-    font-size: 12px;
-    border-radius: 9px;
-  }
-  .reveal-title .eyebrow {
-    font-size: 12px;
-  }
-  .reveal-bar .actions {
-    margin-top: 6px;
-    gap: 6px;
-  }
-  .reveal-bar .actions button {
-    flex: 1 1 auto;
-    height: 33px;
-    padding: 0 9px;
-    font-size: 12.5px;
-    border-radius: 9px;
+    padding: 10px 8px 20px;
   }
   .reveal:not(.many-cards) .dealt {
-    margin: 4px auto 8px;
+    margin: 8px auto 14px;
   }
   .reveal.many-cards .dealt {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
-    margin: 0 auto 8px;
+    margin: 0 auto 14px;
   }
   .reveal.dense-cards .dealt {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -435,23 +174,25 @@ main.reveal {
     right: 3%;
     top: 2%;
   }
-  .reveal.dense-cards .face .card-play {
-    right: 4%;
-    top: 41%;
-    width: 26%;
-    min-width: 23px;
-  }
   .reveal.dense-cards .card-foot {
     padding-top: 3.5cqi;
+  }
+  .reveal .reveal-actions {
+    width: min(360px, 94vw);
+    gap: 10px;
+    bottom: calc(var(--dock) + 6px);
+  }
+  .reveal .reveal-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 42px;
+    padding: 0 14px;
+    font-size: 14px;
+    border-radius: 13px;
   }
 }
 @media (max-width: 359px) {
   .reveal.dense-cards .dealt {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .reveal-back span {
-    max-width: 56px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import {
   PackageOpen,
   Award,
@@ -10,6 +11,7 @@ import {
   LockKeyhole,
   PackagePlus,
   ShoppingBag,
+  Sparkles,
   Trophy,
 } from 'lucide-react'
 import {
@@ -26,7 +28,8 @@ import {
 import { colors, stockInfo, stockPacks } from './packInfo'
 import { claimAllChests, claimShelf, claimSupply } from './library'
 import { trophies } from './trophies'
-import { recordingIndex, update, useSession } from './session'
+import { chime } from './sound'
+import { recordingIndex, update, useSession, type HomeFeedback } from './session'
 import { Modal } from './Modal'
 import { packs } from './themes'
 import './supply.css'
@@ -294,113 +297,289 @@ export function SupplyMarket({ close }: { close: () => void }) {
   )
 }
 
-type ChestResult = { total: number; counts: Partial<Record<StockPack, number>> }
-type Panel = 'odds' | 'claiming' | ChestResult | { error: string }
-
-function ChestReceipt({ result, close }: { result: ChestResult; close: () => void }) {
-  const stock = useSession((s) => s.game.stock)
-  return (
-    <>
-      <p role="status">已开启 {result.total} 个宝箱，所得卡包已存入「我的卡包」。</p>
-      <div className="chest-prizes">
-        {stockPacks.filter((pack) => result.counts[pack]).map((pack) => {
-          const info = stockInfo[pack]
-          return (
-            <button
-              key={pack}
-              style={{ '--pack-tint': info.tint } as CSSProperties}
-              disabled={!stock[pack]}
-              onClick={() => {
-                update({ pack })
-                close()
-              }}
-            >
-              <img src="./pack.webp" alt="" style={{ filter: 'hue-rotate(' + info.hue + 'deg)' }} />
-              <strong>{info.label}包 ×{result.counts[pack]}</strong>
-              <span>前往 <ChevronRight size={15} /></span>
-            </button>
-          )
-        })}
-      </div>
-      <button className="chest-done secondary" onClick={close}>完成</button>
-    </>
-  )
+type FlyingPack = {
+  key: string
+  pack: StockPack
+  startX: number
+  startY: number
+  popX: number
+  popY: number
+  popRot: number
+  toX: number
+  toY: number
+  delay: number
+  badge?: string
 }
 
-export function PlayerBar() {
+const chestVisualOrder: StockPack[] = ['gold', 'studio', 'mega', 'rare', 'mix', 'basic']
+const maxVisualFlyers = 10
+
+function buildFlyers(
+  prizes: StockPack[],
+  batchId: number,
+  fromRect: DOMRect,
+  toRect: DOMRect | null,
+): FlyingPack[] {
+  const startX = fromRect.width ? fromRect.left + fromRect.width / 2 : 300
+  const startY = fromRect.height ? fromRect.top + fromRect.height / 2 : 84
+  const endX = toRect && toRect.width ? toRect.left + toRect.width / 2 : startX - 96
+  const endY = toRect && toRect.height ? toRect.top + toRect.height / 2 : startY + 260
+  const toX = endX - startX
+  const toY = endY - startY
+
+  const sorted = [...prizes].sort(
+    (a, b) => chestVisualOrder.indexOf(a) - chestVisualOrder.indexOf(b),
+  )
+  const visible = sorted.slice(0, maxVisualFlyers)
+  const count = visible.length
+  const mid = (count - 1) / 2
+  return visible.map((pack, i) => {
+    const spread = count === 1 ? 0 : (i - mid) / Math.max(1, mid)
+    return {
+      key: batchId + '-' + i,
+      pack,
+      startX,
+      startY,
+      popX: Math.round(-58 + spread * 46 + (i % 2 === 0 ? -6 : 6)),
+      popY: Math.round(28 + Math.abs(spread) * 26 + (i % 3) * 8),
+      popRot: Math.round(spread * 18 - 8),
+      toX: Math.round(toX),
+      toY: Math.round(toY),
+      delay: i * 65,
+      badge: i === 0 && prizes.length > maxVisualFlyers ? '×' + prizes.length : undefined,
+    }
+  })
+}
+
+export function PlayerBar({ onPacksArrived }: { onPacksArrived?: (count: number) => void } = {}) {
   const game = useSession((s) => s.game)
   const busy = useSession((s) => s.busy)
-  const [panel, setPanel] = useState<Panel | null>(null)
-  const claiming = useRef(false)
+  const batchLength = useSession((s) => s.batch.length)
+  const homeFeedback = useSession((s) => s.homeFeedback)
+  const [oddsOpen, setOddsOpen] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const [activeFeedback, setActiveFeedback] = useState<HomeFeedback | null>(null)
+  const [fading, setFading] = useState(false)
+  const [flyers, setFlyers] = useState<FlyingPack[]>([])
+  const [claimSummary, setClaimSummary] = useState('')
+  const claimingRef = useRef(false)
+  const chestBtn = useRef<HTMLButtonElement>(null)
+  const flyBatch = useRef(0)
+  const flyTimers = useRef<number[]>([])
+  const arrivedRef = useRef(onPacksArrived)
+  arrivedRef.current = onPacksArrived
 
-  function close() {
-    if (!claiming.current) setPanel(null)
+  useEffect(() => {
+    return () => {
+      for (const id of flyTimers.current) window.clearTimeout(id)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!homeFeedback || batchLength > 0) return
+    setActiveFeedback(homeFeedback)
+    setFading(false)
+    update({ homeFeedback: null })
+  }, [homeFeedback, batchLength])
+
+  useEffect(() => {
+    if (!activeFeedback) return
+    const fadeId = window.setTimeout(() => setFading(true), 3600)
+    const clearId = window.setTimeout(() => {
+      setActiveFeedback(null)
+      setFading(false)
+    }, 4000)
+    return () => {
+      window.clearTimeout(fadeId)
+      window.clearTimeout(clearId)
+    }
+  }, [activeFeedback])
+
+  function scheduleFly(fn: () => void, ms: number) {
+    const id = window.setTimeout(() => {
+      flyTimers.current = flyTimers.current.filter((t) => t !== id)
+      fn()
+    }, ms)
+    flyTimers.current.push(id)
   }
 
   async function claim() {
     const current = useSession.getState()
-    if (claiming.current || panel || current.busy || !current.game.chests) return
-    claiming.current = true
-    setPanel('claiming')
+    if (claimingRef.current || oddsOpen || current.busy || !current.game.chests) return
+    claimingRef.current = true
+    setClaiming(true)
+    const fromRect = chestBtn.current?.getBoundingClientRect() ?? new DOMRect(300, 84, 84, 38)
     try {
       const prizes = await claimAllChests()
-      const counts: ChestResult['counts'] = {}
+      if (!prizes.length) return
+      const counts: Partial<Record<StockPack, number>> = {}
       for (const pack of prizes) counts[pack] = (counts[pack] ?? 0) + 1
-      setPanel({ total: prizes.length, counts })
+      const detailText = stockPacks
+        .filter((pack) => counts[pack])
+        .map((pack) => stockInfo[pack].label + '包 ×' + counts[pack])
+        .join('、')
+      setClaimSummary('已开启 ' + prizes.length + ' 个宝箱：' + detailText)
+      scheduleFly(() => setClaimSummary(''), 2200)
+      if (useSession.getState().sound) chime('select')
+
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      if (reduce) {
+        arrivedRef.current?.(prizes.length)
+        return
+      }
+      const target =
+        document.querySelector<HTMLElement>('[data-chest-target="packs"]') ??
+        document.querySelector<HTMLElement>('.pack-picker')
+      const nextBatch = ++flyBatch.current
+      const spawned = buildFlyers(prizes, nextBatch, fromRect, target?.getBoundingClientRect() ?? null)
+      setFlyers((prev) => [...prev, ...spawned])
+      scheduleFly(() => {
+        if (useSession.getState().sound) chime('flip')
+        arrivedRef.current?.(prizes.length)
+      }, 690)
+      const totalDuration = (spawned.length - 1) * 65 + 940
+      scheduleFly(() => {
+        setFlyers((prev) => prev.filter((item) => !item.key.startsWith(nextBatch + '-')))
+      }, totalDuration)
     } catch (error) {
-      setPanel({ error: error instanceof Error && error.name === 'Error' ? error.message : '保存失败，请重试。' })
+      update({
+        error: error instanceof Error && error.name === 'Error' ? error.message : '保存失败，请重试。',
+      })
     } finally {
-      claiming.current = false
+      claimingRef.current = false
+      setClaiming(false)
     }
   }
 
-  const title = panel === 'odds' ? '开包概率' : '升级宝箱'
+  const earnedTrophies = activeFeedback
+    ? trophies.filter((t) => activeFeedback.trophies.includes(t.id))
+    : []
+  const hasMilestone =
+    !!activeFeedback &&
+    (activeFeedback.levelUps > 0 || earnedTrophies.length > 0 || activeFeedback.achievements.length > 0)
+
   return (
     <>
       <section className="player-bar" aria-label="玩家进度">
-        <div className="level-card">
+        <div className={'level-card' + (activeFeedback ? ' is-gaining' : '')}>
           <div>
             <strong>Lv. {level(game)}</strong>
             <small>{game.xp % 10} / 10 XP</small>
           </div>
-          <div className="xp-track" aria-hidden="true">
-            {Array.from({ length: 10 }, (_, i) => (
-              <i key={i} className={i < game.xp % 10 ? 'lit' : ''} />
-            ))}
+          <div className="xp-row">
+            <div className="xp-track" aria-hidden="true">
+              {Array.from({ length: 10 }, (_, i) => (
+                <i
+                  key={i}
+                  className={i < game.xp % 10 ? 'lit' : ''}
+                  style={activeFeedback ? ({ '--seg': i } as CSSProperties) : undefined}
+                />
+              ))}
+            </div>
+            {activeFeedback && (
+              <span
+                key={activeFeedback.id}
+                className={'xp-gain-pop' + (fading ? ' is-fading' : '')}
+                role="status"
+              >
+                +{activeFeedback.xp} XP
+              </span>
+            )}
           </div>
         </div>
         <div className="game-tools">
-          <button disabled={busy || !!panel} onClick={() => setPanel('odds')}>
+          <button disabled={busy || oddsOpen || claiming} onClick={() => setOddsOpen(true)}>
             <ChartNoAxesColumn />
             概率
           </button>
           <button
-            className="claim-chests"
+            ref={chestBtn}
+            className={
+              'claim-chests' +
+              (claiming ? ' is-opening' : '') +
+              (activeFeedback && activeFeedback.levelUps > 0 ? ' has-new-chests' : '')
+            }
             title={game.chests ? '领取全部宝箱' : '升级后获得宝箱'}
-            disabled={busy || !!panel || !game.chests}
+            disabled={busy || oddsOpen || claiming || !game.chests}
             onClick={claim}
           >
             <Gift />
             宝箱 <b>{game.chests}</b>
           </button>
         </div>
-      </section>
-      {panel && (
-        <Modal title={title} close={close}>
-          <div className="game-dialog">
-            <h2>{title}</h2>
-            {panel === 'odds' ? (
-              <Odds />
-            ) : panel === 'claiming' ? (
-              <p role="status">正在领取全部宝箱…</p>
-            ) : 'error' in panel ? (
-              <p role="alert">{panel.error}</p>
-            ) : (
-              <ChestReceipt result={panel} close={close} />
+        {hasMilestone && activeFeedback && (
+          <div
+            key={activeFeedback.id}
+            className={'home-milestone' + (fading ? ' is-fading' : '')}
+            role="status"
+          >
+            {activeFeedback.levelUps > 0 && (
+              <span className="home-level-chip">
+                <Sparkles size={13} /> 升至 Lv. {activeFeedback.level} · 宝箱 +{activeFeedback.levelUps}
+              </span>
             )}
+            {earnedTrophies.map((t) => (
+              <span className="home-trophy-chip" key={t.id}>
+                <Trophy size={13} /> 奖杯 · {t.title}
+              </span>
+            ))}
+            {activeFeedback.achievements.map((title) => (
+              <span className="home-medal-chip" key={title}>
+                <Award size={13} /> 成就 · {title}
+              </span>
+            ))}
+          </div>
+        )}
+        {claimSummary && (
+          <span className="sr-only" role="status" aria-live="polite">
+            {claimSummary}
+          </span>
+        )}
+      </section>
+      {oddsOpen && (
+        <Modal title="开包概率" close={() => setOddsOpen(false)}>
+          <div className="game-dialog">
+            <h2>开包概率</h2>
+            <Odds />
           </div>
         </Modal>
       )}
+      {flyers.length > 0 &&
+        createPortal(
+          <div className="chest-fly-layer" aria-hidden="true">
+            {flyers.map((item) => {
+              const info = stockInfo[item.pack]
+              return (
+                <div
+                  key={item.key}
+                  className="chest-fly-pack"
+                  style={
+                    {
+                      left: item.startX + 'px',
+                      top: item.startY + 'px',
+                      '--pop-x': item.popX + 'px',
+                      '--pop-y': item.popY + 'px',
+                      '--pop-rot': item.popRot + 'deg',
+                      '--to-x': item.toX + 'px',
+                      '--to-y': item.toY + 'px',
+                      '--fly-delay': item.delay + 'ms',
+                      '--pack-tint': info.tint,
+                    } as CSSProperties
+                  }
+                >
+                  <img
+                    src="./pack.webp"
+                    alt=""
+                    draggable="false"
+                    style={{ filter: 'hue-rotate(' + info.hue + 'deg)' }}
+                  />
+                  {item.badge && <span className="chest-fly-badge">{item.badge}</span>}
+                </div>
+              )
+            })}
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

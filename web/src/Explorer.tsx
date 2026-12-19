@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import {
   ChevronLeft,
@@ -61,6 +61,22 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const picker = useRef<HTMLElement>(null)
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const dragged = useRef(false)
+  const [packBurst, setPackBurst] = useState<{ count: number; id: number } | null>(null)
+  const burstTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (burstTimer.current !== null) window.clearTimeout(burstTimer.current)
+    },
+    [],
+  )
+  function notifyPacksArrived(count: number) {
+    if (burstTimer.current !== null) window.clearTimeout(burstTimer.current)
+    setPackBurst((prev) => ({ count, id: (prev?.id ?? 0) + 1 }))
+    burstTimer.current = window.setTimeout(() => {
+      setPackBurst(null)
+      burstTimer.current = null
+    }, 1150)
+  }
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   useEffect(() => {
     const shelf = picker.current
@@ -82,7 +98,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   }
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if (!canSwitch || document.querySelector('dialog[open]') || e.altKey || e.ctrlKey || e.metaKey) return
+      if (!canSwitch || document.querySelector('dialog[open], [data-modal-open="true"]') || e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'ArrowLeft') choose(id - 1)
       if (e.key === 'ArrowRight') choose(id + 1)
     }
@@ -113,7 +129,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   }
   return (
     <main className={themed ? 'explorer' : 'explorer stock-stage'} style={{ '--tint': pack.tint, '--hue': pack.hue + 'deg' } as CSSProperties}>
-      <PlayerBar />
+      <PlayerBar onPacksArrived={notifyPacksArrived} />
       <div className="stage">
         <Sky />
         <div className="pedestal" aria-hidden="true">
@@ -247,6 +263,8 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
       )}
       <div className="shelf-switch" role="group" aria-label="选择卡包来源">
         <button
+          data-chest-target="packs"
+          className={packBurst ? 'pack-target pack-receiving' : 'pack-target'}
           disabled={busy}
           aria-pressed={!themed}
           onClick={() => {
@@ -254,6 +272,11 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
           }}
         >
           我的卡包 <b>{totalStock}</b>
+          {packBurst && (
+            <span key={packBurst.id} className="pack-arrive-badge" aria-hidden="true">
+              +{packBurst.count} 包
+            </span>
+          )}
         </button>
         <button disabled={busy} aria-pressed={themed} onClick={() => update({ pack: 'theme' })}>
           录音专题{' '}

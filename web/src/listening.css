@@ -1,14 +1,99 @@
+body:has(.detail-overlay[data-modal-open='true']) {
+  overflow: hidden;
+}
+.detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #050311b8;
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transition:
+    opacity 220ms cubic-bezier(0.22, 0.8, 0.25, 1),
+    visibility 220ms linear;
+}
+.detail-overlay[data-state='open'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.detail-overlay[data-state='entering'] {
+  opacity: 0;
+  visibility: visible;
+  pointer-events: auto;
+}
+.detail-overlay[data-state='closing'] {
+  opacity: 0;
+  visibility: visible;
+  pointer-events: none;
+  transition-duration: 195ms;
+}
+.detail-overlay[data-state='closed'] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.detail-sheet {
+  position: relative;
+  width: min(94vw, 660px);
+  max-height: 92svh;
+  border: 1px solid #dfd6ff2c;
+  border-radius: 25px;
+  box-shadow: 0 32px 60px #070515a8;
+  color: inherit;
+  background: linear-gradient(130deg, #241e3a, #141226 93%);
+  overflow: hidden;
+  padding: 0;
+  transform: translate3d(var(--from-x, 0px), var(--from-y, 24px), 0) scale(0.86);
+  opacity: 0;
+  transition:
+    transform 260ms cubic-bezier(0.2, 0.88, 0.24, 1),
+    opacity 210ms ease-out;
+  will-change: transform, opacity;
+}
+.detail-overlay[data-state='open'] .detail-sheet {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+}
+.detail-overlay[data-state='closing'] .detail-sheet {
+  transform: translate3d(var(--from-x, 0px), var(--from-y, 18px), 0) scale(0.88);
+  opacity: 0;
+  transition:
+    transform 195ms cubic-bezier(0.4, 0, 0.7, 0.2),
+    opacity 175ms ease-in;
+}
+.detail-sheet > .close,
+.modal-content:has(.record-details) > .close {
+  top: 10px;
+  right: 10px;
+  background: #161329ec;
+  border: 1px solid #dfd6ff2b;
+}
 dialog:has(.record-details) {
   width: min(94vw, 660px);
 }
 .modal-content:has(.record-details) {
   padding: 0;
 }
-.modal-content:has(.record-details) > .close {
-  top: 10px;
-  right: 10px;
-  background: #161329ec;
-  border: 1px solid #dfd6ff2b;
+dialog[open] {
+  animation: modal-fade-in 210ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+dialog[open]::backdrop {
+  animation: backdrop-fade-in 210ms ease-out both;
+}
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+}
+@keyframes backdrop-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 .record-details {
   min-width: 0;
@@ -22,8 +107,31 @@ dialog:has(.record-details) {
   gap: 20px;
   align-items: flex-start;
 }
-.record-details .detail-card {
-  width: clamp(148px, 24vw, 198px);
+.record-details .detail-cover {
+  position: relative;
+  width: clamp(132px, 21vw, 176px);
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #e6dcff30;
+  box-shadow:
+    0 12px 28px #05021094,
+    inset 0 1px #ffffff26;
+  background: #171329;
+}
+.record-details .detail-cover.is-locked {
+  filter: saturate(0.45) brightness(0.76);
+}
+.record-details .detail-melody-cover {
+  aspect-ratio: 240 / 182;
+}
+.record-details .detail-melody-cover .mel-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
 }
 .record-details .detail-info {
   flex: 1;
@@ -38,6 +146,18 @@ dialog:has(.record-details) {
 .record-details .record-heading .eyebrow {
   margin-bottom: 4px;
   font-size: 13px;
+  gap: 6px;
+}
+.detail-grade {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #161126;
+  background: var(--grade-color, #d5bfff);
 }
 .record-details .detail-info h2 {
   font-size: 21px;
@@ -94,6 +214,23 @@ dialog:has(.record-details) {
 .record-details .detail-info .unowned {
   font-size: 12px;
   margin-top: 6px;
+}
+.detail-info .record-actions .detail-mel-play {
+  min-width: 0;
+  height: 38px;
+  border-radius: 10px;
+  flex: 1 1 0;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #201233;
+  background: linear-gradient(105deg, #b8a7ff, #ecb9ff);
+  border: none;
+}
+.detail-info .record-actions .detail-mel-play[aria-pressed='true'] {
+  color: #fff;
+  background: linear-gradient(105deg, #7f57d8, #c46ee8);
 }
 .listening {
   margin-top: 16px;
@@ -154,10 +291,12 @@ dialog:has(.record-details) {
   margin-top: 8px;
 }
 .music-frame {
+  position: relative;
   margin-top: 12px;
   width: 100%;
   overflow: hidden;
   border-radius: 12px;
+  background: #1b1826;
 }
 .music-frame iframe {
   display: block;
@@ -166,7 +305,35 @@ dialog:has(.record-details) {
   border: none;
   background: #1b1826;
 }
+.music-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: linear-gradient(110deg, #1b1828e6 25%, #2a2440ec 50%, #1b1828e6 75%);
+  background-size: 220% 100%;
+  animation: frame-shimmer 1.3s ease-in-out infinite;
+  color: #d6caf2;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+@keyframes frame-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
 @media (max-width: 760px) {
+  .detail-overlay {
+    padding: 8px;
+  }
+  .detail-sheet {
+    border-radius: 22px;
+  }
   .record-details {
     padding: 15px 14px 12px;
   }
@@ -175,11 +342,15 @@ dialog:has(.record-details) {
     flex-direction: column;
     gap: 0;
   }
-  .record-details .detail-card {
+  .record-details .detail-cover {
     position: absolute;
     top: 0;
     left: 0;
-    width: 68px;
+    width: 82px;
+    border-radius: 12px;
+  }
+  .record-details .detail-melody-cover {
+    width: 90px;
   }
   .record-details .detail-info {
     width: 100%;
@@ -189,8 +360,12 @@ dialog:has(.record-details) {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: 98px;
-    padding: 2px 32px 0 80px;
+    min-height: 82px;
+    padding: 2px 34px 0 94px;
+  }
+  .melody-details .record-heading {
+    min-height: 68px;
+    padding-left: 102px;
   }
   .record-details .detail-info h2 {
     font-size: 18px;

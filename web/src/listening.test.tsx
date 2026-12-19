@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import data from '../public/catalog.json'
 import { Details } from './Collection'
+import { DetailOverlay } from './DetailOverlay'
 import { songLinks } from './Listening'
 import { parseAlbums, parseCatalog, type Recording } from './library'
 import { update } from './session'
@@ -49,46 +50,76 @@ it('兼容无平台编号的老曲库，拒绝外部地址和非单曲编号', (
   }
 })
 
-it('详情弹窗直接展示单曲播放器且无关闭试听按钮，切换版本重建播放器并把操作与 Apple Music 放在同行', () => {
+it('详情弹窗直接展示音乐封面和常驻播放器，切换版本复用同一 iframe，关闭后再打开同卡不卸载播放器', () => {
+  vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
+  document.body.append(host)
   const root = createRoot(host)
   update({ catalog, albums })
   const owned = new Map([[studio.recordingId, { recordingId: studio.recordingId, collectedAt: 1, favorite: false }]])
-  function show(record: Recording, preview = false) {
+  function renderSheet(open: boolean, record: Recording, preview = false) {
     act(() =>
       root.render(
-        <Details record={record} preview={preview} show={show} owned={owned} showAlbum={vi.fn()} />,
+        <DetailOverlay open={open} keepMounted title="卡片详情" close={vi.fn()}>
+          <Details
+            record={record}
+            preview={preview}
+            show={(next) => renderSheet(true, next, preview)}
+            owned={owned}
+            showAlbum={vi.fn()}
+          />
+        </DetailOverlay>,
       ),
     )
   }
   const frame = () => host.querySelector('iframe')
   try {
-    show(studio)
-    expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535824738?theme=dark')
+    renderSheet(true, studio)
+    // 左上角只展示纯音乐封面，不再渲染整张迷你卡片。
+    expect(host.querySelector('.detail-cover .release-art')).toBeTruthy()
+    expect(host.querySelector('.detail-card, .detail-cover .music-card')).toBeNull()
+    const firstFrame = frame()
+    expect(firstFrame?.src).toBe('https://embed.music.apple.com/cn/song/535824738?theme=dark')
     expect(host.querySelector('.listen-tools')).toBeNull()
     expect(host.textContent).not.toContain('关闭试听')
     const row = host.querySelector('.record-actions')!
     expect(row.querySelector('.heart')).toBeTruthy()
     expect(row.querySelector('.add-song')).toBeTruthy()
     expect(row.querySelector('.apple-link')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535824738')
-    show(live)
+
+    // 关闭详情播放退出动画后保持播放器 DOM 常驻，再次打开同卡仍复用同一 iframe。
+    renderSheet(false, studio)
+    expect(host.querySelector('.detail-overlay')?.getAttribute('data-state')).toBe('closing')
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(host.querySelector('.detail-overlay')?.getAttribute('data-state')).toBe('closed')
+    expect(frame()).toBe(firstFrame)
+
+    // 切换卡片/版本复用同一 iframe 节点并切换曲目地址。
+    renderSheet(true, live)
+    expect(frame()).toBe(firstFrame)
     expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535913714?theme=dark')
     expect(host.querySelector('.art-source')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535913714')
     expect(host.querySelector('.art-source')?.textContent).toContain('Apple Music')
     expect(host.querySelector('.record-actions .apple-link')?.getAttribute('href')).toBe(
       'https://music.apple.com/cn/song/535913714',
     )
-    show({ ...live, coverArt: 'release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1' })
+
+    renderSheet(true, { ...live, coverArt: 'release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1' })
     expect(host.querySelector('.art-source')?.getAttribute('href')).toBe(
       'https://musicbrainz.org/release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1',
     )
-    show({ ...studio, appleMusic: undefined })
+
+    renderSheet(true, { ...studio, appleMusic: undefined })
     expect(frame()).toBeNull()
     expect(host.querySelector('.record-actions .apple-link')?.textContent).toContain('搜 Apple Music')
   } finally {
     act(() => root.unmount())
+    host.remove()
     update({ catalog: [], albums: [] })
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   }
 })

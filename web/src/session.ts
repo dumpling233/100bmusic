@@ -14,7 +14,17 @@ import {
 import type { Album, AlbumReward, Recording, Owned, Theme, Drawn, Receipt } from './library'
 import type { Target, OpenLog, Wish } from './profile'
 import type { Playlist } from './playlist'
-import { newGame, type Pack, type Game, type Melody } from './game'
+import { level, newGame, type Pack, type Game, type Melody } from './game'
+
+export type HomeFeedback = {
+  id: number
+  xp: number
+  beforeLevel: number
+  level: number
+  levelUps: number
+  trophies: string[]
+  achievements: string[]
+}
 
 type State = {
   directory: CatalogDirectory | null
@@ -38,6 +48,7 @@ type State = {
   history: OpenLog[]
   playlists: Playlist[]
   receipt: Receipt
+  homeFeedback: HomeFeedback | null
   quantity: number
   sound: boolean
 }
@@ -66,6 +77,7 @@ export const useSession = create<State>(() => ({
   pack: 'basic',
   game: newGame(),
   receipt: { xp: 0, level: 1, levelUps: 0, trophies: [], achievements: [] },
+  homeFeedback: null,
   melodies: [],
   quantity: 1,
   batch: [],
@@ -159,7 +171,27 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
       new Promise((resolve) => window.setTimeout(resolve, animationMs)),
     ])
     if (batch.length) {
-      update({ batch, receipt, quantity: opened, openedLabel: label, openedAll: quantity === 'all' })
+      const prev = useSession.getState().homeFeedback
+      const homeFeedback: HomeFeedback | null =
+        receipt.xp > 0
+          ? {
+              id: (prev?.id ?? 0) + 1,
+              xp: (prev?.xp ?? 0) + receipt.xp,
+              beforeLevel: prev ? prev.beforeLevel : level(game),
+              level: receipt.level,
+              levelUps: (prev?.levelUps ?? 0) + receipt.levelUps,
+              trophies: [...new Set([...(prev?.trophies ?? []), ...receipt.trophies])],
+              achievements: [...new Set([...(prev?.achievements ?? []), ...receipt.achievements])],
+            }
+          : prev
+      update({
+        batch,
+        receipt,
+        homeFeedback,
+        quantity: opened,
+        openedLabel: label,
+        openedAll: quantity === 'all',
+      })
     } else
       update({
         error:

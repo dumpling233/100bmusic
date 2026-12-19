@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart, Music2, Play, Search, Square, X } from 'lucide-react'
 import { rarities, type Melody, type Rarity } from './game'
 import { describeMelody, playMelody } from './melody'
@@ -135,6 +135,72 @@ export function PlayMelody({
       {playing ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
       {!compact && (failed ? '重试' : label)}
     </button>
+  )
+}
+
+export function MelodyDetails({
+  melody,
+  onFavorite,
+}: {
+  melody: Melody
+  onFavorite: () => void
+}) {
+  const { title, style, bpm, key } = describeMelody(melody)
+  return (
+    <div className="record-details melody-details">
+      <div className="details">
+        <div className="detail-cover detail-melody-cover" style={{ '--card-color': colors[melody.rarity] } as CSSProperties}>
+          <WaveArt seed={melody.seed} />
+        </div>
+        <div className="detail-info">
+          <div className="record-heading">
+            <div className="eyebrow">
+              <Music2 size={15} />
+              原创旋律
+              <span className="detail-grade" style={{ '--grade-color': colors[melody.rarity] } as CSSProperties}>
+                {melody.rarity}
+              </span>
+            </div>
+            <h2>{title}</h2>
+            <p>{style}</p>
+          </div>
+          <dl className="detail-meta">
+            <div className="meta-row">
+              <dt>调式</dt>
+              <dd>{key}</dd>
+            </div>
+            <div className="meta-row">
+              <dt>速度</dt>
+              <dd>{bpm} BPM</dd>
+            </div>
+            <div className="meta-row">
+              <dt>编号</dt>
+              <dd>{serial(melody.id)}</dd>
+            </div>
+            <div className="meta-row">
+              <dt>收集于</dt>
+              <dd>{new Date(melody.collectedAt).toLocaleDateString('zh-CN')}</dd>
+            </div>
+          </dl>
+          <div className="record-actions">
+            <button
+              className="secondary heart"
+              aria-pressed={melody.favorite}
+              onClick={onFavorite}
+            >
+              <Heart size={15} fill={melody.favorite ? 'currentColor' : 'none'} />
+              {melody.favorite ? '已喜欢' : '标记喜欢'}
+            </button>
+            <SaveTrack
+              key={melody.seed}
+              item={{ seed: melody.seed }}
+              title={title + ' ' + serial(melody.id)}
+            />
+            <PlayMelody melody={melody} className="detail-mel-play" />
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 

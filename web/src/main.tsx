@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState, useMemo, lazy, Suspense } from 'react'
 import { Modal } from './Modal'
+import { DetailOverlay, originFromElement, type DetailOrigin } from './DetailOverlay'
 import { Albums } from './Albums'
 import { ArtworkAlbums } from './Artwork'
 import { indexRecordingAlbums } from './covers'
@@ -19,15 +20,17 @@ import {
   Headphones,
 } from 'lucide-react'
 import { Reveal } from './Reveal'
-import { canOpen, Explorer, startOpening } from './Explorer'
+import { Explorer } from './Explorer'
 import { SupplyMarket, TrophyPage } from './PlayerPanel'
 import { GalleryNav, GameNav, type Page } from './Navigation'
 import type { RoomTab } from './Room'
 import { Collection, Details } from './Collection'
+import { MelodyDetails } from './Melodies'
 import { chime } from './sound'
 import { stopMelody } from './melody'
-import { useSession, recordingIndex, update, startSession, setSound } from './session'
+import { useSession, recordingIndex, update, startSession, setSound, likeMelody } from './session'
 import type { Recording, Theme } from './library'
+import type { Melody } from './game'
 import '@fontsource/space-grotesk/latin-500.css'
 import '@fontsource/space-grotesk/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
@@ -66,15 +69,15 @@ function Help() {
       <div>
         <PackageOpen />
         <p>
-          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划封口。点「打开所有包」会一次拆完所有种类的库存，直接展示本批结果。
-          点主页右上角的宝箱一次领完全部奖励包。底部「市场」每 5 分钟可领 5 包，2 级开放每 15 分钟更新的免费货架。
+          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划封口。点「打开所有包」会一次拆完所有种类的库存，卡片入场后逐张自动翻开。
+          点主页右上角的宝箱直接领完全部奖励包。底部「市场」每 5 分钟可领 5 包，2 级开放每 15 分钟更新的免费货架。
         </p>
       </div>
       <div>
         <BookOpen />
         <p>
           <b>点亮图鉴</b>
-          开包即保存。多张卡可按顺序自动翻开，随时暂停或全部翻开。库存包的 N 卡是可试听的原创旋律，R
+          开包即保存。下方可切换顺序翻开、暂停或全部翻开，返回主页后会在经验条旁播报本次经验与升级宝箱。库存包的 N 卡是可试听的原创旋律，R
           及以上优先给真实录音，收齐后仍能收集旋律。「录音专题」每包至多 3 张，只收录未拥有的真实录音。
         </p>
       </div>
@@ -88,8 +91,8 @@ function Help() {
       <div>
         <Headphones />
         <p>
-          <b>试听歌曲</b>翻开后点「试听」，或在录音详情中打开 Apple Music
-          播放器。试听需要网络，可用曲目因地区而异。原创旋律在本地播放。
+          <b>试听歌曲</b>翻开后点击卡片进入详情，即可使用常驻 Apple Music
+          播放器试听录音，或在本地试听原创旋律。Apple Music 试听需要网络，可用曲目因地区而异。
         </p>
       </div>
       <div>
@@ -145,13 +148,17 @@ function Logo() {
 
 function App() {
   const catalog = useSession(recordingIndex)
-  const { albums, rewards, owned, batch, loadingError, error, sound, busy } = useSession()
+  const { albums, rewards, owned, melodies, batch, loadingError, error, sound, busy } = useSession()
   const [page, setPage] = useState<Page>('packs')
   const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
   const [libraryMode, setLibraryMode] = useState(false)
   const [selectedAlbum, setSelectedAlbum] = useState('')
   const [help, setHelp] = useState(false)
   const [detail, setDetail] = useState<Recording | null>(null)
+  const [residentRecord, setResidentRecord] = useState<Recording | null>(null)
+  const [melodyDetail, setMelodyDetail] = useState<Melody | null>(null)
+  const [lastMelody, setLastMelody] = useState<Melody | null>(null)
+  const [detailOrigin, setDetailOrigin] = useState<DetailOrigin | null>(null)
   useEffect(startSession, [])
   useEffect(() => {
     if (!error || loadingError) return
@@ -166,6 +173,29 @@ function App() {
   const progress = useMemo(() => getProgress(albums, items, rewards), [albums, items, rewards])
   const artworkAlbums = useMemo(() => indexRecordingAlbums(albums), [albums])
   const available = progress.find((p) => p.canChoose)
+
+  function openRecord(record: Recording, source?: HTMLElement | null) {
+    stopMelody()
+    setMelodyDetail(null)
+    if (source !== undefined) setDetailOrigin(originFromElement(source))
+    else if (!detail) setDetailOrigin(null)
+    setResidentRecord(record)
+    setDetail(record)
+  }
+
+  function openMelody(melody: Melody, source?: HTMLElement | null) {
+    stopMelody()
+    setDetail(null)
+    setDetailOrigin(originFromElement(source))
+    setLastMelody(melody)
+    setMelodyDetail(melody)
+  }
+
+  function closeMelody() {
+    stopMelody()
+    setMelodyDetail(null)
+  }
+
   function showAlbum(id: string) {
     setSelectedAlbum(id)
     go('albums')
@@ -179,12 +209,19 @@ function App() {
     if (next === 'packs' && page === 'supply' && useSession.getState().pack === 'theme') {
       update({ pack: 'basic' })
     }
+    stopMelody()
     setPage(next)
     setLibraryMode(false)
     setDetail(null)
+    setMelodyDetail(null)
     if (batch.length) update({ batch: [] })
     window.scrollTo(0, 0)
   }
+
+  const activeMelody = melodyDetail ?? lastMelody
+  const liveMelody = activeMelody
+    ? (melodies.find((m) => m.seed === activeMelody.seed) ?? activeMelody)
+    : null
   const ready = !!catalog.length && owned !== null
   return (
     <ArtworkAlbums value={artworkAlbums}>
@@ -233,7 +270,7 @@ function App() {
           page={page}
           busy={busy}
           reward={!!available}
-          go={(next) => next === 'albums' ? showAlbum(available?.album.albumId || selectedAlbum) : go(next)}
+          go={(next) => (next === 'albums' ? showAlbum(available?.album.albumId || selectedAlbum) : go(next))}
         />
       )}
       {loadingError ? (
@@ -250,26 +287,15 @@ function App() {
         </div>
       ) : batch.length ? (
         <Reveal
-          overlayOpen={!!detail || help}
-          again={(quantity) => {
-            if (useSession.getState().pack === 'theme' || !canOpen(quantity)) return
-            stopMelody()
-            go('packs')
-            startOpening(quantity)
-          }}
-          supply={() => go('supply')}
+          overlayOpen={!!detail || !!melodyDetail || help}
           inRoom={page === 'room'}
           home={() => go(page === 'room' ? 'room' : 'packs')}
-          listen={(record) => {
-            stopMelody()
-            setDetail(record)
-          }}
-          library={(melodies) => {
+          listen={(record, source) => openRecord(record, source)}
+          listenMelody={(melody, source) => openMelody(melody, source)}
+          library={(showMelodies) => {
             go('collection')
-            setLibraryMode(melodies)
+            setLibraryMode(showMelodies)
           }}
-          progress={progress}
-          showAlbum={showAlbum}
         />
       ) : page === 'albums' ? (
         <Albums
@@ -277,12 +303,12 @@ function App() {
           selected={selectedAlbum}
           select={setSelectedAlbum}
           explore={explore}
-          show={setDetail}
+          show={(record) => openRecord(record)}
         />
       ) : page === 'collection' ? (
         <Collection
           owned={items}
-          show={setDetail}
+          show={(record) => openRecord(record)}
           explore={() => go('packs')}
           melodiesMode={libraryMode}
           setMode={setLibraryMode}
@@ -310,18 +336,24 @@ function App() {
               </div>
             }
           >
-            <Room tab={roomTab} select={setRoomTab} show={setDetail} showAlbum={showAlbum} />
+            <Room tab={roomTab} select={setRoomTab} show={(record) => openRecord(record)} showAlbum={showAlbum} />
           </Suspense>
         </div>
       )}
       {ready && !loadingError && (
         <GameNav page={page} busy={busy} go={go} reward={!!available} />
       )}
-      {detail && (
-        <Modal title="卡片详情" close={() => setDetail(null)}>
+      {residentRecord && (
+        <DetailOverlay
+          open={!!detail}
+          keepMounted
+          title="卡片详情"
+          origin={detailOrigin}
+          close={() => setDetail(null)}
+        >
           <Details
-            record={detail}
-            show={setDetail}
+            record={detail ?? residentRecord}
+            show={(record) => openRecord(record)}
             owned={items}
             showAlbum={showAlbum}
             preview={batch.length > 0}
@@ -330,7 +362,20 @@ function App() {
               go('room')
             }}
           />
-        </Modal>
+        </DetailOverlay>
+      )}
+      {liveMelody && (
+        <DetailOverlay
+          open={!!melodyDetail}
+          title="旋律详情"
+          origin={detailOrigin}
+          close={closeMelody}
+        >
+          <MelodyDetails
+            melody={liveMelody}
+            onFavorite={() => likeMelody(liveMelody.id, liveMelody.seed)}
+          />
+        </DetailOverlay>
       )}
       {help && (
         <Modal title="玩法说明" close={() => setHelp(false)}>
