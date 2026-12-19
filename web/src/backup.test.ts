@@ -95,13 +95,18 @@ describe('本地备份文件', () => {
     expect(JSON.parse(json)).toEqual({ format: '100b-music', version: 2, ...file })
   })
 
-  it('仅版本 1 可省略歌单，升级后为零个歌单且可重新导出', () => {
+  it('仅版本 1 可省略歌单，升级后为零个歌单且可重新导出；兼容仅含 6 种旧库存字段的备份', () => {
     const file = JSON.parse(serializeBackup(save()))
     delete file.snapshot.playlists
     expect(() => read(JSON.stringify(file))).toThrow(/歌单/)
     const old = read(JSON.stringify({ ...file, version: 1 })).snapshot
     expect(old).toEqual({ ...save(), playlists: [] })
     expect(roundTrip(old)).toEqual(old)
+
+    const legacyStockFile = JSON.parse(serializeBackup(save()))
+    legacyStockFile.snapshot.game.stock = { basic: 4, mix: 2, rare: 1, studio: 0, gold: 1, mega: 0 }
+    const upgraded = read(JSON.stringify(legacyStockFile)).snapshot
+    expect(upgraded.game.stock).toMatchObject({ basic: 4, mix: 2, rare: 1, gold: 1, jpop: 0, mandarin: 0, album: 0 })
   })
 
   it('拒绝损坏文件、其他产品、未来版本、缺失的表和额外字段', () => {

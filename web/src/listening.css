@@ -295,6 +295,7 @@ dialog[open]::backdrop {
   position: relative;
   margin-top: 12px;
   width: 100%;
+  min-height: 175px;
   overflow: hidden;
   border-radius: 12px;
   background: #1b1826;

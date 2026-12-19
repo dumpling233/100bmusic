@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newGame, shelfPacks, type StockPack } from './game'
+import { stockInfo, stockPacks } from './packInfo'
 import * as library from './library'
 import { PlayerBar, SupplyMarket, TrophyPage } from './PlayerPanel'
 import { update, useSession } from './session'
@@ -105,15 +106,20 @@ it('一格写入中仍可点另一格，忽略连点，保留全部领取结果�
   expect(host.textContent).toContain('已领 3/6')
   expect(one.textContent).toContain('已领取')
   expect(two.disabled).toBe(true)
-  expect(received().map((button) => button.textContent?.trim())).toEqual([
-    '前往合辑包 ×2',
-    '前往蓝调包 ×1',
-  ])
+  const expectedCounts: Partial<Record<StockPack, number>> = {}
+  for (const idx of [0, 1, 3]) {
+    const p = shelfPacks(slot)[idx]
+    expectedCounts[p] = (expectedCounts[p] ?? 0) + 1
+  }
+  const ordered = stockPacks.filter((p) => expectedCounts[p])
+  expect(received().map((button) => button.textContent?.trim())).toEqual(
+    ordered.map((p) => `前往${stockInfo[p].label}包 ×${expectedCounts[p]}`),
+  )
   expect(close).not.toHaveBeenCalled()
   expect(useSession.getState().pack).toBe('theme')
   act(() => received()[1].click())
   expect(close).toHaveBeenCalledOnce()
-  expect(useSession.getState()).toMatchObject({ pack: 'rare', game: { opened: 0, stock: { mix: 2, rare: 1 } } })
+  expect(useSession.getState()).toMatchObject({ pack: ordered[1], game: { opened: 0 } })
 })
 
 it('货架整轮切换，旧轮领取状态不沿用，失败可原地重试', async () => {

@@ -1,6 +1,16 @@
 # V0.11 曲库来源
 
-[录音表](recordings.csv) 包含 1,200 首独立歌曲、1,205 个录音版本。四个专题各 300 首。49 张完整专辑包含 600 首歌，另外 600 首选自其他发行版。5 首歌各有录音室版和现场版，每组只占一首歌曲配额。
+[录音表](recordings.csv) 包含 7,294 首独立歌曲、7,299 个录音版本（154 组艺人）。华语流行 305 条、欧美经典 300 条、日韩流行 6,394 条（含日本地区 6,298 条）、影视游戏 300 条；49 张完整目标专辑包含 600 首歌，5 首歌各有录音室版和现场版。
+
+## 日本热门前 50 音乐人全曲扩库（前 200 名计划首批）
+
+按 Apple [iTunes Lookup](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/iTuneSearchAPI/LookupExamples.html) 核对并缓存于本机 `.temp/jp-lookup-cache/`，优先保留中国大陆区（`cn`）单曲编号以最大化国内试听可用率，同时以日区（`jp`）原生曲名/专辑名替代罗马音标题并补齐日区独占曲目；自动去重已有曲目、跳过纯伴奏/卡拉 OK/现场/混音等衍生条目，直接提取对应 `is1-ssl.mzstatic.com` 公开封面引用合入 [covers.json](covers.json)（新增 2,354 条发行封面），共计新增 **6,094 条日本录音室曲目**（全部写入 [latest.json](latest.json)）：
+
+- 覆盖 50 组日本近期热门音乐人及组合：Mrs. GREEN APPLE（+150）、YOASOBI（+56）、米津玄師（+99）、Official髭男dism（+102）、Vaundy（+117）、back number（+172）、Ado（+104）、King Gnu（+84）、藤井風（+57）、あいみょん（+119）、RADWIMPS（+238）、ヨルシカ（+141）、ずっと真夜中でいいのに。（+110）、Creepy Nuts（+80）、BUMP OF CHICKEN（+194）、Eve（+211）、Aimer（+128）、LiSA（+140）、宇多田ヒカル（+118）、ONE OK ROCK（+158）、優里（+53）、緑黄色社会（+106）、マカロニえんぴつ（+109）、Saucy Dog（+70）、SEKAI NO OWARI（+111）、星野源（+124）、椎名林檎（+179）、スピッツ（+280）、Mr.Children（+226）、Perfume（+149）、サカナクション（+131）、milet（+96）、幾田りら（+41）、キタニタツヤ（+87）、なとり（+40）、imase（+59）、tuki.（+25）、ちゃんみな（+109）、羊文学（+104）、結束バンド（+26）、ReoNa（+112）、菅田将暉（+74）、MY FIRST STORY（+116）、SUPER BEAVER（+166）、sumika（+135）、Novelbright（+91）、DISH//（+167）、秦基博（+145）、ASIAN KUNG-FU GENERATION（+165）、ポルノグラフィティ（+220）。
+
+---
+
+以下保留 V0.11 原有 1,205 条核心录音与 49 张完整专辑来源说明：
 
 歌名、艺人、发行年份和曲序按下表的 [MusicBrainz 核心数据（CC0）](https://musicbrainz.org/doc/MusicBrainz_Database) 和 Apple Music 公开发行版核对。专题划分、内部编号、简体中文展示和版本标签由项目维护。正式曲库只保存曲目资料、跳转编号和封面引用，不保存歌词、第三方专辑图片或音频文件。
 

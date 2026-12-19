@@ -10,6 +10,7 @@ const legacyFields = ['owned', 'rewards', 'melodies', 'game', 'wishes', 'history
 const maxSeed = 0xffffffff
 const gameFields = [...Object.keys(newGame()), 'melodySalt']
 const stockFields = Object.keys(newGame().stock)
+const coreStockFields = ['basic', 'mix', 'rare', 'studio', 'gold', 'mega'] as const
 
 export function serializeBackup(snapshot: Snapshot): string {
   return JSON.stringify({ format, version, exportedAt: Date.now(), snapshot })
@@ -58,9 +59,17 @@ function validateGame(game: unknown, melodyCount: number) {
     '稀有度统计',
   )
   check(
-    stockFields.every((pack) => integer(stock[pack])),
+    coreStockFields.every((pack) => integer(stock[pack])) &&
+      stockFields.every((pack) => stock[pack] === undefined || integer(stock[pack])),
     '库存',
   )
+  const normalizedStock = { ...newGame().stock }
+  for (const pack of stockFields) {
+    if (typeof stock[pack] === 'number') {
+      normalizedStock[pack as keyof typeof normalizedStock] = stock[pack] as number
+    }
+  }
+  game.stock = normalizedStock
   check(integer(game.opened) && integer(game.xp) && integer(game.chests), '成长数值')
   check(integer(game.urMisses, 499) && (!counts.UR || !game.urMisses), '成长进度')
   check(

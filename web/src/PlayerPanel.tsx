@@ -81,13 +81,15 @@ function Odds() {
             ? '录音专题只收录对应主题的未收藏录音。稀有度决定卡面与经验。'
             : complete
               ? '真实录音已集齐，所有等级都将获得原创旋律。'
-              : 'N 为原创旋律。R 及以上优先收录还没有的真实录音，收齐后改为同等级原创旋律。'}
+              : pack !== 'basic' && pack !== 'mix' && pack !== 'rare' && pack !== 'studio' && pack !== 'mega' && pack !== 'gold'
+                ? `${stockInfo[pack].label}包每张至少 R，优先收录对应范围中尚未拥有的真实录音；该范围集齐后自动补充其他未收集录音。`
+                : 'N 为原创旋律。R 及以上优先收录还没有的真实录音，收齐后改为同等级原创旋律。'}
         </p>
       </div>
       <details>
         <summary>等级与首次获得规则</summary>
         <p>
-          每 10 XP 升 1 级。基础包、合辑包及录音专题随等级成长。蓝调、巡演至少 R，录音室至少 SR，黄金只出
+          每 10 XP 升 1 级。基础包、合辑包及录音专题随等级成长。蓝调、巡演及各类主题/流派/年代/整专包至少 R，录音室至少 SR，黄金只出
           SSR 或 UR。
         </p>
         <p>
@@ -102,7 +104,7 @@ function Odds() {
       <details>
         <summary>升级宝箱</summary>
         <p>每升一级获得一个宝箱。点击主页的宝箱可一次领取全部，每箱获得一个卡包。</p>
-        <p>基础 60% · 合辑 20% · 蓝调 10% · 录音室 5% · 黄金 5%</p>
+        <p>基础 30% · 合辑 15% · 蓝调 10% · 主题/日音包 20% · 流派/年代/整专包 15% · 录音室 5% · 黄金 5%</p>
         <p>达到 10、20、40、60、80、100 级及之后每 50 级，额外获得一个黄金包。</p>
       </details>
     </>
@@ -271,13 +273,13 @@ export function SupplyMarket({ close }: { close: () => void }) {
               />
               <b>{info.label}包</b>
               <small>
-                {packSizes[pack]} 张 · {state}
+                {packSizes[pack]} 张 · {claimed || locked || waiting ? state : info.tag}
               </small>
             </button>
           )
         })}
       </div>
-      <p className="shelf-note">合辑 60% · 蓝调 24% · 录音室 6% · 巡演 6% · 黄金 4%</p>
+      <p className="shelf-note">每轮固定刷新 2 格规格/稀有度包 + 2 格主题/日音包 + 2 格流派/年代/整专包（格间不重复）</p>
       {error && <p role="alert">{error}</p>}
       <div role="status" className="supply-receipt">
         {collected.length > 0 && (
@@ -311,7 +313,25 @@ type FlyingPack = {
   badge?: string
 }
 
-const chestVisualOrder: StockPack[] = ['gold', 'studio', 'mega', 'rare', 'mix', 'basic']
+const chestVisualOrder: StockPack[] = [
+  'gold',
+  'studio',
+  'mega',
+  'album',
+  'jpop',
+  'asia',
+  'mandarin',
+  'global',
+  'scores',
+  'rock',
+  'groove',
+  'acoustic',
+  'fresh',
+  'retro',
+  'rare',
+  'mix',
+  'basic',
+]
 const maxVisualFlyers = 10
 
 function buildFlyers(

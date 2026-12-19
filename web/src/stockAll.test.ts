@@ -45,10 +45,10 @@ it('一次领取所有宝箱，每箱增加一个包，并发点击只领取一�
   await inventory({ mix: 2 }, 5)
   const random = vi.spyOn(Math, 'random')
     .mockReturnValueOnce(0)
-    .mockReturnValueOnce(0.6)
-    .mockReturnValueOnce(0.8)
-    .mockReturnValueOnce(0.9)
-    .mockReturnValueOnce(0.95)
+    .mockReturnValueOnce(0.35)
+    .mockReturnValueOnce(0.5)
+    .mockReturnValueOnce(0.92)
+    .mockReturnValueOnce(0.96)
   const [a, b] = await Promise.allSettled([db.claimAllChests(), db.claimAllChests()])
   expect(a).toEqual({ status: 'fulfilled', value: ['basic', 'mix', 'rare', 'studio', 'gold'] })
   expect(b.status).toBe('rejected')
@@ -176,4 +176,20 @@ it('会话一次操作只发一批，真实包数与总卡数独立，之后单�
   await db.claimSupply()
   await openPack(0)
   expect(useSession.getState()).toMatchObject({ openedAll: false, openedLabel: '基础包', quantity: 1 })
+})
+
+it('主题/日音/流派/年代/整专库存包优先抽取匹配范围录音，范围集齐后自动补充全库录音', async () => {
+  const diverse: Recording[] = [
+    { ...tracks[0], recordingId: 'jp-1', songId: 'jp-1', region: '日本', genre: '摇滚', year: 2024, themes: ['asia'] },
+    { ...tracks[1], recordingId: 'jp-2', songId: 'jp-2', region: '日本', genre: '流行', year: 2023, themes: ['asia'] },
+    { ...tracks[2], recordingId: 'cn-1', songId: 'cn-1', region: '中国台湾', genre: '流行', year: 1998, themes: ['mandarin'] },
+    { ...tracks[3], recordingId: 'us-1', songId: 'us-1', region: '北美', genre: '电子', year: 2015, themes: ['global'] },
+  ]
+  await inventory({ basic: 0, jpop: 1 })
+  const res = await db.drawPacks(diverse, [], 'all', 'jpop', 1, low)
+  expect(res.batch).toHaveLength(3)
+  const ids = res.batch.map((c) => ('record' in c ? c.record.recordingId : ''))
+  // 前两张必中日本录音，第三张因日本池已空自动补足全库其余录音
+  expect(ids.slice(0, 2).sort()).toEqual(['jp-1', 'jp-2'])
+  expect(['cn-1', 'us-1']).toContain(ids[2])
 })

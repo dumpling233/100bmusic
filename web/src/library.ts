@@ -238,7 +238,9 @@ export async function loadRewards(): Promise<AlbumReward[]> {
 }
 
 export async function loadGame(): Promise<StoredGame> {
-  return (await gameStore.get(profile)) ?? newGame()
+  const stored = await gameStore.get(profile)
+  if (!stored) return newGame()
+  return { ...newGame(), ...stored, stock: { ...newGame().stock, ...stored.stock } }
 }
 
 export async function loadMelodies(): Promise<Melody[]> {
@@ -508,6 +510,51 @@ function recordingPool<T extends RecordingIndex>(catalog: T[], seen: Set<string>
   return catalog.filter((r) => !seen.has(r.recordingId) && (theme === 'all' || r.themes.includes(theme)))
 }
 
+function matchesPack(entry: RecordingIndex, pack: Pack, albumTargets: ReadonlySet<string>) {
+  switch (pack) {
+    case 'mandarin':
+    case 'global':
+    case 'asia':
+    case 'scores':
+      return entry.themes.includes(pack)
+    case 'jpop':
+      return entry.region === '日本'
+    case 'rock':
+      return entry.genre === '摇滚' || entry.genre === '独立音乐'
+    case 'groove':
+      return entry.genre === '电子' || entry.genre === '节奏布鲁斯' || entry.genre === '嘻哈'
+    case 'acoustic':
+      return entry.genre === '民谣' || entry.genre === '爵士'
+    case 'retro':
+      return entry.year < 2000
+    case 'fresh':
+      return entry.year >= 2020
+    case 'album':
+      return albumTargets.has(entry.recordingId)
+    default:
+      return true
+  }
+}
+
+function takeMatchingRecording<T extends RecordingIndex>(
+  pool: T[],
+  pack: Pack,
+  albumTargets: ReadonlySet<string>,
+  random: () => number,
+): T {
+  const matched: number[] = []
+  for (let i = 0; i < pool.length; i++) {
+    if (matchesPack(pool[i], pack, albumTargets)) matched.push(i)
+  }
+  const index = matched.length
+    ? matched[Math.floor(random() * matched.length)]
+    : Math.floor(random() * pool.length)
+  const result = pool[index]
+  pool[index] = pool[pool.length - 1]
+  pool.pop()
+  return result
+}
+
 function takeRecording<T extends RecordingIndex>(pool: T[], random: () => number): T {
   const index = Math.floor(random() * pool.length)
   const result = pool[index]
@@ -750,6 +797,7 @@ async function drawTransaction<T extends RecordingIndex>(
         candidates = catalog.filter((r) => wanted.has(r.recordingId))
       }
       const pool = recordingPool(candidates, seen, pack === 'theme' && !target ? theme : 'all')
+      const albumTargets = new Set(albums.flatMap((a) => a.recordingIds))
       if (pack === 'theme' && !pool.length) return { batch: [], receipt: receipt(), label, quantity: 0 }
       const missing: string[] = []
       const batch: Drawn[] = []
@@ -768,7 +816,10 @@ async function drawTransaction<T extends RecordingIndex>(
           for (let j = 0; j < size; j++) {
             const rarity = roll(game, kind, random)
             if (kind === 'theme' || (rarity !== 'N' && pool.length)) {
-              const entry = takeRecording(pool, random)
+              const entry =
+                kind === 'theme'
+                  ? takeRecording(pool, random)
+                  : takeMatchingRecording(pool, kind, albumTargets, random)
               const { recordingId } = entry
               records.push({ recordingId, collectedAt, rarity, favorite: false })
               seen.add(recordingId)

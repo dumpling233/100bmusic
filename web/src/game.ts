@@ -1,6 +1,20 @@
 export const rarities = ['N', 'R', 'SR', 'SSR', 'UR'] as const
 export type Rarity = (typeof rarities)[number]
-export type Pack = 'basic' | 'mix' | 'rare' | 'studio' | 'gold' | 'mega' | 'theme'
+export const scopedStockPacks = [
+  'mandarin',
+  'global',
+  'asia',
+  'scores',
+  'jpop',
+  'rock',
+  'groove',
+  'acoustic',
+  'retro',
+  'fresh',
+  'album',
+] as const
+export type ScopedStockPack = (typeof scopedStockPacks)[number]
+export type Pack = 'basic' | 'mix' | 'rare' | 'studio' | 'gold' | 'mega' | ScopedStockPack | 'theme'
 export type StockPack = Exclude<Pack, 'theme'>
 export type Melody = {
   id: number
@@ -33,9 +47,42 @@ export const packSizes: Record<Pack, number> = {
   studio: 1,
   gold: 1,
   mega: 10,
+  mandarin: 3,
+  global: 3,
+  asia: 3,
+  scores: 3,
+  jpop: 3,
+  rock: 3,
+  groove: 3,
+  acoustic: 3,
+  retro: 3,
+  fresh: 3,
+  album: 3,
   theme: 3,
 }
 export const cardXP: Record<Rarity, number> = { N: 1, R: 2, SR: 5, SSR: 10, UR: 32 }
+
+export function emptyStock(): Record<StockPack, number> {
+  return {
+    basic: 0,
+    mix: 0,
+    rare: 0,
+    studio: 0,
+    gold: 0,
+    mega: 0,
+    mandarin: 0,
+    global: 0,
+    asia: 0,
+    scores: 0,
+    jpop: 0,
+    rock: 0,
+    groove: 0,
+    acoustic: 0,
+    retro: 0,
+    fresh: 0,
+    album: 0,
+  }
+}
 
 export function newGame(): Game {
   return {
@@ -44,7 +91,7 @@ export function newGame(): Game {
     counts: { N: 0, R: 0, SR: 0, SSR: 0, UR: 0 },
     urMisses: 0,
     chests: 0,
-    stock: { basic: 10, mix: 0, rare: 0, studio: 0, gold: 0, mega: 0 },
+    stock: { ...emptyStock(), basic: 10 },
     supplyAt: 0,
     shelfSlot: -1,
     shelfTaken: [],
@@ -98,16 +145,20 @@ function ordinary(lv: number): Distribution {
   return { N: 2 * R, R, SR, SSR, UR }
 }
 
+function isOrdinaryPack(pack: Pack) {
+  return pack === 'basic' || pack === 'mix' || pack === 'theme'
+}
+
 export function baseOdds(game: Game, pack: Pack): Distribution {
-  if (pack === 'rare' || pack === 'mega') return weighted(0, 500, 100, 10, 1)
+  if (isOrdinaryPack(pack)) return ordinary(level(game))
   if (pack === 'studio') return weighted(0, 0, 100, 10, 1)
   if (pack === 'gold') return weighted(0, 0, 0, 95, 5)
-  return ordinary(level(game))
+  return weighted(0, 500, 100, 10, 1)
 }
 
 function initialOdds(game: Game, pack: Pack): Distribution {
   const base = baseOdds(game, pack)
-  if (pack === 'rare' || pack === 'mega' || pack === 'studio' || pack === 'gold') return base
+  if (!isOrdinaryPack(pack)) return base
   const { counts, opened } = game
   if (opened === 0 && rarities.every((r) => !counts[r])) return weighted(1, 0, 0, 0, 0)
 
@@ -140,11 +191,25 @@ export function roll(game: Game, pack: Pack, random: () => number = Math.random)
   return 'UR'
 }
 
+const themeShelfPool: readonly StockPack[] = ['mandarin', 'global', 'asia', 'scores', 'jpop']
+const specialtyShelfPool: readonly StockPack[] = ['rock', 'groove', 'acoustic', 'retro', 'fresh', 'album']
+
 export function chestPack(random: () => number = Math.random): StockPack {
   const point = random()
-  if (point < 0.6) return 'basic'
-  if (point < 0.8) return 'mix'
-  if (point < 0.9) return 'rare'
+  if (point < 0.3) return 'basic'
+  if (point < 0.45) return 'mix'
+  if (point < 0.55) return 'rare'
+  if (point < 0.75) {
+    const idx = Math.min(themeShelfPool.length - 1, Math.floor(((point - 0.55) / 0.2) * themeShelfPool.length))
+    return themeShelfPool[idx]
+  }
+  if (point < 0.9) {
+    const idx = Math.min(
+      specialtyShelfPool.length - 1,
+      Math.floor(((point - 0.75) / 0.15) * specialtyShelfPool.length),
+    )
+    return specialtyShelfPool[idx]
+  }
   if (point < 0.95) return 'studio'
   return 'gold'
 }
@@ -153,17 +218,29 @@ export function shelfSlot(now: number) {
   return Math.floor(now / 900000)
 }
 
+function slotPoint(slot: number, index: number) {
+  let n = slot * 6 + index + 1
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
+  return ((n ^ (n >>> 16)) >>> 0) / 0x100000000
+}
+
+function pickDistinct(pool: readonly StockPack[], slot: number, firstIndex: number, secondIndex: number): [StockPack, StockPack] {
+  const i1 = Math.floor(slotPoint(slot, firstIndex) * pool.length)
+  const rest = pool.filter((_, idx) => idx !== i1)
+  const i2 = Math.floor(slotPoint(slot, secondIndex) * rest.length)
+  return [pool[i1], rest[i2]]
+}
+
 // 同一时段及位置决定同一包，刷新和跨标签页访问不会重置货架。
+// 6 格分三组防重轮换：2 格规格/稀有度包 + 2 格主题/日音包 + 2 格流派/年代/整专包。
 export function shelfPacks(slot: number): StockPack[] {
-  return Array.from({ length: 6 }, (_, index) => {
-    let n = slot * 6 + index + 1
-    n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
-    n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
-    const point = ((n ^ (n >>> 16)) >>> 0) / 0x100000000
-    if (point < 0.6) return 'mix'
-    if (point < 0.84) return 'rare'
-    if (point < 0.9) return 'studio'
-    if (point < 0.96) return 'mega'
-    return 'gold'
-  })
+  const p0 = slotPoint(slot, 0)
+  const p1 = slotPoint(slot, 1)
+  const spec0: StockPack = p0 < 0.55 ? 'mix' : 'rare'
+  let spec1: StockPack = p1 < 0.34 ? 'rare' : p1 < 0.62 ? 'studio' : p1 < 0.84 ? 'mega' : 'gold'
+  if (spec1 === spec0) spec1 = 'studio'
+  const [theme0, theme1] = pickDistinct(themeShelfPool, slot, 2, 3)
+  const [special0, special1] = pickDistinct(specialtyShelfPool, slot, 4, 5)
+  return [spec0, spec1, theme0, theme1, special0, special1]
 }

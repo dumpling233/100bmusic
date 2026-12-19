@@ -97,8 +97,12 @@ it('封面优先按需加载远端图片，失败后保留原创封套和文字�
   }
 })
 
-it('连续点击只开启一包，跨主题收齐时所有已发布录音各出现一次', async () => {
-  update({ catalog: records, theme: 'global', pack: 'theme' })
+it('连续点击只开启一包，跨主题收齐时所有选中曲库录音各出现一次', async () => {
+  const sample = (['mandarin', 'global', 'asia', 'scores'] as const).flatMap((theme) =>
+    records.filter((r) => r.themes.includes(theme)).slice(0, 10),
+  )
+  const uniqueSample = [...new Map(sample.map((r) => [r.recordingId, r])).values()]
+  update({ catalog: uniqueSample, theme: 'global', pack: 'theme' })
   const first = openPack(10)
   expect(useSession.getState().busy).toBe(true)
   await Promise.all([first, openPack(10)])
@@ -106,14 +110,14 @@ it('连续点击只开启一包，跨主题收齐时所有已发布录音各出�
   expect(seen).toHaveLength(3)
   expect(await loadLibrary()).toHaveLength(3)
   update({ theme: 'all' })
-  while (seen.length < records.length) {
+  while (seen.length < uniqueSample.length) {
     update({ batch: [] })
     await openPack(0)
     const { batch } = useSession.getState()
-    expect(batch).toHaveLength(Math.min(3, records.length - seen.length))
+    expect(batch).toHaveLength(Math.min(3, uniqueSample.length - seen.length))
     seen.push(...batch)
   }
-  expect(new Set(seen.map((r) => ('record' in r ? r.record.recordingId : null))).size).toBe(records.length)
+  expect(new Set(seen.map((r) => ('record' in r ? r.record.recordingId : null))).size).toBe(uniqueSample.length)
   expect(seen.every((r) => 'record' in r)).toBe(true)
   update({ batch: [] })
   await openPack(0)

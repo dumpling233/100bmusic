@@ -342,7 +342,9 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
         <div className="stock-actions">
           <div aria-live="polite">
             <strong>{pack.label}包</strong>
-            <span>每包 {size} 张</span>
+            <span>
+              每包 {size} 张{!themed && 'tag' in pack ? ' · ' + pack.tag : ''}
+            </span>
           </div>
           <button
             className="cta open-stock"

@@ -3,6 +3,7 @@ import {
   baseOdds,
   cardXP,
   chestPack,
+  emptyStock,
   gainCard,
   gainXP,
   level,
@@ -24,7 +25,7 @@ describe('音乐卡等级与体验', () => {
   it('独立新档持有十包基础包，状态不共享', () => {
     const game = newGame()
     expect(level(game)).toBe(1)
-    expect(game.stock).toEqual({ basic: 10, mix: 0, rare: 0, studio: 0, mega: 0, gold: 0 })
+    expect(game.stock).toEqual({ ...emptyStock(), basic: 10 })
     game.stock.basic--
     gainCard(game, 'N')
     expect(newGame().stock.basic).toBe(10)
@@ -191,21 +192,30 @@ describe('下一张概率', () => {
 })
 
 describe('免费补给', () => {
-  it('升级宝箱按固定区间发放一包', () => {
-    const points = [0, 0.59999, 0.6, 0.8, 0.9, 0.95, 0.9999]
+  it('升级宝箱按固定区间发放一包，覆盖规格、主题与流派年代包', () => {
+    const points = [0, 0.29999, 0.3, 0.45, 0.55, 0.74, 0.75, 0.9, 0.95, 0.9999]
     expect(points.map((p) => chestPack(() => p))).toEqual([
-      'basic', 'basic', 'mix', 'rare', 'studio', 'gold', 'gold',
+      'basic', 'basic', 'mix', 'rare', 'mandarin', 'jpop', 'rock', 'studio', 'gold', 'gold',
     ])
   })
 
-  it('货架每刻钟更新一次，时段内六个位置稳定，返回值相互隔离', () => {
+  it('货架每刻钟更新一次，时段内六个位置稳定且互不重复，覆盖三大维度', () => {
     expect(shelfSlot(899999)).toBe(0)
     expect(shelfSlot(900000)).toBe(1)
     const shelf = shelfPacks(12345)
     expect(shelf).toHaveLength(6)
+    expect(new Set(shelf).size).toBe(6)
     expect(shelfPacks(12345)).toEqual(shelf)
     expect(shelfPacks(12346)).not.toEqual(shelf)
     shelf.pop()
     expect(shelfPacks(12345)).toHaveLength(6)
+    for (let s = 100; s < 120; s++) {
+      const row = shelfPacks(s)
+      expect(new Set(row).size).toBe(6)
+      expect(['mandarin', 'global', 'asia', 'scores', 'jpop']).toContain(row[2])
+      expect(['mandarin', 'global', 'asia', 'scores', 'jpop']).toContain(row[3])
+      expect(['rock', 'groove', 'acoustic', 'retro', 'fresh', 'album']).toContain(row[4])
+      expect(['rock', 'groove', 'acoustic', 'retro', 'fresh', 'album']).toContain(row[5])
+    }
   })
 })

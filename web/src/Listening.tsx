@@ -20,10 +20,12 @@ export function Listening({
   record,
   preview,
   embedded = false,
+  active: playingAllowed = true,
 }: {
   record: Recording
   preview: boolean
   embedded?: boolean
+  active?: boolean
 }) {
   const { external, embed } = songLinks(record)
   const [open, setOpen] = useState((embedded || preview) && !!embed)
@@ -43,11 +45,12 @@ export function Listening({
     if (open && !embedded) section.current?.scrollIntoView?.({ block: 'nearest' })
   }, [open, offline, embedded])
   useEffect(() => {
-    if (!embed || offline) setLoadedSrc('')
-  }, [embed, offline])
+    if (!embed || offline || !playingAllowed) setLoadedSrc('')
+  }, [embed, offline, playingAllowed])
 
   const active = embedded ? !!embed : open
-  const switching = active && !!embed && !offline && loadedSrc !== embed
+  const showFrame = active && !!embed && !offline && playingAllowed
+  const switching = showFrame && loadedSrc !== embed
   return (
     <section
       className={embedded ? 'listening listening-inline' : 'listening'}
@@ -69,13 +72,15 @@ export function Listening({
       )}
       {active && embed && !offline && (
         <div className={'music-frame' + (switching ? ' is-loading' : '')}>
-          <iframe
-            title={'Apple Music 试听 · ' + record.title + ' · ' + record.version}
-            src={embed}
-            allow="autoplay; encrypted-media"
-            referrerPolicy="strict-origin-when-cross-origin"
-            onLoad={() => setLoadedSrc(embed)}
-          />
+          {showFrame && (
+            <iframe
+              title={'Apple Music 试听 · ' + record.title + ' · ' + record.version}
+              src={embed}
+              allow="autoplay; encrypted-media"
+              referrerPolicy="strict-origin-when-cross-origin"
+              onLoad={() => setLoadedSrc(embed)}
+            />
+          )}
           {switching && (
             <div className="music-loading" aria-hidden="true">
               <span>{loadedSrc ? '正在切换试听曲目…' : '正在连接 Apple Music…'}</span>

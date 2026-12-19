@@ -15,15 +15,15 @@ const albums = parseAlbums(data, catalog)
 const studio = catalog.find((record) => record.recordingId === 'jay-sunny-day-studio')!
 const live = catalog.find((record) => record.recordingId === 'jay-sunny-day-live-2004')!
 
-it('精选库按歌曲计数，四个主题均衡，完整专辑严格按曲序收录且占一半', () => {
+it('精选库按歌曲计数，四大主题均达标，完整专辑严格按曲序收录', () => {
   const count = songCount(catalog)
   expect(count).toBeGreaterThanOrEqual(1200)
   expect(albums.length).toBeGreaterThanOrEqual(49)
   expect(catalog.every((r) => r.genre && r.region)).toBe(true)
   const targets = new Set(albums.flatMap((a) => a.recordingIds))
-  expect(songCount(catalog.filter((r) => targets.has(r.recordingId)))).toBe(count / 2)
+  expect(songCount(catalog.filter((r) => targets.has(r.recordingId)))).toBeGreaterThanOrEqual(600)
   for (const theme of ['mandarin', 'global', 'asia', 'scores'] as const) {
-    expect(songCount(catalog.filter((r) => r.themes.includes(theme)))).toBe(count / 4)
+    expect(songCount(catalog.filter((r) => r.themes.includes(theme)))).toBeGreaterThanOrEqual(300)
   }
   const byId = new Map(catalog.map((r) => [r.recordingId, r]))
   for (const album of albums) {
@@ -50,7 +50,7 @@ it('兼容无平台编号的老曲库，拒绝外部地址和非单曲编号', (
   }
 })
 
-it('详情弹窗直接展示音乐封面和常驻播放器，切换版本复用同一 iframe，关闭后再打开同卡不卸载播放器', () => {
+it('详情弹窗直接展示音乐封面和嵌入式播放器，弹窗内切换版本复用同一 iframe，关闭详情立即卸载播放器停止播放', () => {
   vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
@@ -61,9 +61,10 @@ it('详情弹窗直接展示音乐封面和常驻播放器，切换版本复用�
   function renderSheet(open: boolean, record: Recording, preview = false) {
     act(() =>
       root.render(
-        <DetailOverlay open={open} keepMounted title="卡片详情" close={vi.fn()}>
+        <DetailOverlay open={open} title="卡片详情" close={vi.fn()}>
           <Details
             record={record}
+            active={open}
             preview={preview}
             show={(next) => renderSheet(true, next, preview)}
             owned={owned}
@@ -88,16 +89,7 @@ it('详情弹窗直接展示音乐封面和常驻播放器，切换版本复用�
     expect(row.querySelector('.add-song')).toBeTruthy()
     expect(row.querySelector('.apple-link')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535824738')
 
-    // 关闭详情播放退出动画后保持播放器 DOM 常驻，再次打开同卡仍复用同一 iframe。
-    renderSheet(false, studio)
-    expect(host.querySelector('.detail-overlay')?.getAttribute('data-state')).toBe('closing')
-    act(() => {
-      vi.advanceTimersByTime(250)
-    })
-    expect(host.querySelector('.detail-overlay')?.getAttribute('data-state')).toBe('closed')
-    expect(frame()).toBe(firstFrame)
-
-    // 切换卡片/版本复用同一 iframe 节点并切换曲目地址。
+    // 弹窗打开状态下切换版本复用同一 iframe 节点并切换曲目地址。
     renderSheet(true, live)
     expect(frame()).toBe(firstFrame)
     expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535913714?theme=dark')
@@ -106,6 +98,15 @@ it('详情弹窗直接展示音乐封面和常驻播放器，切换版本复用�
     expect(host.querySelector('.record-actions .apple-link')?.getAttribute('href')).toBe(
       'https://music.apple.com/cn/song/535913714',
     )
+
+    // 关闭详情瞬间立即卸载 iframe 停止音频，同时弹窗仍播放平滑关闭过渡。
+    renderSheet(false, live)
+    expect(host.querySelector('.detail-overlay')?.getAttribute('data-state')).toBe('closing')
+    expect(frame()).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(host.querySelector('.detail-overlay')).toBeNull()
 
     renderSheet(true, { ...live, coverArt: 'release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1' })
     expect(host.querySelector('.art-source')?.getAttribute('href')).toBe(

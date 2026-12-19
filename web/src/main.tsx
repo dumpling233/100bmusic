@@ -346,13 +346,13 @@ function App() {
       {residentRecord && (
         <DetailOverlay
           open={!!detail}
-          keepMounted
           title="卡片详情"
           origin={detailOrigin}
           close={() => setDetail(null)}
         >
           <Details
             record={detail ?? residentRecord}
+            active={!!detail}
             show={(record) => openRecord(record)}
             owned={items}
             showAlbum={showAlbum}

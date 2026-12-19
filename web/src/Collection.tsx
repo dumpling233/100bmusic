@@ -349,6 +349,7 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
 export function Details({
   record,
   preview = false,
+  active = true,
   owned,
   show,
   showAlbum,
@@ -356,6 +357,7 @@ export function Details({
 }: {
   record: Recording
   preview?: boolean
+  active?: boolean
   owned: Map<string, Owned>
   show: ShowDetails
   showAlbum: (id: string) => void
@@ -503,7 +505,7 @@ export function Details({
             ))}
         </div>
       </div>
-      <Listening record={record} preview={!!preview} embedded />
+      <Listening record={record} preview={!!preview} embedded active={active} />
     </div>
   )
 }
