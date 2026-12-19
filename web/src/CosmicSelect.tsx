@@ -22,8 +22,10 @@ export type SelectOption = {
 
 type MenuPos = {
   top: number
-  left: number
+  left?: number
+  right?: number
   minWidth: number
+  maxWidth: number
   maxHeight: number
   side: 'bottom' | 'top'
 }
@@ -127,21 +129,55 @@ export function CosmicSelect({
     const vw = window.innerWidth
     const vh = window.innerHeight
     const pad = 8
+    const bottomPad = btn.closest('dialog') ? 12 : 86
     const gap = 6
     const estHeight = Math.min(280, options.length * 40 + 14)
-    const spaceBelow = vh - rect.bottom - pad - gap
+    const spaceBelow = vh - rect.bottom - bottomPad - gap
     const spaceAbove = rect.top - pad - gap
     const flipTop = spaceBelow < Math.min(estHeight, 180) && spaceAbove > spaceBelow
-    const maxHeight = Math.max(120, Math.min(296, flipTop ? spaceAbove : spaceBelow))
+    const maxHeight = Math.max(120, Math.min(288, flipTop ? spaceAbove : spaceBelow))
+    const maxViewportW = Math.max(120, vw - pad * 2)
     const desiredMin =
       menuAlign === 'match'
         ? Math.max(rect.width, 148)
-        : Math.max(rect.width, variant === 'directory' ? 250 : 168)
-    const clampedWidth = Math.min(desiredMin, vw - pad * 2)
-    let left = menuAlign === 'right' ? rect.right - clampedWidth : rect.left
-    left = Math.max(pad, Math.min(left, vw - clampedWidth - pad))
+        : Math.max(rect.width, variant === 'directory' ? 260 : 168)
+    const minWidth = Math.min(desiredMin, maxViewportW)
     const top = flipTop ? rect.top - gap : rect.bottom + gap
-    setPos({ top, left, minWidth: clampedWidth, maxHeight, side: flipTop ? 'top' : 'bottom' })
+
+    if (menuAlign === 'right') {
+      const right = Math.max(pad, vw - rect.right)
+      const availLeft = vw - right - pad
+      if (availLeft >= minWidth) {
+        setPos({
+          top,
+          right,
+          minWidth,
+          maxWidth: Math.min(350, availLeft),
+          maxHeight,
+          side: flipTop ? 'top' : 'bottom',
+        })
+      } else {
+        setPos({
+          top,
+          right: pad,
+          minWidth,
+          maxWidth: Math.min(350, maxViewportW),
+          maxHeight,
+          side: flipTop ? 'top' : 'bottom',
+        })
+      }
+      return
+    }
+
+    const left = Math.max(pad, Math.min(rect.left, vw - minWidth - pad))
+    setPos({
+      top,
+      left,
+      minWidth,
+      maxWidth: Math.min(360, vw - left - pad),
+      maxHeight,
+      side: flipTop ? 'top' : 'bottom',
+    })
   }
 
   useLayoutEffect(() => {
@@ -298,8 +334,10 @@ export function CosmicSelect({
             style={
               {
                 top: pos.top + 'px',
-                left: pos.left + 'px',
+                ...(pos.left !== undefined ? { left: pos.left + 'px' } : {}),
+                ...(pos.right !== undefined ? { right: pos.right + 'px' } : {}),
                 minWidth: pos.minWidth + 'px',
+                maxWidth: pos.maxWidth + 'px',
                 maxHeight: pos.maxHeight + 'px',
               } as CSSProperties
             }
