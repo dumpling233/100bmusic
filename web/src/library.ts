@@ -126,8 +126,12 @@ function isRecording(value: unknown): value is Recording {
 
 // The public roster can identify a release, never supply an arbitrary image URL.
 export function isCoverArt(value: unknown): value is string {
-  return typeof value === 'string' &&
-    /^release(?:-group)?\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)
+  if (typeof value !== 'string') return false
+  if (/^release(?:-group)?\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) return true
+  if (value.length > 240 || !/^apple\/[A-Za-z][A-Za-z0-9]*(?:\/[A-Za-z0-9._-]+)+\.(?:jpg|jpeg|png)$/.test(value)) {
+    return false
+  }
+  return value.split('/').slice(1).every((seg) => seg !== '.' && seg !== '..')
 }
 
 export function isAppleSong(ref: unknown): ref is string {

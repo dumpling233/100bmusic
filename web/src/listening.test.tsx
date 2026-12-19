@@ -70,8 +70,14 @@ it('仅在点击时载入官方播放器，切换录音或关闭试听时移除�
     expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535824738?theme=dark')
     show(live)
     expect(frame()).toBeNull()
-    expect(host.querySelector('.art-source')?.getAttribute('href')).toBe('https://musicbrainz.org/' + live.coverArt)
+    expect(host.querySelector('.art-source')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535913714')
+    expect(host.querySelector('.art-source')?.textContent).toContain('Apple Music')
     expect(host.querySelector('.listen-tools a')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535913714')
+    show({ ...live, coverArt: 'release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1' })
+    expect(host.querySelector('.art-source')?.getAttribute('href')).toBe(
+      'https://musicbrainz.org/release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1',
+    )
+    show(live)
     toggle()
     expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535913714?theme=dark')
     toggle()

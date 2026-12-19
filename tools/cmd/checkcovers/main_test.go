@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-const uuid = "76df3287-6cda-33eb-8e9a-044b5e15ffdd"
+const (
+	uuid      = "76df3287-6cda-33eb-8e9a-044b5e15ffdd"
+	applePath = "apple/Music125/v4/10/ba/77/10ba77f4-47ae-8cb6-2913-cf49b78452b5/1..jpg"
+)
 
 func example() cover {
 	return cover{"Music", "Album", 2024, "release/" + uuid}
@@ -21,7 +24,8 @@ func example() cover {
 
 func TestParse(t *testing.T) {
 	good := `[{"artist":"Music","album":"Album","year":2024,"coverArt":"release/` + uuid + `"}]`
-	for _, raw := range []string{good, "\ufeff" + strings.Replace(good, "release/", "release-group/", 1), "[]"} {
+	appleGood := `[{"artist":"Music","album":"Album","year":2024,"coverArt":"` + applePath + `"}]`
+	for _, raw := range []string{good, appleGood, "\ufeff" + strings.Replace(good, "release/", "release-group/", 1), "[]"} {
 		if _, err := parse([]byte(raw)); err != nil {
 			t.Fatal(err)
 		}
@@ -34,6 +38,9 @@ func TestParse(t *testing.T) {
 		strings.Replace(good, "release/", "../release/", 1),
 		strings.Replace(good, "release/", "artist/", 1),
 		strings.Replace(good, "release/", "release/../", 1),
+		strings.Replace(appleGood, "1..jpg", "../a.jpg", 1),
+		strings.Replace(appleGood, "1..jpg", "a.gif", 1),
+		strings.Replace(appleGood, "apple/", "APPLE/", 1),
 		strings.Replace(good, "artist", "other", 1)} {
 		if _, err := parse([]byte(raw)); err == nil {
 			t.Errorf("accepted %q", raw)
@@ -78,6 +85,16 @@ func TestProbe(t *testing.T) {
 		if got.Status != tt.status || got.HTTPStatus != tt.code || (got.Error == "") != (tt.status == "ok") {
 			t.Errorf("probe %v: %+v", tt, got)
 		}
+	}
+	got := probe(client(func(req *http.Request) (*http.Response, error) {
+		want := "https://is1-ssl.mzstatic.com/image/thumb/" + strings.TrimPrefix(applePath, "apple/") + "/300x300bb.jpg"
+		if req.Method != "HEAD" || req.URL.String() != want {
+			t.Fatalf("unexpected apple url: %s", req.URL.String())
+		}
+		return response(200, "image/jpeg"), nil
+	}), cover{"Music", "Album", 2024, applePath})
+	if got.Status != "ok" || got.HTTPStatus != 200 {
+		t.Fatalf("unexpected apple probe result: %+v", got)
 	}
 }
 

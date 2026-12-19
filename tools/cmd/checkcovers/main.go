@@ -32,7 +32,32 @@ type result struct {
 	Error      string `json:"error,omitempty"`
 }
 
-var reference = regexp.MustCompile(`^release(-group)?/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+var (
+	reference      = regexp.MustCompile(`^release(-group)?/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
+	appleReference = regexp.MustCompile(`^apple/[A-Za-z][A-Za-z0-9]*(?:/[A-Za-z0-9._-]+)+\.(?:jpg|jpeg|png)$`)
+)
+
+func validCover(ref string) bool {
+	if reference.MatchString(ref) {
+		return true
+	}
+	if len(ref) > 240 || !appleReference.MatchString(ref) {
+		return false
+	}
+	for _, seg := range strings.Split(ref, "/")[1:] {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+func coverURL(ref string) string {
+	if path, ok := strings.CutPrefix(ref, "apple/"); ok {
+		return "https://is1-ssl.mzstatic.com/image/thumb/" + path + "/300x300bb.jpg"
+	}
+	return "https://coverartarchive.org/" + ref + "/front-250"
+}
 
 func parse(raw []byte) ([]cover, error) {
 	var entries []cover
@@ -46,7 +71,7 @@ func parse(raw []byte) ([]cover, error) {
 	}
 	for i, c := range entries {
 		if strings.TrimSpace(c.Artist) == "" || strings.TrimSpace(c.Album) == "" ||
-			c.Year < 1000 || c.Year > 9999 || !reference.MatchString(c.CoverArt) {
+			c.Year < 1000 || c.Year > 9999 || !validCover(c.CoverArt) {
 			return nil, fmt.Errorf("第 %d 项的艺人、专辑、年份或封面编号无效", i+1)
 		}
 	}
@@ -56,9 +81,18 @@ func parse(raw []byte) ([]cover, error) {
 func redirect(req *http.Request, via []*http.Request) error {
 	u := req.URL
 	host := strings.ToLower(u.Hostname())
+	origin := strings.ToLower(via[0].URL.Hostname())
 	if len(via) > 5 || req.Method != http.MethodHead || u.Scheme != "https" ||
-		u.User != nil || (u.Port() != "" && u.Port() != "443") ||
-		(host != "archive.org" && !strings.HasSuffix(host, ".archive.org")) {
+		u.User != nil || (u.Port() != "" && u.Port() != "443") {
+		return http.ErrUseLastResponse
+	}
+	if origin == "is1-ssl.mzstatic.com" {
+		if host != "mzstatic.com" && !strings.HasSuffix(host, ".mzstatic.com") {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	if host != "archive.org" && !strings.HasSuffix(host, ".archive.org") {
 		return http.ErrUseLastResponse
 	}
 	return nil
@@ -66,7 +100,7 @@ func redirect(req *http.Request, via []*http.Request) error {
 
 func probe(client *http.Client, c cover) result {
 	r := result{cover: c, Status: "invalid"}
-	res, err := client.Head("https://coverartarchive.org/" + c.CoverArt + "/front-250")
+	res, err := client.Head(coverURL(c.CoverArt))
 	if err != nil {
 		r.Status, r.Error = "temporary", err.Error()
 		return r

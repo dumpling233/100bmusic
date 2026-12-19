@@ -95,7 +95,7 @@ it('顺序翻开跳过已经手动翻开的卡，能暂停继续，全部翻完�
   expect(useSession.getState()).toBe(initial)
 })
 
-it('弹窗暂停顺序翻开，全部翻开取消剩余定时器，返回仍进入收藏室', () => {
+it('弹窗暂停顺序翻开，全部翻开取消剩余定时器，奖励以浮层提示展示且可关闭和重新打开', () => {
   render()
   click(order)
   render(true)
@@ -106,13 +106,17 @@ it('弹窗暂停顺序翻开，全部翻开取消剩余定时器，返回仍进�
   click('.actions .cta')
   advance()
   expect(fronts()).toEqual([true, true, true, true])
-  expect(host.querySelectorAll('.new-medal')).toHaveLength(1)
-  expect(host.querySelector('.actions .cta')?.textContent).toContain('返回收藏室')
-  click('.actions .cta')
+  expect(host.querySelectorAll('.reveal-toast .new-medal')).toHaveLength(1)
+  click('.reveal-toast-close')
+  expect(host.querySelector('.reveal-toast')).toBeNull()
+  click('.reward-pill')
+  expect(host.querySelector('.reveal-toast .new-medal')?.textContent).toContain('初次入藏')
+  expect(host.querySelector('.reveal-back')?.textContent).toContain('返回收藏室')
+  click('.reveal-back')
   expect(home).toHaveBeenCalledTimes(1)
 })
 
-it('单张不展示顺序翻开，页面关闭时清除待执行的翻卡任务', () => {
+it('单张不展示顺序翻开，页面关闭时清除待执行的翻卡与通知定时器', () => {
   update({ batch: batch.slice(0, 1) })
   render()
   expect(host.querySelector(order)).toBeNull()
@@ -123,12 +127,13 @@ it('单张不展示顺序翻开，页面关闭时清除待执行的翻卡任务'
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('全部翻完后才显示库存操作，打开所有包不截断到十包', () => {
+it('全部翻完后才显示库存操作，打开所有包不截断到十包，且顶部随时可返回主页', () => {
   const game = newGame()
   game.stock.basic = 17
   update({ game, batch: batch.slice(0, 1) })
   render(false, false)
   expect(host.querySelector('.repeat-actions')).toBeNull()
+  expect(host.querySelector('.reveal-back')?.textContent).toContain('返回主页')
   click('.back')
   expect(host.querySelector('.batch-stock')?.textContent).toContain('剩余 17 包')
   expect(host.querySelector('.again-many')?.textContent).toContain('打开所有包')
@@ -146,7 +151,7 @@ it('全部翻完后才显示库存操作，打开所有包不截断到十包', (
   click('.again-one')
   expect(again).toHaveBeenLastCalledWith(1)
   expect(host.querySelector('.actions')?.textContent).toContain('查看图鉴')
-  expect(host.querySelector('.actions')?.textContent).toContain('返回主页')
+  expect(host.querySelector('.reveal-back')?.textContent).toContain('返回主页')
 })
 
 it('汇总所有包种库存，当前包种耗尽后可打开剩余库存或进入市场', () => {
@@ -172,14 +177,14 @@ it('汇总所有包种库存，当前包种耗尽后可打开剩余库存或进�
   expect(again).toHaveBeenCalledTimes(2)
 })
 
-it('一键开完混合库存直接展示汇总，分页只渲染当页正面，保留试听且不再开新奖励包', () => {
-  const records = parseCatalog(data).slice(0, 21)
+it('一键开完混合库存紧凑平铺全部卡片，超 60 张时分页展示，保留试听且不再开新奖励包', () => {
+  const records = parseCatalog(data).slice(0, 61)
   const game = newGame()
   game.stock.basic = 0
   game.stock.gold = 2
   update({
     openedAll: true,
-    quantity: 12,
+    quantity: 18,
     game,
     batch: [
       ...records.map((record) => ({ record, rarity: 'R' as const })),
@@ -189,28 +194,26 @@ it('一键开完混合库存直接展示汇总，分页只渲染当页正面，�
   })
   const snapshot = useSession.getState()
   render(false, false)
-  expect(host.textContent).toContain('已打开 12 包')
-  expect(host.textContent).toContain('共 22 张')
-  expect(host.textContent).toContain('21 张录音 · 1 张旋律')
-  expect(host.textContent).toContain('升至 Lv. 5 · 宝箱 +4')
+  expect(host.querySelector('main')?.classList.contains('dense-cards')).toBe(true)
+  expect(host.textContent).toContain('已打开 18 包')
+  expect(host.textContent).toContain('共 62 张')
+  expect(host.querySelector('.reveal-toast')?.textContent).toContain('61 张录音 · 1 张旋律')
+  expect(host.querySelector('.reveal-toast')?.textContent).toContain('升至 Lv. 5 · 宝箱 +4')
   expect(host.querySelector('.back, .play-order, .again-many, .again-one')).toBeNull()
-  expect(fronts()).toEqual(Array(10).fill(true))
+  expect(fronts()).toEqual(Array(60).fill(true))
   expect(host.querySelector('.record-pages button:first-child:disabled')).toBeTruthy()
   click('.record-pages button:last-child')
-  expect(host.querySelector('.record-pages span')?.textContent).toBe('2 / 3')
-  expect(fronts()).toEqual(Array(10).fill(true))
+  expect(host.querySelector('.record-pages span')?.textContent).toBe('2 / 2')
+  expect(fronts()).toEqual([true, true])
   click('.mel-play')
-  expect(listen).toHaveBeenCalledWith(records[10])
+  expect(listen).toHaveBeenCalledWith(records[60])
   render(true, false)
   expect(host.querySelector('.record-pages button:enabled')).toBeNull()
   render(false, false)
-  click('.record-pages button:last-child')
-  expect(fronts()).toEqual([true, true])
-  expect(host.querySelector('.record-pages button:last-child:disabled')).toBeTruthy()
   expect(host.querySelector('.earned')?.textContent).toContain('+43 XP')
   expect(host.querySelectorAll('.mel-play')).toHaveLength(2)
   click('.record-pages button:first-child')
-  expect(fronts()).toHaveLength(10)
+  expect(fronts()).toHaveLength(60)
   expect(host.querySelector('.to-supply')?.textContent).toContain('前往市场')
   click('.to-supply')
   expect(supply).toHaveBeenCalledOnce()
@@ -218,12 +221,20 @@ it('一键开完混合库存直接展示汇总，分页只渲染当页正面，�
   expect(useSession.getState()).toBe(snapshot)
 })
 
-it('一次开完十张以内不显示分页，返回主页无需再翻卡', () => {
-  update({ openedAll: true, quantity: 2 })
+it('一次开完 22 张直接紧凑平铺无需分页，顶部可直接返回主页并支持点击卡面试听', () => {
+  const records = parseCatalog(data).slice(0, 22)
+  update({
+    openedAll: true,
+    quantity: 8,
+    batch: records.map((record) => ({ record, rarity: 'R' as const })),
+  })
   render(false, false)
-  expect(fronts()).toEqual(Array(4).fill(true))
+  expect(host.querySelector('main')?.classList.contains('dense-cards')).toBe(true)
+  expect(fronts()).toEqual(Array(22).fill(true))
   expect(host.querySelector('.record-pages')).toBeNull()
-  click('.actions button:nth-child(2)')
+  act(() => host.querySelector<HTMLElement>('.face-clickable .music-card')!.click())
+  expect(listen).toHaveBeenCalledWith(records[0])
+  click('.reveal-back')
   expect(home).toHaveBeenCalledOnce()
   expect(again).not.toHaveBeenCalled()
 })

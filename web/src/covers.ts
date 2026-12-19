@@ -6,7 +6,17 @@ export type Release =
   | (Pick<Album, 'artist' | 'title' | 'year' | 'coverArt'> & { albumId?: string })
 
 export function coverThumbnail(ref: unknown) {
-  return isCoverArt(ref) ? 'https://coverartarchive.org/' + ref + '/front-250' : undefined
+  if (!isCoverArt(ref)) return undefined
+  if (ref.startsWith('apple/')) {
+    return 'https://is1-ssl.mzstatic.com/image/thumb/' + ref.slice(6) + '/300x300bb.jpg'
+  }
+  return 'https://coverartarchive.org/' + ref + '/front-250'
+}
+
+export function coverSource(ref: unknown, appleExternal: string) {
+  if (!isCoverArt(ref)) return undefined
+  if (ref.startsWith('apple/')) return { label: 'Apple Music ↗', href: appleExternal }
+  return { label: 'Cover Art Archive ↗', href: 'https://musicbrainz.org/' + ref }
 }
 
 // 录音本身的 title 是曲名，专辑的 title 才是发行名。

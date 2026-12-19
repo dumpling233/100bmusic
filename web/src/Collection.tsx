@@ -13,9 +13,10 @@ import {
   LayoutGrid,
 } from 'lucide-react'
 import { Card } from './Card'
-import { Listening } from './Listening'
+import { Listening, songLinks } from './Listening'
 import { SaveTrack } from './PlaylistActions'
-import { isCoverArt, type Recording, type Owned } from './library'
+import { coverSource } from './covers'
+import type { Recording, Owned } from './library'
 import { packs } from './themes'
 import { indexGallery, orderGallery, searchGallery } from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
@@ -381,21 +382,21 @@ export function Details({
           <dl>
             <dt>专辑</dt>
             <dd>{record.album}</dd>
-            {isCoverArt(record.coverArt) && (
-              <>
-                <dt>封面来源</dt>
-                <dd>
-                  <a
-                    className="art-source"
-                    href={'https://musicbrainz.org/' + record.coverArt}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Cover Art Archive ↗
-                  </a>
-                </dd>
-              </>
-            )}
+            {(() => {
+              const source = coverSource(record.coverArt, songLinks(record).external)
+              return (
+                source && (
+                  <>
+                    <dt>封面来源</dt>
+                    <dd>
+                      <a className="art-source" href={source.href} target="_blank" rel="noreferrer">
+                        {source.label}
+                      </a>
+                    </dd>
+                  </>
+                )
+              )
+            })()}
             <dt>年份</dt>
             <dd>{record.year}</dd>
             <dt>曲序</dt>

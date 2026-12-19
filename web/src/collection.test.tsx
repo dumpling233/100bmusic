@@ -38,7 +38,20 @@ it('拒绝曲库中的任意图源、路径和查询参数，旧版无封面的�
   expect(parseCatalog({ schemaVersion: 1, recordings: [legacy] })).toEqual([legacy])
   expect(coverThumbnail(undefined)).toBeUndefined()
   const ref = records[0].coverArt!
-  for (const coverArt of [ref.toUpperCase(), 'https://example.org', '../' + ref, ref + '?x', 1, null]) {
+  expect(coverThumbnail('release/faf326c3-22aa-4f5f-baf7-121d37a9fa66')).toBe(
+    'https://coverartarchive.org/release/faf326c3-22aa-4f5f-baf7-121d37a9fa66/front-250',
+  )
+  for (const coverArt of [
+    ref.toUpperCase(),
+    'https://example.org',
+    '../' + ref,
+    'apple/Music115/../a.jpg',
+    'apple/Music115/./a.jpg',
+    'apple/Music115/a.gif',
+    ref + '?x',
+    1,
+    null,
+  ]) {
     expect(coverThumbnail(coverArt)).toBeUndefined()
     expect(() => parseCatalog({ schemaVersion: 1, recordings: [{ ...legacy, coverArt }] })).toThrow()
     expect(() => parseAlbums({ schemaVersion: 1, albums: [{ ...catalog.albums[0], coverArt }] }, records)).toThrow()
@@ -54,7 +67,7 @@ it('封面优先按需加载远端图片，失败后保留原创封套和文字�
     const studio = versions.find((r) => r.version === '录音室版')!
     act(() => root.render(<Card record={live} />))
     const remote = host.querySelector('img')!
-    expect(remote.src).toBe('https://coverartarchive.org/' + live.coverArt + '/front-250')
+    expect(remote.src).toBe('https://is1-ssl.mzstatic.com/image/thumb/' + live.coverArt!.slice(6) + '/300x300bb.jpg')
     expect(remote.getAttribute('loading')).toBe('lazy')
     expect(remote.getAttribute('referrerpolicy')).toBe('no-referrer')
     act(() => { remote.dispatchEvent(new Event('error')) })

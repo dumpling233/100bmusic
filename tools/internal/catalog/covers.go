@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 )
 
 type releaseKey struct {
@@ -13,7 +14,25 @@ type releaseKey struct {
 	Year   int    `json:"year"`
 }
 
-var coverReference = regexp.MustCompile(`^release(-group)?/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var (
+	coverReference      = regexp.MustCompile(`^release(-group)?/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	appleCoverReference = regexp.MustCompile(`^apple/[A-Za-z][A-Za-z0-9]*(?:/[A-Za-z0-9._-]+)+\.(?:jpg|jpeg|png)$`)
+)
+
+func validCoverReference(ref string) bool {
+	if coverReference.MatchString(ref) {
+		return true
+	}
+	if len(ref) > 240 || !appleCoverReference.MatchString(ref) {
+		return false
+	}
+	for _, seg := range strings.Split(ref, "/")[1:] {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
 
 // Covers describe a release, never an individual song or an album's membership.
 // Join after taking the SQLite snapshot and before staging any public file.
@@ -43,8 +62,8 @@ func (c *catalog) applyCovers(path string) error {
 		if !singleLine(row.Artist) || !singleLine(row.Album) || row.Year < 1000 || row.Year > 9999 {
 			return fmt.Errorf("第 %d 项的 artist、album 或 year 无效", i+1)
 		}
-		if !coverReference.MatchString(row.CoverArt) {
-			return fmt.Errorf("第 %d 项 coverArt 需要小写 release/<uuid> 或 release-group/<uuid>", i+1)
+		if !validCoverReference(row.CoverArt) {
+			return fmt.Errorf("第 %d 项 coverArt 需要合法的 apple/<path> 或小写 release/<uuid>、release-group/<uuid>", i+1)
 		}
 		existing, ok := known[row.releaseKey]
 		if !ok {

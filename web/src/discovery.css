@@ -426,26 +426,8 @@
   gap: 4px;
   border-radius: 9px;
 }
-.many-cards {
-  justify-content: start;
-  padding: 22px 20px;
-}
-.many-cards .dealt {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  width: min(1080px, 93vw);
-  gap: 18px;
-}
 .many-cards .dealt-slot {
   width: 100%;
-}
-.many-cards .actions {
-  order: 0;
-}
-.many-cards:has(.face[aria-hidden='true']) .actions {
-  position: sticky;
-  bottom: 12px;
-  z-index: 1;
 }
 @media (min-width: 761px) and (max-height: 800px) {
   .explorer .stage {
@@ -616,13 +598,6 @@
     height: 26px;
     padding: 0 6px;
   }
-  .many-cards {
-    padding: 17px 10px;
-  }
-  .many-cards .dealt {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-  }
   .many-cards .dealt-slot {
     width: 100%;
   }
@@ -675,11 +650,8 @@
   }
 }
 @media (max-width: 560px) {
-  .many-cards .dealt {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .reveal .count-3 .dealt-slot {
-    width: min(42vw, clamp(110px, calc(35svh - 166px), 180px));
+    width: min(30vw, 145px);
   }
 }
 @media (max-width: 370px) {

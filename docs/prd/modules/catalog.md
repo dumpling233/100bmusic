@@ -91,9 +91,12 @@ Cache Storage 按来源和 URL 隔离，仅在校验成功后写入，读缓存�
 ## 封面引用
 
 - [封面映射](../../../data/covers.json) 以 `artist`、`album`、`year` 精确匹配录音的发行信息或专辑的艺人、标题、年份。可选参数 `-covers` 指定该文件。拒绝重复键、无法匹配的发行和非法引用。无映射时省略 `coverArt`。
-- `coverArt` 只允许 `release/<MBID>`、`release-group/<MBID>`，MBID 为小写、带连字符的 UUID。引用随整库录音、录音详情分片及专辑目标发布，不进入轻量条目、搜索列和个人存档。浏览器再次校验后，按 [Cover Art Archive 接口](https://musicbrainz.org/doc/Cover_Art_Archive/API) 拼接 `https://coverartarchive.org/<coverArt>/front-250`，不接受自定义图片地址。
-- 本期 24 个具体发行版和 123 个发行组覆盖全部录音与专辑目标。发行组使用代表封面，再版可能有差异。上线前需核对使用权限。项目不下载、代理或分发第三方图片文件。
-- 从根目录运行 `npm --prefix web run check:covers -- -report ../.temp/cover-check-new.json`。使用新的报告路径，按限速 HEAD 请求检查 HTTPS 响应，仅跟随指定归档站点，不写图片文件。超时可复查，响应检查无法替代内容核对。
+- `coverArt` 支持两类结构化白名单引用：
+  - `apple/<path>`：Apple 公开封面路径（安全路径段，禁止 `.`/`..`、查询串或外部域名，以 `.jpg`/`.jpeg`/`.png` 结尾），浏览器校验后拼接固定地址 `https://is1-ssl.mzstatic.com/image/thumb/<path>/300x300bb.jpg`，可在国内网络直接访问。
+  - `release/<MBID>`、`release-group/<MBID>`（向后兼容）：小写带连字符 UUID，拼接 `https://coverartarchive.org/<coverArt>/front-250`。
+- 引用随整库录音、录音详情分片及专辑目标发布，不进入轻量条目、搜索列和个人存档，绝不接受自定义任意图片地址。
+- 本期全部 147 个发行版已切换为 Apple 公开封面引用，覆盖全部录音与专辑目标。上线前需核对使用权限。项目不下载、代理或分发第三方图片文件。
+- 从根目录运行 `npm --prefix web run check:covers -- -report ../.temp/cover-check-new.json`。使用新的报告路径，按限速 HEAD 请求检查 HTTPS 响应，分别仅允许对应白名单域名（`mzstatic.com` 或 `archive.org`），不写图片文件。超时可复查，响应检查无法替代内容核对。
 
 ## 上新清单与发布流程
 

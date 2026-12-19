@@ -14,7 +14,7 @@
 维护端    发行版编号、本地 Lookup 或维护端缓存 → Go 批量处理 → 审核录音、专辑、配额、上新和封面引用清单
 发布端    Go 校验与 SQLite 快照 → 静态索引、详情分片、搜索文件与兼容整库 → Vite 静态站点或内置曲库版
 浏览器    曲库校验 → Zustand 会话 ↔ Dexie / IndexedDB 个人进度 ↔ 本机 JSON 备份
-封面      经校验的发行版或发行组 ID → 浏览器按需加载 Cover Art Archive 缩略图 → 失败显示原创封套
+封面      经校验的 Apple 封面引用或发行版 ID → 浏览器按需加载公开缩略图（主源 is1-ssl.mzstatic.com，兼容 Cover Art Archive）→ 失败显示原创封套
 试听      原创旋律 → 本机 Web Audio        真实录音或专辑 → 点击后加载 Apple Music
 ```
 
@@ -37,8 +37,8 @@
 
 1. 可先用 `cmd/ingest` 准备候选。可选 Lookup 缓存仅在维护端使用，`review.json` 提供配额与多版录音统计，`latest.json` 记录新增 ID。审核后在 `tools/` 下运行曲库命令并带 `-latest ../data/latest.json -covers ../data/covers.json -gzip -shard-size 100`，发布可独立缓存的 `catalog-parts/`、`catalog.json`、`catalog.index.json` 和对应 gzip 副本。构建将目录与项目自有图片一起复制到 `web/dist/`。重发数据不会写入玩家存档。
 2. `session.ts` 调用 `catalogLoader.ts` 按[加载顺序](modules/catalog.md)读取内置数据或公开名录，校验录音与专辑清单，调用 `syncRewards` 为旧收藏补发已达标的自选机会和录音数量奖杯，再通过 Dexie `liveQuery` 订阅同一事务内读取的录音、旋律、自选、成长、心愿、歌单和历史。存档和曲库就绪后才允许开包。目录错误或存档不可用时显示原因和重试入口。
-3. `Explorer.tsx` 按实际库存列出卡包，或切换至录音专题。`Reveal.tsx` 的手动再开和舞台共用 `startOpening`，领取和选中卡包不触发开包。整库路径由 `drawPacks` 直接结算。分片路径 `drawIndexedPacks` 若缺详情，先预选，在事务外读取录音，按同一随机序列重新核对库存、心愿和最新收藏。全部开包以点击时库存为准，任一包种数量变化均提示重试。`library.ts` 在同一事务内先扣减计划中的包，保留后续升级赠包，再读取已收藏主键、逐张计算稀有度和经验、逐包发奖杯，批量写入录音和旋律并解锁达标专辑、更新心愿和历史。`achievements.ts` 根据最终录音主键、旋律总数与本批新卡计算本次新点亮的勋章。`Reveal.tsx` 用事务返回的结算单展示本次奖励，其他页面的实时更新不会改变该批奖励。全部开启时仅渲染当前页的正面卡片，每页最多 10 张，翻页不再结算。`Collection.tsx` 以录音 ID 关联曲库与进度，`galleryIndex.ts` 在首次检索后按索引顺序规范化检索文本，收藏变化时重排。筛选、查询和翻页复用已计算的结果，每页渲染 20 条。首页专题进度仅遍历一遍曲库，同录音可为多个专题计数。
-4. `CardFace.tsx` 处理录音和旋律的反光与鼠标反馈。`Card.tsx` 与 `AlbumArt.tsx` 共用 `Artwork.tsx`。`covers.ts` 先按 `coverArt` 拼接固定 HTTPS 缩略图地址。浏览器按需加载，使用 `no-referrer`，加载前显示矢量图案。Vite 在构建时索引 `web/cover-art` 的原创回退资源，`cover-map.json` 可按专辑 ID 或发行信息覆盖本地索引。`ArtworkAlbums` 通过只读映射为归属明确的合作曲目复用同一封套。无匹配的发行版使用矢量底图。图像失败不影响曲库和存档。音效由 Web Audio 合成，设备不支持时仍可操作。`Melodies.tsx` 单独展示原创旋律，`melody.ts` 按种子合成短曲并管理停止和切换。
+3. `Explorer.tsx` 按实际库存列出卡包，或切换至录音专题。`Reveal.tsx` 的手动再开和舞台共用 `startOpening`，领取和选中卡包不触发开包。整库路径由 `drawPacks` 直接结算。分片路径 `drawIndexedPacks` 若缺详情，先预选，在事务外读取录音，按同一随机序列重新核对库存、心愿和最新收藏。全部开包以点击时库存为准，任一包种数量变化均提示重试。`library.ts` 在同一事务内先扣减计划中的包，保留后续升级赠包，再读取已收藏主键、逐张计算稀有度和经验、逐包发奖杯，批量写入录音和旋律并解锁达标专辑、更新心愿和历史。`achievements.ts` 根据最终录音主键、旋律总数与本批新卡计算本次新点亮的勋章。`Reveal.tsx` 用事务返回的结算单展示本次奖励，顶部提供吸顶精简操作条（随时返回、翻卡或再开），经验、升级、奖杯与新勋章改以可关闭的悬浮轻提示弹窗展示，不占用顶部布局空间。其他页面的实时更新不会改变该批奖励。多卡开包（7 张及以上）自动采用缩小紧凑平铺网格，全部开启时仅渲染当前页的正面卡片，每页最多 60 张，翻页不再结算。`Collection.tsx` 以录音 ID 关联曲库与进度，`galleryIndex.ts` 在首次检索后按索引顺序规范化检索文本，收藏变化时重排。筛选、查询和翻页复用已计算的结果，每页渲染 20 条。首页专题进度仅遍历一遍曲库，同录音可为多个专题计数。
+4. `CardFace.tsx` 处理录音和旋律的反光与鼠标反馈。`Card.tsx` 与 `AlbumArt.tsx` 共用 `Artwork.tsx`。`covers.ts` 先按 `coverArt` 拼接固定的 Apple 官方缩略图地址（`is1-ssl.mzstatic.com`）或兼容的 Cover Art Archive 地址。浏览器按需加载，使用 `no-referrer`，加载前显示矢量图案。Vite 在构建时索引 `web/cover-art` 的原创回退资源，`cover-map.json` 可按专辑 ID 或发行信息覆盖本地索引。`ArtworkAlbums` 通过只读映射为归属明确的合作曲目复用同一封套。无匹配的发行版使用矢量底图。图像失败不影响曲库和存档。音效由 Web Audio 合成，设备不支持时仍可操作。`Melodies.tsx` 单独展示原创旋律，`melody.ts` 按种子合成短曲并管理停止和切换。
 5. `progress.ts` 按录音 ID 计算进度，`Albums.tsx` 展示曲序、筛选、进度及自选弹窗。`redeemAlbum` 在一次 IndexedDB 读写事务中检查资格与归属、添加录音、记录机会使用并检查其他专辑是否同步达标。
 6. `Listening.tsx` 从可选 `appleMusic` 字段中提取地区和单曲编号，仅构造固定的 Apple Music 站点和嵌入地址。用户点击试听后才加载第三方 iframe。切换版本随录音主键重建播放器，关闭试听或弹窗会卸载它。翻卡页试听录音前停止本地旋律。`AlbumPreview.tsx` 按已核对的发行版打开官方专辑播放器。平台加载失败不阻塞开包或收藏。
 
@@ -74,6 +74,6 @@ V0.11 增加可选的 `coverArt` 引用，仅随完整录音和专辑目标发�
 
 ## 权限、部署与扩展边界
 
-免登录，无常驻应用服务。曲库默认读取站内文件，配置独立文件地址时允许访问该地址。显示封面时浏览器直接访问 `coverartarchive.org` 及其跳转的归档站点。仅在打开试听时连接 `embed.music.apple.com` 及其媒体服务，站外跳转使用 `music.apple.com`。第三方播放器访问不需要向本项目提交账户凭据。使用静态 HTTP 服务托管构建目录，资源使用相对路径。仓库内置 `.github/workflows/deploy-pages.yml`，在 `main` 分支变更 `web/**` 或工作流文件及手动触发时，通过 GitHub Actions 构建常规静态版 `web/dist/` 并发布到 GitHub Pages（HTTPS 环境下可直接使用 v2 分片曲库，不同访问地址存档相互隔离）。开发地址固定为 `http://127.0.0.1:5187/`，主机名或端口改变后存档隔离。`preview:lan` 使用 `web/scripts/preview-lan.mjs` 将常规静态构建绑定到单个本机私网 IPv4。HTTP 下无 Web Crypto 时沿用 v1 整库路径，不修改开发服务或防火墙。命令见[项目说明](../../README.md)。
+免登录，无常驻应用服务。曲库默认读取站内文件，配置独立文件地址时允许访问该地址。显示封面时浏览器按需直接访问 `is1-ssl.mzstatic.com`（兼容旧版引用时访问 `coverartarchive.org` 及其跳转的归档站点）。仅在打开试听时连接 `embed.music.apple.com` 及其媒体服务，站外跳转使用 `music.apple.com`。第三方播放器访问不需要向本项目提交账户凭据。使用静态 HTTP 服务托管构建目录，资源使用相对路径。仓库内置 `.github/workflows/deploy-pages.yml`，在 `main` 分支变更 `web/**` 或工作流文件及手动触发时，通过 GitHub Actions 构建常规静态版 `web/dist/` 并发布到 GitHub Pages（HTTPS 环境下可直接使用 v2 分片曲库，不同访问地址存档相互隔离）。开发地址固定为 `http://127.0.0.1:5187/`，主机名或端口改变后存档隔离。`preview:lan` 使用 `web/scripts/preview-lan.mjs` 将常规静态构建绑定到单个本机私网 IPv4。HTTP 下无 Web Crypto 时沿用 v1 整库路径，不修改开发服务或防火墙。命令见[项目说明](../../README.md)。
 
 后续扩库沿用稳定的歌曲、专辑与录音 ID。浏览器仍整份读取精选索引，全库文本检索时也需载入整份检索文件。录音详情按需读取，百万级底库应留在离线或服务端，继续向浏览器仅发布精选内容。旋律目前全量加载、前端分页，长期大量积累后应改为按索引分批查询。

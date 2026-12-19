@@ -14,6 +14,7 @@ import (
 const (
 	studioArt = "release/cf47a932-44d9-47cf-85ce-432118eda790"
 	targetArt = "release-group/fcf035ae-ab1e-40d8-be96-1edd446ab46e"
+	appleArt  = "apple/Music125/v4/10/ba/77/10ba77f4-47ae-8cb6-2913-cf49b78452b5/1..jpg"
 	coverRow  = `{"artist":"周杰伦","album":"叶惠美","year":2003,"coverArt":"` + studioArt + `"}`
 )
 
@@ -79,6 +80,15 @@ func TestPublishCoversByExactRelease(t *testing.T) {
 	}
 	checkGzipOutput(t, f.index)
 	checkGzipOutput(t, f.out)
+
+	writeInput(t, opts.Covers, "["+strings.Replace(coverRow, studioArt, appleArt, 1)+"]")
+	publish()
+	if err := json.Unmarshal(readOutput(t, f.out), &full); err != nil {
+		t.Fatal(err)
+	}
+	if full.Recordings[0].CoverArt != appleArt || full.Albums[1].CoverArt != appleArt {
+		t.Fatalf("Apple 封面未正确写入 %+v", full.Recordings[0])
+	}
 }
 
 func TestInvalidCoversRollBackWithoutPublishing(t *testing.T) {
@@ -102,6 +112,12 @@ func TestInvalidCoversRollBackWithoutPublishing(t *testing.T) {
 		strings.Replace(rows, studioArt, "release/123", 1),
 		strings.Replace(rows, studioArt, strings.ToUpper(studioArt), 1),
 		strings.Replace(rows, studioArt, strings.Replace(studioArt, "cf47", "CF47", 1), 1),
+		strings.Replace(rows, studioArt, "apple/Music125/../a.jpg", 1),
+		strings.Replace(rows, studioArt, "apple/Music125/./a.jpg", 1),
+		strings.Replace(rows, studioArt, "apple/Music125/a.gif", 1),
+		strings.Replace(rows, studioArt, "apple/Music125//a.jpg", 1),
+		strings.Replace(rows, studioArt, "APPLE/Music125/v4/a.jpg", 1),
+		strings.Replace(rows, studioArt, appleArt+"?x", 1),
 	} {
 		writeInput(t, opts.Covers, bad)
 		if _, err := PublishWithOptions(f.in, f.albums, f.db, f.out, opts); err == nil ||

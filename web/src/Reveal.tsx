@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
-  ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
@@ -15,6 +14,8 @@ import {
   Play,
   ShoppingBag,
   Sparkles,
+  Trophy,
+  X,
 } from 'lucide-react'
 import { RevealFx } from './RevealFx'
 import { Card, CardBack } from './Card'
@@ -31,7 +32,8 @@ import './reveal.css'
 import './reveal-actions.css'
 
 type ShowAlbum = (albumId: string) => void
-const pageSize = 10
+const pageSize = 60
+const noticeDurationMs = 5500
 
 export function Reveal({
   overlayOpen,
@@ -58,8 +60,10 @@ export function Reveal({
   const [turned, setTurned] = useState<Set<number>>(() => new Set())
   const [playing, setPlaying] = useState(false)
   const [page, setPage] = useState(1)
+  const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const [noticePinned, setNoticePinned] = useState(false)
   const deck = useRef<HTMLDivElement>(null)
-  // 全部开包只分页展示一次结算的结果，翻页不会触发翻卡或再次开包。
+  // 全部开包优先紧凑平铺展示；仅超大批次按 60 张分页保护内存，翻页不触发再开。
   const pages = openedAll ? Math.ceil(batch.length / pageSize) : 1
   const start = (page - 1) * pageSize
   const cards = openedAll ? batch.slice(start, start + pageSize) : batch
@@ -89,6 +93,17 @@ export function Reveal({
   const featured = advanced.find((a) => a.canChoose) ?? advanced.find((a) => a.complete) ?? advanced[0]
   const gained = trophies.filter((t) => receipt.trophies.includes(t.id))
   const { levelUps } = receipt
+  const hasMilestone = levelUps > 0 || gained.length > 0 || receipt.achievements.length > 0
+  const noticeVisible = complete && (!noticeDismissed || noticePinned)
+  useEffect(() => {
+    setNoticeDismissed(false)
+    setNoticePinned(false)
+  }, [batch])
+  useEffect(() => {
+    if (!complete || noticeDismissed || noticePinned || overlayOpen) return
+    const id = window.setTimeout(() => setNoticeDismissed(true), noticeDurationMs)
+    return () => window.clearTimeout(id)
+  }, [complete, noticeDismissed, noticePinned, overlayOpen])
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [page])
@@ -146,31 +161,6 @@ export function Reveal({
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
   }, [home, locked, next])
-  const earned = complete && (
-    <div className="earned" role="status">
-      {featured && <span className="batch-summary">{summary}</span>}
-      <span>+{receipt.xp} XP</span>
-      {levelUps > 0 && (
-        <span>
-          升至 Lv. {receipt.level} · 宝箱 +{levelUps}
-        </span>
-      )}
-      {receipt.achievements.map((title) => (
-        <span className="new-medal" key={title}>
-          <Award size={16} />
-          点亮成就 · {title}
-        </span>
-      ))}
-      {gained.map((t) => (
-        <span key={t.id}>奖杯 · {t.title}</span>
-      ))}
-      {stock && (
-        <span className="batch-stock">
-          {stockInfo[stock].label}包剩余 {remaining} 包
-        </span>
-      )}
-    </div>
-  )
   return (
     <main
       inert={busy}
@@ -178,40 +168,176 @@ export function Reveal({
         'reveal' +
         (openedAll ? ' bulk-reveal' : '') +
         (cards.length >= 4 ? ' many-cards' : '') +
+        (cards.length >= 7 ? ' dense-cards' : '') +
         (cards.length > 5 ? ' two-rows' : '')
       }
     >
-      <div className="reveal-heading">
-        <div className="eyebrow">
-          <Sparkles size={16} />
-          {openedAll ? '已打开 ' + quantity + ' 包' : openedLabel + (quantity > 1 ? ' ×' + quantity : '')}
-          <span className="flip-count" aria-live="polite">
-            {openedAll ? '共 ' + batch.length + ' 张' : turned.size + ' / ' + batch.length}
-          </span>
-        </div>
-        <h1 aria-live="polite">{complete ? '新卡已收入图鉴' : '翻开你的音乐卡'}</h1>
-        {complete && featured ? (
-          <button className="album-link reveal-link" onClick={() => showAlbum(featured.album.albumId)}>
-            <Disc3 size={16} />《{featured.album.title}》 {featured.count}/{featured.album.trackCount}
-            {featured.complete ? ' · 已集齐' : featured.canChoose ? ' · 可自选 1 张' : ' · 查看专辑'}
-            <ChevronRight size={16} />
+      <div className="reveal-bar">
+        <div className="reveal-bar-top">
+          <button
+            className="reveal-back"
+            disabled={locked}
+            onClick={home}
+            aria-label={inRoom ? '返回收藏室' : '返回主页'}
+          >
+            <ChevronLeft size={18} />
+            <span>{inRoom ? '返回收藏室' : '返回主页'}</span>
           </button>
-        ) : (
-          <p>
-            {complete ? (
-              summary
-            ) : batch.length > 1 ? (
-              <>
-                点击任意一张，也可以按顺序翻开
-                <span className="next-card-key"> · 按 → 翻下一张</span>
-              </>
-            ) : (
-              '点击卡片，揭晓本次收藏'
+          <div className="reveal-title">
+            <span className="eyebrow">
+              <Sparkles size={14} />
+              {openedAll ? '已打开 ' + quantity + ' 包' : openedLabel + (quantity > 1 ? ' ×' + quantity : '')}
+            </span>
+            <span className="flip-count" aria-live="polite">
+              {openedAll ? '共 ' + batch.length + ' 张' : turned.size + ' / ' + batch.length}
+            </span>
+          </div>
+          {complete && (
+            <button
+              className={'reward-pill' + (hasMilestone ? ' has-milestone' : '')}
+              aria-expanded={noticeVisible}
+              aria-label="查看本次经验与成就提示"
+              onClick={() => {
+                if (noticeVisible) {
+                  setNoticeDismissed(true)
+                  setNoticePinned(false)
+                } else {
+                  setNoticePinned(true)
+                }
+              }}
+            >
+              <Sparkles size={13} />
+              <span>+{receipt.xp} XP</span>
+            </button>
+          )}
+        </div>
+        <div
+          key={complete ? 'result' : 'turn'}
+          className={repeatActions ? 'actions repeat-actions' : 'actions'}
+        >
+          {complete ? (
+            <>
+              <button className="secondary" disabled={locked} onClick={() => library('melody' in batch[0])}>
+                <BookOpen size={16} />
+                查看图鉴
+              </button>
+              {!repeatActions && (
+                <button className="cta" disabled={locked} onClick={home}>
+                  {inRoom ? '返回收藏室' : '返回主页'}
+                </button>
+              )}
+              {repeatOne && (
+                <button className="cta again-one" disabled={locked} onClick={() => repeat(1)}>
+                  <PackageOpen size={16} /> 再开一包
+                </button>
+              )}
+              {repeatAll && (
+                <button className="secondary again-many" disabled={locked} onClick={() => repeat('all')}>
+                  <Layers size={16} /> 打开所有包 <span>共 {total} 包</span>
+                </button>
+              )}
+              {market && (
+                <button className="cta to-supply" disabled={locked} onClick={supply}>
+                  <ShoppingBag size={16} /> 前往市场
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              {batch.length > 1 && (
+                <button
+                  className="secondary play-order"
+                  onClick={() => {
+                    if (!playing) step(next)
+                    setPlaying(!playing)
+                  }}
+                >
+                  {playing ? <Pause size={16} /> : <Play size={16} />}
+                  {playing ? '暂停翻开' : turned.size ? '继续翻开' : '顺序翻开'}
+                </button>
+              )}
+              <button
+                className="cta"
+                onClick={() => {
+                  setPlaying(false)
+                  turn(batch.map((_, i) => i))
+                }}
+              >
+                <Sparkles size={16} />
+                全部翻开
+              </button>
+            </>
+          )}
+        </div>
+        {(complete && featured) || pages > 1 ? (
+          <div className="reveal-subbar">
+            {complete && featured && (
+              <button className="album-link reveal-link" onClick={() => showAlbum(featured.album.albumId)}>
+                <Disc3 size={15} />《{featured.album.title}》 {featured.count}/{featured.album.trackCount}
+                {featured.complete ? ' · 已集齐' : featured.canChoose ? ' · 可自选 1 张' : ' · 查看专辑'}
+                <ChevronRight size={15} />
+              </button>
             )}
-          </p>
-        )}
+            {pages > 1 && (
+              <div className="record-pages" role="group" aria-label="开包结果分页">
+                <button disabled={locked || page === 1} onClick={() => setPage(page - 1)}>
+                  <ChevronLeft size={16} /> 上一页
+                </button>
+                <span aria-live="polite">
+                  {page} / {pages}
+                </span>
+                <button disabled={locked || page === pages} onClick={() => setPage(page + 1)}>
+                  下一页 <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
-      {openedAll && earned}
+
+      {noticeVisible && (
+        <aside className="reveal-toast-layer" aria-label="本次开包收获通知">
+          <div className="earned reveal-toast" role="status">
+            <div className="reveal-toast-head">
+              <span className="batch-summary">{summary || '新卡已收入图鉴'}</span>
+              <button
+                className="reveal-toast-close"
+                aria-label="关闭奖励提示"
+                onClick={() => {
+                  setNoticeDismissed(true)
+                  setNoticePinned(false)
+                }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="reveal-toast-items">
+              <span className="toast-xp">+{receipt.xp} XP</span>
+              {levelUps > 0 && (
+                <span className="toast-level">
+                  升至 Lv. {receipt.level} · 宝箱 +{levelUps}
+                </span>
+              )}
+              {stock && (
+                <span className="batch-stock">
+                  {stockInfo[stock].label}包剩余 {remaining} 包
+                </span>
+              )}
+              {gained.map((t) => (
+                <span className="new-trophy" key={t.id}>
+                  <Trophy size={13} /> 奖杯 · {t.title}
+                </span>
+              ))}
+              {receipt.achievements.map((title) => (
+                <span className="new-medal" key={title}>
+                  <Award size={14} /> 点亮成就 · {title}
+                </span>
+              ))}
+            </div>
+          </div>
+        </aside>
+      )}
+
       <div ref={deck} className={'dealt count-' + cards.length}>
         {cards.map((r, i) => {
           const id = start + i
@@ -226,10 +352,12 @@ export function Reveal({
               className="dealt-slot"
               key={id}
               style={
-                openedAll ? undefined : {
-                  '--deal-delay': i * 42 + 'ms',
-                  '--deal-angle': (i - (cards.length - 1) / 2) * 3 + 'deg',
-                } as CSSProperties
+                openedAll
+                  ? undefined
+                  : ({
+                      '--deal-delay': i * 42 + 'ms',
+                      '--deal-angle': (i - (cards.length - 1) / 2) * 3 + 'deg',
+                    } as CSSProperties)
               }
             >
               <div className="turn" data-front={front}>
@@ -247,7 +375,19 @@ export function Reveal({
                     <CardBack index={id} />
                   </button>
                 )}
-                <div className="face" aria-hidden={!front}>
+                <div
+                  className={'face' + (front && real ? ' face-clickable' : '')}
+                  aria-hidden={!front}
+                  onClick={
+                    front && real
+                      ? (e) => {
+                          if ((e.target as HTMLElement).closest('button')) return
+                          setPlaying(false)
+                          listen(r.record)
+                        }
+                      : undefined
+                  }
+                >
                   {real ? <Card record={r.record} rarity={r.rarity} /> : <MelodyCard melody={r.melody} />}
                   <button
                     className="like"
@@ -266,8 +406,9 @@ export function Reveal({
               <div className="card-receipt" onClickCapture={() => setPlaying(false)}>
                 {front && (
                   <>
-                    <span style={{ color: colors[r.rarity] }}>
-                      {r.rarity} · +{cardXP[r.rarity]} XP
+                    <span className="card-xp" style={{ color: colors[r.rarity] }}>
+                      <b>{r.rarity}</b>
+                      <small> · +{cardXP[r.rarity]} XP</small>
                     </span>
                     {real ? (
                       <button
@@ -275,7 +416,7 @@ export function Reveal({
                         onClick={() => listen(r.record)}
                         aria-label={'试听 ' + title + ' ' + r.record.version}
                       >
-                        <Headphones size={13} /> 试听
+                        <Headphones size={12} /> 试听
                       </button>
                     ) : (
                       <PlayMelody melody={r.melody} />
@@ -287,75 +428,9 @@ export function Reveal({
           )
         })}
       </div>
-      {pages > 1 && (
-        <div className="record-pages" role="group" aria-label="开包结果分页">
-          <button disabled={locked || page === 1} onClick={() => setPage(page - 1)}>
-            <ChevronLeft size={17} /> 上一页
-          </button>
-          <span aria-live="polite">{page} / {pages}</span>
-          <button disabled={locked || page === pages} onClick={() => setPage(page + 1)}>
-            下一页 <ChevronRight size={17} />
-          </button>
-        </div>
-      )}
-      {!openedAll && earned}
-      <div key={complete ? 'result' : 'turn'} className={repeatActions ? 'actions repeat-actions' : 'actions'}>
-        {complete ? (
-          <>
-            <button className="secondary" disabled={locked} onClick={() => library('melody' in batch[0])}>
-              <BookOpen size={18} />
-              查看图鉴
-            </button>
-            <button className={repeatActions ? 'secondary' : 'cta'} disabled={locked} onClick={home}>
-              {inRoom ? '返回收藏室' : '返回主页'}
-              <ArrowRight size={18} />
-            </button>
-            {repeatOne && (
-              <button className="cta again-one" disabled={locked} onClick={() => repeat(1)}>
-                <PackageOpen size={18} /> 再开一包
-              </button>
-            )}
-            {repeatAll && (
-              <button className="secondary again-many" disabled={locked} onClick={() => repeat('all')}>
-                <Layers size={18} /> 打开所有包 <span>共 {total} 包</span>
-              </button>
-            )}
-            {market && (
-              <button className="cta to-supply" disabled={locked} onClick={supply}>
-                <ShoppingBag size={18} /> 前往市场
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            {batch.length > 1 && (
-              <button
-                className="secondary play-order"
-                onClick={() => {
-                  if (!playing) step(next)
-                  setPlaying(!playing)
-                }}
-              >
-                {playing ? <Pause size={18} /> : <Play size={18} />}
-                {playing ? '暂停翻开' : turned.size ? '继续翻开' : '顺序翻开'}
-              </button>
-            )}
-            <button
-              className="cta"
-              onClick={() => {
-                setPlaying(false)
-                turn(batch.map((_, i) => i))
-              }}
-            >
-              <Sparkles size={19} />
-              全部翻开
-            </button>
-          </>
-        )}
-      </div>
       <div className="saved">
-        <CheckCircle2 size={15} />
-        已自动保存 {batch.length} 张新卡
+        <CheckCircle2 size={14} />
+        已自动保存 {batch.length} 张新卡{!complete && batch.length > 1 ? ' · 点击卡片翻开' : ''}
       </div>
     </main>
   )

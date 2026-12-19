@@ -74,6 +74,7 @@
 }
 .music-frame {
   margin-top: 14px;
+  width: 100%;
   overflow: hidden;
   border-radius: 12px;
 }
@@ -88,21 +89,6 @@
   .record-details .detail-info,
   .record-details .listening {
     max-width: 100%;
-  }
-  /* Keep the official player’s two controls together on narrow screens. */
-  @supports (transform: scale(tan(atan2(100cqw, 500px)))) {
-    .listening {
-      container-type: inline-size;
-    }
-    .music-frame {
-      height: 35cqw;
-    }
-    .music-frame iframe {
-      width: 500px;
-      max-width: none;
-      transform-origin: top left;
-      transform: scale(tan(atan2(100cqw, 500px)));
-    }
   }
   .record-details:has(iframe) .details {
     position: relative;
@@ -123,7 +109,7 @@
   .listening {
     margin-top: 14px;
     padding-top: 14px;
-    width: min(77vw, 315px);
+    width: 100%;
   }
   .listen-tools {
     gap: 6px;
@@ -142,9 +128,11 @@
   .record-details {
     padding-inline: 12px;
   }
-  .listening,
   .record-details .detail-info {
-    width: min(84vw, 340px);
+    width: min(86vw, 340px);
+  }
+  .listening {
+    width: 100%;
   }
   .record-details .detail-card {
     width: min(41vw, 20svh);
