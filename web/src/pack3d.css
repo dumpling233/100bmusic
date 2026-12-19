@@ -1,27 +1,39 @@
-/* 3D WebGL Foil Pack Stage & Interactive Reticle Backdrop (100B VTubers Tech + 100B Music Art) */
+/* 3D WebGL Foil Pack Stage, Dynamic Floor Shadow & 100B VTubers Exact Rail/Cutscene Choreography */
 .pack3d-btn {
   transform: none;
   cursor: grab;
   touch-action: none;
 }
 .pack3d-btn.is-dragging-spin,
-.pack3d-btn.is-dragging-tear {
+.pack3d-btn.is-dragging-tear,
+.pack3d-btn[data-grabbed='true'] {
   cursor: grabbing;
 }
 .pack3d-btn:not(.is-webgl) {
   transform: rotateZ(6deg) rotateX(var(--rx, 0)) rotateY(var(--ry, 0));
   touch-action: pan-y;
 }
-.pack3d-gl {
+.pack3d-gl-host {
   position: absolute;
   left: -24%;
   top: -18%;
   width: 148%;
   height: 136%;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+  filter: drop-shadow(4px 12px 10px #05051299);
+}
+.pack3d-btn[data-gl='ready'] .pack3d-gl-host {
+  opacity: 1;
+}
+.pack3d-gl {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
   display: block;
 }
-.pack3d-btn:not(.is-webgl) .pack3d-gl,
+.pack3d-btn:not(.is-webgl) .pack3d-gl-host,
 .pack3d-btn:not(.is-webgl) .pack3d-fx {
   display: none;
 }
@@ -37,20 +49,66 @@
 }
 .pack3d-seal-cue {
   position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 7.5%;
+  left: 9%;
+  right: 9%;
+  top: 6.4%;
   height: 2px;
   border-radius: 2px;
   pointer-events: none;
   opacity: 0;
-  background: linear-gradient(90deg, transparent, #fff, var(--tint, #d2b6ff), transparent);
-  box-shadow: 0 0 10px var(--tint, #d2b6ff);
-  transition: opacity 0.24s ease;
+  background: linear-gradient(90deg, transparent, #a8f8ff, #fff, var(--tint, #d2b6ff), transparent);
+  box-shadow: 0 0 12px var(--tint, #d2b6ff);
+  transition: opacity 0.22s ease;
 }
 .pack3d-btn.is-webgl:hover .pack3d-seal-cue,
 .pack3d-btn.is-dragging-tear .pack3d-seal-cue {
-  opacity: 0.72;
+  opacity: 0.78;
+}
+
+/* Dynamic elliptical contact shadow directly beneath the floating 3D pouch (100B VTubers lockstep!) */
+.pedestal-shadow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34%;
+  height: 44%;
+  margin-left: -17%;
+  margin-top: -22%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #04030ce6 0%, #060414a8 44%, transparent 74%);
+  filter: blur(5px);
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+/* Seamless luminous opening flash veil bridging 3D pouch snap -> Reveal emergence */
+.opening-veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  background: radial-gradient(
+    ellipse 58% 48% at 50% 42%,
+    rgba(255, 255, 255, 0.92),
+    color-mix(in srgb, var(--tint, #c5a8ff) 48%, transparent) 44%,
+    transparent 78%
+  );
+  opacity: 0;
+  animation: opening-veil-flash 640ms cubic-bezier(0.25, 0.85, 0.35, 1) forwards;
+}
+@keyframes opening-veil-flash {
+  0%, 42% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  78% {
+    opacity: 0.88;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0.42;
+    transform: scale(1.42);
+  }
 }
 
 /* 100B VTubers Stage Subtle Reticle Grid & Drifting Spotlights */
@@ -74,15 +132,20 @@
   position: absolute;
   inset: -12% 10% 4%;
   background:
-    conic-gradient(from 156deg at 32% 0%, transparent 0 14deg, color-mix(in srgb, var(--tint, #c5a8ff) 22%, transparent) 24deg, transparent 36deg),
-    conic-gradient(from 176deg at 68% 0%, transparent 0 12deg, color-mix(in srgb, var(--tint, #c5a8ff) 18%, transparent) 22deg, transparent 34deg);
+    conic-gradient(from 156deg at 32% 0%, transparent 0 14deg, color-mix(in srgb, var(--tint, #c5a8ff) 24%, transparent) 24deg, transparent 36deg),
+    conic-gradient(from 176deg at 68% 0%, transparent 0 12deg, color-mix(in srgb, var(--tint, #c5a8ff) 20%, transparent) 22deg, transparent 34deg);
   mask-image: linear-gradient(180deg, #000 10%, transparent 86%);
-  animation: spotlight-sway 7s ease-in-out infinite alternate;
-  opacity: 0.65;
+  animation: vt-rig-drift 7s ease-in-out infinite alternate;
+  opacity: 0.68;
+  transition: opacity 0.24s ease, filter 0.24s ease;
 }
-@keyframes spotlight-sway {
-  from { transform: translateX(-14px) skewX(-2deg); }
-  to { transform: translateX(14px) skewX(2deg); }
+.stage[data-opening='true'] .stage-reticle::after {
+  opacity: 1;
+  filter: brightness(1.45);
+}
+@keyframes vt-rig-drift {
+  from { transform: translateX(-16px) skewX(-2.2deg); }
+  to { transform: translateX(16px) skewX(2.2deg); }
 }
 .reticle-corner {
   position: absolute;
@@ -97,31 +160,68 @@
 .reticle-bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
 .reticle-br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
 
-/* Swaying mini-packs in inventory rail (100B VTubers style) */
+/* 100B VTubers Exact Inventory Rail: alternating --lean tilt, 6.5s sway, 190ms lift & glowing bottom pill */
+.stock-stage .pack-picker .mini {
+  transform: rotate(var(--lean, -3deg));
+  transition:
+    transform 190ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+.stock-stage .pack-picker .mini:is(:hover, :focus-visible, [aria-pressed='true']) {
+  transform: translateY(-3px) rotate(0deg);
+}
+.stock-stage .pack-picker .mini:active:not(:disabled) {
+  transform: translateY(1px) scale(0.95);
+}
+.stock-stage .pack-picker .mini::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 24px;
+  height: 3px;
+  margin-left: -12px;
+  border-radius: 999px;
+  background: var(--color, #9c8cff);
+  box-shadow: 0 0 10px var(--color, #9c8cff);
+  opacity: 0;
+  transform: scaleX(0.35);
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+.stock-stage .pack-picker .mini[aria-pressed='true']::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .stock-stage .pack-picker .mini img {
-    animation: mini-pack-sway 6.5s ease-in-out infinite;
-    animation-delay: calc(var(--slot-idx, 0) * -0.9s);
+    transform-origin: 50% 88%;
+    animation: vt-pack-sway 6.5s ease-in-out infinite;
+    animation-delay: calc(var(--slot-idx, 0) * -2.3s);
   }
   .stock-stage .pack-picker .mini:is(:hover, [aria-pressed='true']) img {
     animation-play-state: paused;
-    transform: translateY(-4px) rotate(0deg) scale(1.06);
+    transform: translateY(-3px) rotate(0deg) scale(1.06);
   }
 }
-@keyframes mini-pack-sway {
-  0%, 100% { transform: rotate(-4deg) translateY(0); }
-  50% { transform: rotate(3.5deg) translateY(-3px); }
+@keyframes vt-pack-sway {
+  0%, 100% { transform: rotate(-3.5deg) translateY(0); }
+  50% { transform: rotate(3.2deg) translateY(-2.5px); }
 }
 .stock-stage .pack-picker .mini.slot-pulse {
-  animation: slot-land-pulse 420ms cubic-bezier(0.2, 0.9, 0.25, 1);
+  animation: slot-land-pulse 460ms cubic-bezier(0.16, 0.88, 0.24, 1.12);
 }
 @keyframes slot-land-pulse {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.12); box-shadow: 0 0 18px color-mix(in srgb, var(--color) 55%, transparent); }
-  100% { transform: scale(1); }
+  0% { transform: scale(1) rotate(0deg); }
+  32% { transform: scale(1.16, 0.92) translateY(2px) rotate(0deg); box-shadow: 0 0 22px color-mix(in srgb, var(--color) 65%, transparent); }
+  68% { transform: scale(0.97, 1.06) translateY(-4px) rotate(0deg); }
+  100% { transform: scale(1) rotate(var(--lean, 0deg)); }
 }
 
 /* Full-viewport 3D WebGL Chest-Claim Flight Layer */
+.chest-fly-gl-host,
 .chest-fly-canvas {
   position: fixed;
   inset: 0;
@@ -132,7 +232,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage-reticle::after {
+  .stage-reticle::after,
+  .opening-veil {
     animation: none;
+  }
+  .stock-stage .pack-picker .mini {
+    transform: none;
   }
 }

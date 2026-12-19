@@ -29,6 +29,8 @@ import { MelodyDetails } from './Melodies'
 import { chime } from './sound'
 import { stopMelody } from './melody'
 import { useSession, recordingIndex, update, startSession, setSound, likeMelody } from './session'
+import { getCatalogMeta } from './catalogIndex'
+import { loadPackArtwork } from './packMesh3d'
 import type { Recording, Theme } from './library'
 import { marketClaimableCount, type Melody } from './game'
 import '@fontsource/space-grotesk/latin-500.css'
@@ -165,17 +167,25 @@ function App() {
   const [melodyDetail, setMelodyDetail] = useState<Melody | null>(null)
   const [lastMelody, setLastMelody] = useState<Melody | null>(null)
   const [detailOrigin, setDetailOrigin] = useState<DetailOrigin | null>(null)
-  useEffect(startSession, [])
+  useEffect(() => {
+    void loadPackArtwork()
+    return startSession()
+  }, [])
   useEffect(() => {
     if (!error || loadingError) return
     const id = window.setTimeout(() => update({ error: '' }), 4500)
     return () => window.clearTimeout(id)
   }, [error, loadingError])
   const items = useMemo(() => new Map(owned?.map((o) => [o.recordingId, o])), [owned])
-  const count = useMemo(
-    () => catalog.reduce((n, c) => n + Number(items.has(c.recordingId)), 0),
-    [catalog, items],
-  )
+  const count = useMemo(() => {
+    if (!catalog.length || !items.size) return 0
+    const { byId } = getCatalogMeta(catalog)
+    let n = 0
+    for (const id of items.keys()) {
+      if (byId.has(id)) n++
+    }
+    return n
+  }, [catalog, items])
   const progress = useMemo(() => getProgress(albums, items, rewards), [albums, items, rewards])
   const artworkAlbums = useMemo(() => indexRecordingAlbums(albums), [albums])
   const available = progress.find((p) => p.canChoose)

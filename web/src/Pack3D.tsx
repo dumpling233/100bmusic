@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import {
+  acquirePackRenderer,
+  getLoadedPackArtwork,
   loadPackArtwork,
   mat4Model,
   mat4Perspective,
-  PackWebGLRenderer,
+  releasePackRenderer,
+  type PackWebGLRenderer,
   type PackVisualSpec,
 } from './packMesh3d'
 import './pack3d.css'
@@ -17,6 +20,16 @@ type Particle = {
   maxLife: number
   size: number
   sparkle: boolean
+  tintMix: number
+}
+
+type ShockRing = {
+  x: number
+  y: number
+  life: number
+  maxLife: number
+  maxRadius: number
+  color: string
 }
 
 type Props = {
@@ -24,33 +37,56 @@ type Props = {
   busy: boolean
   disabled: boolean
   ariaLabel: string
+  switchSeq?: number
+  switchDir?: -1 | 1
+  onPose?: (lift: number, yaw: number, openAnim: number) => void
   onOpen: () => void
 }
 
 const TEAR_THRESHOLD_PX = 55
 
-export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
-  const glCanvasRef = useRef<HTMLCanvasElement>(null)
+export function Pack3D({
+  spec,
+  busy,
+  disabled,
+  ariaLabel,
+  switchSeq = 0,
+  switchDir = 1,
+  onPose,
+  onOpen,
+}: Props) {
+  const glHostRef = useRef<HTMLDivElement>(null)
   const fxCanvasRef = useRef<HTMLCanvasElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
   const [webglReady, setWebglReady] = useState(false)
   const [dragging, setDragging] = useState<'none' | 'spin' | 'tear'>('none')
+  const [grabbed, setGrabbed] = useState(false)
 
   const specRef = useRef(spec)
   specRef.current = spec
   const busyRef = useRef(busy)
   busyRef.current = busy
+  const poseRef = useRef(onPose)
+  poseRef.current = onPose
 
   // Continuous physics state stored in ref for 60fps zero-re-render animation loop
   const phys = useRef({
     yaw: 0,
     pitch: 0,
+    roll: 0,
     targetYaw: 0,
     targetPitch: 0,
     vyaw: 0,
     vpitch: 0,
+    lastDragX: 0,
+    lastDragY: 0,
+    lastDragTs: 0,
     hoverX: 0,
     hoverY: 0,
+    grabWeight: 0, // 0..1 tactile pickup lift when pressed
+    popScale: 1,
+    vScale: 0,
+    flash: 0,
     tear: 0,
     targetTear: 0,
     tearDir: 1,
@@ -58,7 +94,9 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     openStartedAt: 0,
     mode: 'idle' as 'idle' | 'spin' | 'tear',
     particles: [] as Particle[],
-    artwork: null as HTMLImageElement | null,
+    rings: [] as ShockRing[],
+    artwork: getLoadedPackArtwork() as HTMLImageElement | null,
+    fxDirty: false,
   })
 
   const drag = useRef<{
@@ -70,30 +108,71 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     startPitch: number
   } | null>(null)
   const dragged = useRef(false)
+  const prevSwitchSeq = useRef(switchSeq)
 
-  // Trigger open launch animation & radial burst when `busy` flips true
+  // Physical 3D twist-pop & chrome flash sweep when switching packs on the persistent canvas
+  useEffect(() => {
+    if (switchSeq === prevSwitchSeq.current) return
+    prevSwitchSeq.current = switchSeq
+    const p = phys.current
+    if (busyRef.current) return
+    const dir = switchDir >= 0 ? 1 : -1
+    p.vyaw = dir * 6.4
+    p.vpitch = -0.95
+    p.popScale = 0.905
+    p.vScale = 2.75
+    p.flash = 1.0
+    p.tear = 0
+    p.targetTear = 0
+    p.mode = 'idle'
+    // Delicate swap shimmer particles around pack rim
+    for (let i = 0; i < 10; i++) {
+      const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.4
+      const spd = 45 + Math.random() * 75
+      p.particles.push({
+        x: 0.5 + Math.cos(ang) * 0.16,
+        y: 0.5 + Math.sin(ang) * 0.2,
+        vx: Math.cos(ang) * spd + dir * 28,
+        vy: Math.sin(ang) * spd - 20,
+        life: 0,
+        maxLife: 0.28 + Math.random() * 0.18,
+        size: 1.6 + Math.random() * 2.2,
+        sparkle: true,
+        tintMix: 0.5,
+      })
+    }
+  }, [switchSeq, switchDir, spec.key])
+
+  // Trigger 100B VTubers opening cutscene (shockwave ring + horizontal slice + vt-snap-pack eruption)
   useEffect(() => {
     const p = phys.current
     if (busy) {
       p.openStartedAt = performance.now()
       p.targetTear = 1
       p.targetYaw = 0
-      p.targetPitch = -0.06
-      // Spawn dramatic celebratory foil burst particles from the top tear seam
+      p.targetPitch = -0.05
+      p.flash = 1.0
       const cx = 0.5
-      const cy = 0.27
-      for (let i = 0; i < 42; i++) {
-        const ang = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.35
-        const speed = 110 + Math.random() * 240
+      const cy = 0.255
+      // Expanding shockwave rings right at top perforation seal
+      p.rings.push(
+        { x: cx, y: cy, life: 0, maxLife: 0.42, maxRadius: 0.36, color: '#ffffff' },
+        { x: cx, y: cy, life: -0.06, maxLife: 0.52, maxRadius: 0.46, color: specRef.current.tint },
+      )
+      // Dramatic celebratory diamond star & foil shard eruption
+      for (let i = 0; i < 48; i++) {
+        const ang = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.32
+        const speed = 115 + Math.random() * 265
         p.particles.push({
-          x: cx + (Math.random() - 0.5) * 0.28,
-          y: cy + (Math.random() - 0.5) * 0.04,
+          x: cx + (Math.random() - 0.5) * 0.26,
+          y: cy + (Math.random() - 0.5) * 0.035,
           vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed - 65,
+          vy: Math.sin(ang) * speed - 82,
           life: 0,
-          maxLife: 0.38 + Math.random() * 0.36,
-          size: 2 + Math.random() * 4.5,
-          sparkle: i % 2 === 0,
+          maxLife: 0.38 + Math.random() * 0.34,
+          size: 2.0 + Math.random() * 4.6,
+          sparkle: i % 3 !== 2,
+          tintMix: i % 2 === 0 ? 0.15 : 0.85,
         })
       }
     } else {
@@ -103,18 +182,22 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
       p.targetTear = 0
       p.mode = 'idle'
     }
-  }, [busy, spec.key])
+  }, [busy])
 
-  // WebGL & 2D Particle Loop
+  // Persistent Pooled WebGL & Zero-Layout-Thrash ResizeObserver 60fps Loop
   useEffect(() => {
-    const glCanvas = glCanvasRef.current
+    const glHost = glHostRef.current
     const fxCanvas = fxCanvasRef.current
-    if (!glCanvas || !fxCanvas) return
+    if (!glHost || !fxCanvas) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
 
     let renderer: PackWebGLRenderer | null = null
+    let glCanvas: HTMLCanvasElement | null = null
     try {
-      renderer = new PackWebGLRenderer(glCanvas)
+      const pooled = acquirePackRenderer('stage', 'pack3d-gl')
+      renderer = pooled.renderer
+      glCanvas = pooled.canvas
+      glHost.replaceChildren(glCanvas)
       setWebglReady(true)
     } catch {
       setWebglReady(false)
@@ -122,13 +205,45 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     }
 
     let alive = true
-    void loadPackArtwork().then((img) => {
-      if (alive) phys.current.artwork = img
-    })
+    if (!phys.current.artwork) {
+      void loadPackArtwork().then((img) => {
+        if (alive && img) {
+          phys.current.artwork = img
+          renderer?.syncArtwork(img)
+        }
+      })
+    }
+
+    // Measure canvases ONLY via ResizeObserver (zero getBoundingClientRect inside rAF!)
+    const glSize = { w: 420, h: 580 }
+    const fxSize = { w: 540, h: 680, cssW: 270, cssH: 340 }
+    const syncSizes = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const gr = glHost.getBoundingClientRect()
+      if (gr.width > 1 && gr.height > 1) {
+        glSize.w = Math.max(2, Math.round(gr.width * dpr))
+        glSize.h = Math.max(2, Math.round(gr.height * dpr))
+      }
+      const fr = fxCanvas.getBoundingClientRect()
+      if (fr.width > 1 && fr.height > 1) {
+        fxSize.cssW = fr.width
+        fxSize.cssH = fr.height
+        fxSize.w = Math.max(2, Math.round(fr.width * dpr))
+        fxSize.h = Math.max(2, Math.round(fr.height * dpr))
+      }
+    }
+    syncSizes()
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(syncSizes)
+      ro.observe(glHost)
+      ro.observe(fxCanvas)
+    }
 
     const fxCtx = fxCanvas.getContext('2d')
     let raf = 0
     let lastTs = performance.now()
+    let floatPhase = 0
 
     const render = (ts: number) => {
       if (!alive || !renderer) return
@@ -137,164 +252,258 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
       lastTs = ts
       const timeSec = ts * 0.001
       const p = phys.current
+      const isBusy = busyRef.current
+      const isPressed = p.mode !== 'idle'
 
-      // Resize canvases crisply to devicePixelRatio
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const rect = glCanvas.getBoundingClientRect()
-      const w = Math.max(2, Math.round(rect.width * dpr))
-      const h = Math.max(2, Math.round(rect.height * dpr))
+      // Pause idle float phase seamlessly when user grabs the pack (matches 100B VTubers active:animation-play-state:paused!)
+      if (!isPressed && !isBusy) {
+        floatPhase += dt
+      }
 
-      // Spring-damper physics for rotation (feels weighty & crisp like 100B VTubers!)
+      // Smooth grab pickup lift & switch recoil pop spring
+      const targetGrab = isPressed && !isBusy ? 1 : 0
+      p.grabWeight += (targetGrab - p.grabWeight) * Math.min(1, dt * 16)
+      p.vScale += ((1 - p.popScale) * 210 - p.vScale * 14.5) * dt
+      p.popScale += p.vScale * dt
+      if (p.flash > 0.002) p.flash = Math.max(0, p.flash - dt * 2.5)
+      else p.flash = 0
+
+      // Spring-damper 3D rotation physics with live momentum preservation!
       if (p.mode === 'spin') {
-        // Track user's finger directly with responsive smoothing
-        p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 18)
-        p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 18)
-        p.vyaw = 0
-        p.vpitch = 0
+        p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 20)
+        p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 20)
+        // Gently dampen idle velocity while holding still
+        if (ts - p.lastDragTs > 45) {
+          p.vyaw *= Math.pow(0.05, dt)
+          p.vpitch *= Math.pow(0.05, dt)
+        }
       } else {
-        // Under-damped spring back to gentle hover/idle pose
-        const stiffness = 130
-        const damping = 14
-        const restYaw = p.mode === 'tear' ? p.tearDir * p.tear * 0.14 : p.hoverX * 0.24 + Math.sin(timeSec * 1.15) * 0.085
-        const restPitch = p.mode === 'tear' ? -0.05 : -p.hoverY * 0.16 + Math.cos(timeSec * 0.92) * 0.045
+        // Under-damped spring back to natural upright buoyant hover/idle pose
+        const stiffness = 152
+        const damping = 10.8
+        const idleYaw =
+          Math.sin((floatPhase * Math.PI * 2) / 5.4) * 0.072 +
+          Math.sin((floatPhase * Math.PI * 2) / 8.7) * 0.028
+        const idlePitch =
+          Math.cos((floatPhase * Math.PI * 2) / 4.6) * 0.038 +
+          Math.sin((floatPhase * Math.PI * 2) / 7.3) * 0.016
+        const restYaw = isBusy
+          ? 0
+          : p.mode === 'tear'
+            ? p.tearDir * p.tear * 0.16
+            : p.hoverX * 0.28 + idleYaw
+        const restPitch = isBusy
+          ? -0.04
+          : p.mode === 'tear'
+            ? -0.06
+            : -p.hoverY * 0.18 + idlePitch
         p.vyaw += ((restYaw - p.yaw) * stiffness - p.vyaw * damping) * dt
         p.vpitch += ((restPitch - p.pitch) * stiffness - p.vpitch * damping) * dt
         p.yaw += p.vyaw * dt
         p.pitch += p.vpitch * dt
       }
 
-      // Smooth tear progress
-      p.tear += (p.targetTear - p.tear) * Math.min(1, dt * 20)
+      // Smooth progressive top-seal tear (snaps back elastically on release!)
+      const tearSpeed = p.targetTear > p.tear ? 22 : 16
+      p.tear += (p.targetTear - p.tear) * Math.min(1, dt * tearSpeed)
+      if (p.targetTear === 0 && p.tear < 0.002) p.tear = 0
 
-      // Open launch progression
+      // Opening launch progression (0..640ms, aligned with 660ms cutscene handoff)
       let alpha = 1
-      if (busyRef.current && p.openStartedAt > 0) {
-        p.openAnim = Math.min(1, (ts - p.openStartedAt) / 560)
-        if (p.openAnim > 0.65) {
-          alpha = Math.max(0, 1 - (p.openAnim - 0.65) / 0.35)
+      if (isBusy && p.openStartedAt > 0) {
+        p.openAnim = Math.min(1, (ts - p.openStartedAt) / 600)
+        if (p.openAnim > 0.72) {
+          alpha = Math.max(0, 1 - (p.openAnim - 0.72) / 0.28)
         }
       }
 
-      // Gentle 3.4s idle floating bob + subtle tilt roll
-      const idleFloat = p.mode === 'idle' && !busyRef.current ? Math.sin((timeSec * Math.PI * 2) / 3.4) * 0.035 : 0
-      const roll = p.mode === 'idle' ? 0.06 + Math.sin(timeSec * 0.85) * 0.025 : p.mode === 'tear' ? -p.tearDir * p.tear * 0.05 : 0.02
+      // 100B VTubers exact 3.4s buoyant levitation + subtle organic roll
+      const floatCycle = Math.sin((floatPhase * Math.PI * 2) / 3.4)
+      const idleFloat = isBusy ? 0 : floatCycle * 0.042 * (1 - p.grabWeight * 0.65)
+      const targetRoll = isBusy
+        ? -p.tearDir * 0.04
+        : p.mode === 'tear'
+          ? -p.tearDir * p.tear * 0.065
+          : p.mode === 'spin'
+            ? -Math.sin(p.yaw) * 0.04
+            : Math.sin((floatPhase * Math.PI * 2) / 6.8) * 0.026 + p.hoverX * 0.035
+      p.roll += (targetRoll - p.roll) * Math.min(1, dt * 12)
 
-      // Spawn glowing sparks along tear seam while actively tearing
-      if (p.mode === 'tear' && p.tear > 0.08 && Math.random() < 0.75) {
-        const seamX = p.tearDir >= 0 ? 0.32 + p.tear * 0.36 : 0.68 - p.tear * 0.36
+      // Drive live elliptical floor shadow on pedestal in exact lockstep with 3D pouch!
+      poseRef.current?.(floatCycle, p.yaw, p.openAnim)
+
+      // Spawn glowing cyan-gold sparks along tear point while actively ripping top crimp
+      if (p.mode === 'tear' && p.tear > 0.06 && Math.random() < 0.82) {
+        const seamX = p.tearDir >= 0 ? 0.31 + p.tear * 0.38 : 0.69 - p.tear * 0.38
         p.particles.push({
-          x: seamX + (Math.random() - 0.5) * 0.04,
-          y: 0.28 + (Math.random() - 0.5) * 0.02,
-          vx: (Math.random() - 0.5) * 90 + p.tearDir * 45,
-          vy: -40 - Math.random() * 110,
+          x: seamX + (Math.random() - 0.5) * 0.035,
+          y: 0.255 + (Math.random() - 0.5) * 0.02,
+          vx: (Math.random() - 0.5) * 105 + p.tearDir * 55,
+          vy: -52 - Math.random() * 125,
           life: 0,
           maxLife: 0.32 + Math.random() * 0.24,
-          size: 1.8 + Math.random() * 3.2,
+          size: 1.8 + Math.random() * 3.4,
           sparkle: true,
+          tintMix: Math.random() < 0.5 ? 0.1 : 0.75,
         })
       }
 
-      // Draw 3D Foil Pack
+      // Draw 3D WebGL Foil Pouch
+      const w = glSize.w
+      const h = glSize.h
       const proj = mat4Perspective((34 * Math.PI) / 180, w / h, 0.1, 20)
-      const model = mat4Model(0, idleFloat, -3.55, p.pitch, p.yaw, roll, 1.0)
+      const zPos = -3.55 + p.grabWeight * 0.16
+      const scale = p.popScale * (1 + p.grabWeight * 0.022)
+      const model = mat4Model(0, idleFloat, zPos, p.pitch, p.yaw, p.roll, scale)
       renderer.beginFrame(w, h)
       renderer.drawPack({
         proj,
         model,
         spec: specRef.current,
         artwork: p.artwork,
-        pointerX: p.hoverX + Math.sin(p.yaw) * 0.65,
-        pointerY: p.hoverY + Math.sin(p.pitch) * 0.65,
+        pointerX: p.hoverX + Math.sin(p.yaw) * 0.72,
+        pointerY: p.hoverY + Math.sin(p.pitch) * 0.68,
         time: timeSec,
         tear: p.tear,
         tearDir: p.tearDir,
         openAnim: p.openAnim,
+        flash: p.flash,
         alpha,
       })
 
-      // Draw 2D Light Rays & Sparkle Particles Canvas
-      if (fxCtx) {
-        const fxRect = fxCanvas.getBoundingClientRect()
-        const fw = Math.max(2, Math.round(fxRect.width * dpr))
-        const fh = Math.max(2, Math.round(fxRect.height * dpr))
+      // Idle-skip 2D FX canvas completely when no tear/cutscene/particles/rings are active!
+      const hasFx =
+        p.tear > 0.005 || p.openAnim > 0 || p.particles.length > 0 || p.rings.length > 0
+      if (fxCtx && (hasFx || p.fxDirty)) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        const fw = fxSize.w
+        const fh = fxSize.h
         if (fxCanvas.width !== fw || fxCanvas.height !== fh) {
           fxCanvas.width = fw
           fxCanvas.height = fh
         }
         fxCtx.clearRect(0, 0, fw, fh)
+        p.fxDirty = hasFx
 
-        // Glowing tear-seam light flare
-        const flare = Math.max(p.tear, p.openAnim > 0 ? Math.sin(p.openAnim * Math.PI) * 1.45 : 0)
-        if (flare > 0.04) {
+        if (hasFx) {
           const sx = fw * 0.5
-          const sy = fh * 0.27
-          const radius = fw * (0.14 + flare * 0.28)
-          const g = fxCtx.createRadialGradient(sx, sy, 2, sx, sy, radius)
-          g.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.95, flare * 0.82)})`)
-          g.addColorStop(0.32, `${specRef.current.tint}99`)
-          g.addColorStop(1, 'rgba(255,255,255,0)')
-          fxCtx.fillStyle = g
-          fxCtx.beginPath()
-          fxCtx.arc(sx, sy, radius, 0, Math.PI * 2)
-          fxCtx.fill()
+          const sy = fh * 0.255
 
-          // Volumetric light rays shooting out of opening tear seam
-          fxCtx.save()
-          fxCtx.translate(sx, sy)
-          const rayCount = p.openAnim > 0 ? 14 : 7
-          for (let i = 0; i < rayCount; i++) {
-            const ang = -Math.PI + (Math.PI * (i + 0.5)) / rayCount + Math.sin(timeSec * 3 + i) * 0.08
-            const len = fw * (0.14 + flare * 0.24) * (0.7 + 0.3 * Math.sin(i * 2.3))
-            const rg = fxCtx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len)
-            rg.addColorStop(0, `rgba(255,255,255,${Math.min(0.85, flare * 0.7)})`)
-            rg.addColorStop(0.55, `${specRef.current.tint}66`)
-            rg.addColorStop(1, 'rgba(255,255,255,0)')
-            fxCtx.strokeStyle = rg
-            fxCtx.lineWidth = (2 + flare * 3) * dpr
-            fxCtx.lineCap = 'round'
+          // 1) Expanding shockwave rings on open trigger
+          for (let i = p.rings.length - 1; i >= 0; i--) {
+            const ring = p.rings[i]
+            ring.life += dt
+            if (ring.life >= ring.maxLife) {
+              p.rings.splice(i, 1)
+              continue
+            }
+            if (ring.life < 0) continue
+            const progress = ring.life / ring.maxLife
+            const eased = 1 - Math.pow(1 - progress, 3)
+            const rad = fw * (0.04 + ring.maxRadius * eased)
+            fxCtx.save()
+            fxCtx.globalAlpha = Math.max(0, (1 - progress) * 0.85)
+            fxCtx.strokeStyle = ring.color
+            fxCtx.lineWidth = (3.5 - 2.5 * progress) * dpr
             fxCtx.beginPath()
-            fxCtx.moveTo(0, 0)
-            fxCtx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len)
+            fxCtx.arc(ring.x * fw, ring.y * fh, rad, 0, Math.PI * 2)
             fxCtx.stroke()
+            fxCtx.restore()
           }
-          fxCtx.restore()
-        }
 
-        // Update & render sparkle particles
-        const nextParticles: Particle[] = []
-        for (const pt of p.particles) {
-          pt.life += dt
-          if (pt.life >= pt.maxLife) continue
-          pt.x += (pt.vx * dt) / Math.max(120, fxRect.width)
-          pt.y += (pt.vy * dt) / Math.max(120, fxRect.height)
-          pt.vy += 180 * dt // soft gravity
-          const t = 1 - pt.life / pt.maxLife
-          const px = pt.x * fw
-          const py = pt.y * fh
-          const sz = pt.size * dpr * (0.4 + 0.6 * t)
+          // 2) Horizontal energy tear slit + upward volumetric god-rays
+          const flare = Math.max(
+            p.tear,
+            p.openAnim > 0 ? Math.sin(Math.min(1, p.openAnim * 1.15) * Math.PI) * 1.65 : 0,
+          )
+          if (flare > 0.03) {
+            // Core luminous halo
+            const radius = fw * (0.14 + flare * 0.29)
+            const g = fxCtx.createRadialGradient(sx, sy, 2, sx, sy, radius)
+            g.addColorStop(0, `rgba(255, 255, 255, ${Math.min(0.98, flare * 0.86)})`)
+            g.addColorStop(0.28, `${specRef.current.tint}bb`)
+            g.addColorStop(1, 'rgba(255,255,255,0)')
+            fxCtx.fillStyle = g
+            fxCtx.beginPath()
+            fxCtx.arc(sx, sy, radius, 0, Math.PI * 2)
+            fxCtx.fill()
 
-          fxCtx.save()
-          fxCtx.globalAlpha = Math.min(1, t * 1.4)
-          fxCtx.fillStyle = pt.sparkle ? '#ffffff' : specRef.current.tint
-          if (pt.sparkle) {
-            // 4-point diamond star glint
-            fxCtx.translate(px, py)
+            // Crisp cyan-white jagged light slice across perforation
+            const slitHalf = fw * (0.12 + Math.min(1, flare) * 0.16)
+            const sg = fxCtx.createLinearGradient(sx - slitHalf, sy, sx + slitHalf, sy)
+            sg.addColorStop(0, 'rgba(255,255,255,0)')
+            sg.addColorStop(0.25, '#a8f8ff')
+            sg.addColorStop(0.5, '#ffffff')
+            sg.addColorStop(0.75, '#a8f8ff')
+            sg.addColorStop(1, 'rgba(255,255,255,0)')
+            fxCtx.save()
+            fxCtx.globalAlpha = Math.min(1, flare * 0.95)
+            fxCtx.strokeStyle = sg
+            fxCtx.lineWidth = (2.2 + flare * 2.6) * dpr
             fxCtx.beginPath()
-            fxCtx.moveTo(0, -sz * 2.1)
-            fxCtx.quadraticCurveTo(sz * 0.25, -sz * 0.25, sz * 1.8, 0)
-            fxCtx.quadraticCurveTo(sz * 0.25, sz * 0.25, 0, sz * 2.1)
-            fxCtx.quadraticCurveTo(-sz * 0.25, sz * 0.25, -sz * 1.8, 0)
-            fxCtx.quadraticCurveTo(-sz * 0.25, -sz * 0.25, 0, -sz * 2.1)
-            fxCtx.fill()
-          } else {
-            fxCtx.beginPath()
-            fxCtx.arc(px, py, sz, 0, Math.PI * 2)
-            fxCtx.fill()
+            fxCtx.moveTo(sx - slitHalf, sy)
+            fxCtx.lineTo(sx + slitHalf, sy)
+            fxCtx.stroke()
+            fxCtx.restore()
+
+            // Upward volumetric light rays erupting from torn foil mouth
+            fxCtx.save()
+            fxCtx.translate(sx, sy)
+            const rayCount = p.openAnim > 0 ? 16 : 8
+            for (let i = 0; i < rayCount; i++) {
+              const ang =
+                -Math.PI + (Math.PI * (i + 0.5)) / rayCount + Math.sin(timeSec * 3.4 + i) * 0.07
+              const len = fw * (0.15 + flare * 0.27) * (0.68 + 0.32 * Math.sin(i * 2.4))
+              const rg = fxCtx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len)
+              rg.addColorStop(0, `rgba(255,255,255,${Math.min(0.9, flare * 0.72)})`)
+              rg.addColorStop(0.52, `${specRef.current.tint}77`)
+              rg.addColorStop(1, 'rgba(255,255,255,0)')
+              fxCtx.strokeStyle = rg
+              fxCtx.lineWidth = (2.2 + flare * 3.1) * dpr
+              fxCtx.lineCap = 'round'
+              fxCtx.beginPath()
+              fxCtx.moveTo(0, 0)
+              fxCtx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len)
+              fxCtx.stroke()
+            }
+            fxCtx.restore()
           }
-          fxCtx.restore()
-          nextParticles.push(pt)
+
+          // 3) Diamond star sparkles & foil embers
+          const nextParticles: Particle[] = []
+          for (const pt of p.particles) {
+            pt.life += dt
+            if (pt.life >= pt.maxLife) continue
+            pt.x += (pt.vx * dt) / Math.max(120, fxSize.cssW)
+            pt.y += (pt.vy * dt) / Math.max(120, fxSize.cssH)
+            pt.vy += 175 * dt
+            const t = 1 - pt.life / pt.maxLife
+            const px = pt.x * fw
+            const py = pt.y * fh
+            const sz = pt.size * dpr * (0.4 + 0.6 * t)
+
+            fxCtx.save()
+            fxCtx.globalAlpha = Math.min(1, t * 1.4)
+            fxCtx.fillStyle = pt.tintMix < 0.4 ? '#ffffff' : specRef.current.tint
+            if (pt.sparkle) {
+              fxCtx.translate(px, py)
+              fxCtx.beginPath()
+              fxCtx.moveTo(0, -sz * 2.2)
+              fxCtx.quadraticCurveTo(sz * 0.24, -sz * 0.24, sz * 1.85, 0)
+              fxCtx.quadraticCurveTo(sz * 0.24, sz * 0.24, 0, sz * 2.2)
+              fxCtx.quadraticCurveTo(-sz * 0.24, sz * 0.24, -sz * 1.85, 0)
+              fxCtx.quadraticCurveTo(-sz * 0.24, -sz * 0.24, 0, -sz * 2.2)
+              fxCtx.fill()
+            } else {
+              fxCtx.beginPath()
+              fxCtx.arc(px, py, sz, 0, Math.PI * 2)
+              fxCtx.fill()
+            }
+            fxCtx.restore()
+            nextParticles.push(pt)
+          }
+          p.particles = nextParticles
         }
-        p.particles = nextParticles
       }
     }
 
@@ -302,7 +511,8 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     return () => {
       alive = false
       cancelAnimationFrame(raf)
-      renderer?.dispose()
+      ro?.disconnect()
+      releasePackRenderer('stage')
     }
   }, [])
 
@@ -310,7 +520,7 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     if (e.button !== 0 || !e.isPrimary || busy || disabled) return
     const rect = e.currentTarget.getBoundingClientRect()
     const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0
-    // Top 34% (or jsdom fallback where height === 0) activates direct foil top-seal tear; body drag activates 3D spin inspect!
+    // Top 34% (or jsdom fallback where height === 0) activates progressive foil top-seal tear; body drag activates 3D momentum spin!
     const mode: 'tear' | 'spin' = !webglReady || relY <= 0.34 ? 'tear' : 'spin'
     drag.current = {
       id: e.pointerId,
@@ -322,7 +532,11 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     }
     dragged.current = false
     phys.current.mode = mode
+    phys.current.lastDragX = e.clientX
+    phys.current.lastDragY = e.clientY
+    phys.current.lastDragTs = performance.now()
     setDragging(mode)
+    setGrabbed(true)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
@@ -341,7 +555,8 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
       if (Math.abs(dx) > 7 || Math.abs(dy) > 7) dragged.current = true
 
       if (drag.current.mode === 'tear') {
-        const threshold = rect.width > 0 ? Math.max(TEAR_THRESHOLD_PX, rect.width * 0.34) : TEAR_THRESHOLD_PX
+        const threshold =
+          rect.width > 0 ? Math.max(TEAR_THRESHOLD_PX, rect.width * 0.34) : TEAR_THRESHOLD_PX
         const amount = Math.abs(dx) > Math.abs(dy) ? Math.min(1, Math.abs(dx) / threshold) : 0
         phys.current.targetTear = amount
         phys.current.tearDir = dx < 0 ? -1 : 1
@@ -350,14 +565,28 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
         if (amount >= 1) {
           drag.current = null
           setDragging('none')
+          setGrabbed(false)
           onOpen()
         }
       } else {
-        // 3D free spin around Y-axis (±172 deg) + pitch (±26 deg)
-        const maxYaw = (172 * Math.PI) / 180
-        const maxPitch = (26 * Math.PI) / 180
-        phys.current.targetYaw = Math.max(-maxYaw, Math.min(maxYaw, drag.current.startYaw + dx * 0.0145))
-        phys.current.targetPitch = Math.max(-maxPitch, Math.min(maxPitch, drag.current.startPitch + dy * 0.006))
+        // Track instantaneous angular velocity so releasing carries genuine inertial spin!
+        const now = performance.now()
+        const stepDt = Math.max(0.008, (now - phys.current.lastDragTs) / 1000)
+        const stepDx = e.clientX - phys.current.lastDragX
+        const stepDy = e.clientY - phys.current.lastDragY
+        phys.current.lastDragX = e.clientX
+        phys.current.lastDragY = e.clientY
+        phys.current.lastDragTs = now
+
+        const rawVyaw = (stepDx * 0.0155) / stepDt
+        const rawVpitch = (stepDy * 0.0065) / stepDt
+        phys.current.vyaw = Math.max(-16, Math.min(16, phys.current.vyaw * 0.45 + rawVyaw * 0.55))
+        phys.current.vpitch = Math.max(-7, Math.min(7, phys.current.vpitch * 0.45 + rawVpitch * 0.55))
+
+        const maxYaw = (178 * Math.PI) / 180
+        const maxPitch = (28 * Math.PI) / 180
+        phys.current.targetYaw = Math.max(-maxYaw, Math.min(maxYaw, drag.current.startYaw + dx * 0.0155))
+        phys.current.targetPitch = Math.max(-maxPitch, Math.min(maxPitch, drag.current.startPitch + dy * 0.0065))
       }
       return
     }
@@ -378,6 +607,7 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     const dy = Math.abs(e.clientY - active.startY)
     drag.current = null
     setDragging('none')
+    setGrabbed(false)
     phys.current.mode = 'idle'
     e.currentTarget.style.removeProperty('--pull')
     e.currentTarget.style.removeProperty('--side')
@@ -391,7 +621,8 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
     if (dx > 7 || dy > 7) dragged.current = true
     if (active.mode === 'tear') {
       const rect = e.currentTarget.getBoundingClientRect()
-      const threshold = rect.width > 0 ? Math.max(TEAR_THRESHOLD_PX, rect.width * 0.34) : TEAR_THRESHOLD_PX
+      const threshold =
+        rect.width > 0 ? Math.max(TEAR_THRESHOLD_PX, rect.width * 0.34) : TEAR_THRESHOLD_PX
       if (dx >= threshold && dx > dy) {
         onOpen()
       } else {
@@ -403,6 +634,8 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
   return (
     <button
       ref={btnRef}
+      data-gl={webglReady ? 'ready' : 'fallback'}
+      data-grabbed={grabbed ? 'true' : undefined}
       className={
         'foil pack3d-btn' +
         (webglReady ? ' is-webgl' : '') +
@@ -426,7 +659,7 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
       onLostPointerCapture={(e) => finishDrag(e, true)}
       onPointerUp={(e) => finishDrag(e, false)}
     >
-      <canvas ref={glCanvasRef} className="pack3d-gl" aria-hidden="true" />
+      <div ref={glHostRef} className="pack3d-gl-host" aria-hidden="true" />
       <canvas ref={fxCanvasRef} className="pack3d-fx" aria-hidden="true" />
       {!webglReady && (
         <span className="wrapper">
@@ -441,7 +674,11 @@ export function Pack3D({ spec, busy, disabled, ariaLabel, onOpen }: Props) {
         </span>
       )}
       {webglReady && !busy && !disabled && (
-        <span className="pack3d-seal-cue" aria-hidden="true" style={{ '--tint': spec.tint } as CSSProperties} />
+        <span
+          className="pack3d-seal-cue"
+          aria-hidden="true"
+          style={{ '--tint': spec.tint } as CSSProperties}
+        />
       )}
     </button>
   )

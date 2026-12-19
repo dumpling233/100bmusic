@@ -5,10 +5,11 @@ export type Release =
   | (Pick<Recording, 'artist' | 'album' | 'year' | 'coverArt'> & { recordingId?: string })
   | (Pick<Album, 'artist' | 'title' | 'year' | 'coverArt'> & { albumId?: string })
 
-export function coverThumbnail(ref: unknown) {
+export function coverThumbnail(ref: unknown, size: 'full' | 'thumb' = 'full') {
   if (!isCoverArt(ref)) return undefined
   if (ref.startsWith('apple/')) {
-    return 'https://is1-ssl.mzstatic.com/image/thumb/' + ref.slice(6) + '/300x300bb.jpg'
+    const dim = size === 'thumb' ? '160x160bb.jpg' : '300x300bb.jpg'
+    return 'https://is1-ssl.mzstatic.com/image/thumb/' + ref.slice(6) + '/' + dim
   }
   return 'https://coverartarchive.org/' + ref + '/front-250'
 }

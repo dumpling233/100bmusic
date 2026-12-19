@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { RevealFx } from './RevealFx'
 import { Card, CardBack } from './Card'
+import { colors } from './packInfo'
 import { chime } from './sound'
 import { MelodyCard } from './Melodies'
 import { describeMelody } from './melody'
@@ -205,14 +206,19 @@ export function Reveal({
           const angle = openedAll
             ? ((i % 4) - 1.5) * 2.2
             : (i - (cards.length - 1) / 2) * 3
+          const charging = playing && !front && id === next
+          const dense = cards.length >= 7
+          const eager = cards.length <= 5
           return (
             <div
               className="dealt-slot"
+              data-charge={charging ? 'true' : undefined}
               key={id}
               style={
                 {
                   '--deal-delay': delay + 'ms',
                   '--deal-angle': angle + 'deg',
+                  '--card-glow': colors[r.rarity],
                 } as CSSProperties
               }
             >
@@ -247,7 +253,11 @@ export function Reveal({
                       : undefined
                   }
                 >
-                  {real ? <Card record={r.record} rarity={r.rarity} /> : <MelodyCard melody={r.melody} />}
+                  {real ? (
+                    <Card record={r.record} rarity={r.rarity} thumb={dense} eager={eager} />
+                  ) : (
+                    <MelodyCard melody={r.melody} />
+                  )}
                   <button
                     className="like"
                     disabled={!front}

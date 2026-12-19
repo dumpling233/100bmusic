@@ -4,8 +4,8 @@ import { isRecordingIndex, parseAlbums, parseCatalog, parseLatest, type Recordin
 type PartReader = <T>(hash: string, parse: (value: unknown) => T) => Promise<T>
 type Shard = { hash: string; count: number; start: number }
 type SearchRow = [string, string, string]
-const maxConcurrent = 4
-const retainedParts = 16
+const maxConcurrent = 12
+const retainedParts = 196
 const isHash = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 

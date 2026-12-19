@@ -35,7 +35,7 @@ import { claimAllChests, claimGoldSupply, claimShelf, claimSupply } from './libr
 import { PackExchange } from './PackExchange'
 import { trophies } from './trophies'
 import { chime } from './sound'
-import { recordingIndex, update, useSession, type HomeFeedback } from './session'
+import { recordArrivedPacks, recordingIndex, update, useSession, type HomeFeedback } from './session'
 import { Modal } from './Modal'
 import { packs } from './themes'
 import './supply.css'
@@ -208,9 +208,11 @@ export function SupplyMarket({ close }: { close: () => void }) {
     try {
       const result = await request()
       const pack = result || fallbackPack
+      const qty = result ? 1 : fallbackQty
+      recordArrivedPacks(pack, qty)
       setReceived((current) => ({
         ...current,
-        [pack]: (current[pack] ?? 0) + (result ? 1 : fallbackQty),
+        [pack]: (current[pack] ?? 0) + qty,
       }))
     } catch (e) {
       setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')

@@ -11,11 +11,15 @@ export function Card({
   favorite,
   locked,
   rarity: earnedRarity,
+  thumb = false,
+  eager = false,
 }: {
   record: Recording
   favorite?: boolean
   locked?: boolean
   rarity?: Rarity
+  thumb?: boolean
+  eager?: boolean
 }) {
   const rarity = locked ? undefined : earnedRarity
   const lockedTier = locked ? record.tier : undefined
@@ -45,7 +49,7 @@ export function Card({
       </div>
       <div className="sleeve-box">
         <div className="vinyl" />
-        <Artwork release={record} />
+        <Artwork release={record} thumb={thumb} eager={eager} />
       </div>
       <div className="card-text">
         <strong title={record.title} className={record.title.length > 15 ? 'long' : ''}>

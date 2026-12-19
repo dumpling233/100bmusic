@@ -25,6 +25,7 @@ import { newAchievements } from './achievements'
 import { mergeBackup, parseBackupFile } from './backup'
 import { stockInfo, stockPacks } from './packInfo'
 import { packs } from './themes'
+import { getCatalogMeta, type TierIndexBuckets } from './catalogIndex'
 import { matchesTopic, topicLabel } from './topics'
 import {
   appendUniqueItems,
@@ -105,27 +106,41 @@ function validYear(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 9999
 }
 
+const raritySet = new Set<string>(rarities)
+const themeSet = new Set<string>(themes)
+
 export function isRecordingIndex(value: unknown): value is RecordingIndex {
   if (!value || typeof value !== 'object') return false
   const r = value as Partial<RecordingIndex>
-  const ratingValid =
-    (r.popularity === undefined && r.tier === undefined) ||
-    (typeof r.popularity === 'number' &&
-      Number.isInteger(r.popularity) &&
-      r.popularity >= 1 &&
-      r.popularity <= 200 &&
-      typeof r.tier === 'string' &&
-      (rarities as readonly string[]).includes(r.tier))
-  return (
-    [r.songId, r.recordingId, r.artist].every(validText) &&
-    validYear(r.year) &&
-    ((r.genre === undefined && r.region === undefined) || (validText(r.genre) && validText(r.region))) &&
-    ratingValid &&
-    Array.isArray(r.themes) &&
-    r.themes.length > 0 &&
-    r.themes.every((theme) => themes.includes(theme)) &&
-    new Set(r.themes).size === r.themes.length
-  )
+  if (!validText(r.songId) || !validText(r.recordingId) || !validText(r.artist) || !validYear(r.year)) {
+    return false
+  }
+  if (!((r.genre === undefined && r.region === undefined) || (validText(r.genre) && validText(r.region)))) {
+    return false
+  }
+  if (
+    !(
+      (r.popularity === undefined && r.tier === undefined) ||
+      (typeof r.popularity === 'number' &&
+        Number.isInteger(r.popularity) &&
+        r.popularity >= 1 &&
+        r.popularity <= 200 &&
+        typeof r.tier === 'string' &&
+        raritySet.has(r.tier))
+    )
+  ) {
+    return false
+  }
+  const list = r.themes
+  if (!Array.isArray(list) || !list.length || list.length > themes.length) return false
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]
+    if (typeof t !== 'string' || !themeSet.has(t)) return false
+    for (let j = 0; j < i; j++) {
+      if (list[j] === t) return false
+    }
+  }
+  return true
 }
 
 function isRecording(value: unknown): value is Recording {
@@ -478,7 +493,13 @@ async function unlockAlbums(albums: Album[], seen: Set<string>) {
 }
 
 function ownedCount(catalog: RecordingIndex[], seen: Set<string>): number {
-  return catalog.reduce((n, item) => n + Number(seen.has(item.recordingId)), 0)
+  if (!seen.size || !catalog.length) return 0
+  const { byId } = getCatalogMeta(catalog)
+  let n = 0
+  for (const id of seen) {
+    if (byId.has(id)) n++
+  }
+  return n
 }
 
 // 升级旧存档或使用专辑自选时，只补记唱片收藏成就，不虚构过去的开包数和稀有度。
@@ -535,32 +556,6 @@ function recordingPool<T extends RecordingIndex>(catalog: T[], seen: Set<string>
   return catalog.filter((r) => !seen.has(r.recordingId) && (theme === 'all' || r.themes.includes(theme)))
 }
 
-function matchesPack(entry: RecordingIndex, pack: Pack, albumTargets: ReadonlySet<string>) {
-  switch (pack) {
-    case 'mandarin':
-    case 'global':
-    case 'asia':
-    case 'scores':
-      return entry.themes.includes(pack)
-    case 'jpop':
-      return entry.region === '日本'
-    case 'rock':
-      return entry.genre === '摇滚' || entry.genre === '独立音乐'
-    case 'groove':
-      return entry.genre === '电子' || entry.genre === '节奏布鲁斯' || entry.genre === '嘻哈'
-    case 'acoustic':
-      return entry.genre === '民谣' || entry.genre === '爵士'
-    case 'retro':
-      return entry.year < 2000
-    case 'fresh':
-      return entry.year >= 2020
-    case 'album':
-      return albumTargets.has(entry.recordingId)
-    default:
-      return true
-  }
-}
-
 function popRandom<T>(bucket: T[], random: () => number): T {
   const index = Math.floor(random() * bucket.length)
   const result = bucket[index]
@@ -569,46 +564,90 @@ function popRandom<T>(bucket: T[], random: () => number): T {
   return result
 }
 
-type TieredBuckets<T> = { byTier: T[][]; unrated: T[]; count: number }
-
-function buildBuckets<T extends RecordingIndex>(items: T[]): TieredBuckets<T> {
-  const byTier: T[][] = Array.from({ length: rarities.length }, () => [])
-  const unrated: T[] = []
-  for (const item of items) {
-    if (item.tier) byTier[rarities.indexOf(item.tier)].push(item)
-    else unrated.push(item)
-  }
-  return { byTier, unrated, count: items.length }
+type LazyTieredGroup<T extends RecordingIndex> = {
+  source: TierIndexBuckets<T>
+  byTier: (T[] | null)[]
+  unrated: T[] | null
 }
 
-function popTiered<T extends RecordingIndex>(
-  group: TieredBuckets<T>,
+function makeLazyGroup<T extends RecordingIndex>(source: TierIndexBuckets<T>): LazyTieredGroup<T> {
+  return {
+    source,
+    byTier: Array.from({ length: rarities.length }, () => null),
+    unrated: null,
+  }
+}
+
+function filterFresh<T extends RecordingIndex>(items: readonly T[], seen: ReadonlySet<string>): T[] {
+  if (!items.length) return []
+  if (!seen.size) return items.slice()
+  const out: T[] = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (!seen.has(item.recordingId)) out.push(item)
+  }
+  return out
+}
+
+function getTierBucket<T extends RecordingIndex>(
+  group: LazyTieredGroup<T>,
+  tierIdx: number,
+  seen: ReadonlySet<string>,
+): T[] {
+  let bucket = group.byTier[tierIdx]
+  if (bucket === null) {
+    bucket = filterFresh(group.source.byTier[tierIdx], seen)
+    group.byTier[tierIdx] = bucket
+  }
+  return bucket
+}
+
+function getUnratedBucket<T extends RecordingIndex>(
+  group: LazyTieredGroup<T>,
+  seen: ReadonlySet<string>,
+): T[] {
+  if (group.unrated === null) {
+    group.unrated = filterFresh(group.source.unrated, seen)
+  }
+  return group.unrated
+}
+
+function popLazyTiered<T extends RecordingIndex>(
+  group: LazyTieredGroup<T>,
   rarity: Rarity,
+  seen: ReadonlySet<string>,
   random: () => number,
 ): T | undefined {
-  if (!group.count) return undefined
+  if (!group.source.total) return undefined
   const target = rarities.indexOf(rarity)
-  if (group.byTier[target].length) {
-    group.count--
-    return popRandom(group.byTier[target], random)
-  }
+  const exact = getTierBucket(group, target, seen)
+  if (exact.length) return popRandom(exact, random)
   for (let d = 1; d < rarities.length; d++) {
     const lo = target - d
     const hi = target + d
-    if (lo >= 0 && group.byTier[lo].length) {
-      group.count--
-      return popRandom(group.byTier[lo], random)
+    if (lo >= 0) {
+      const b = getTierBucket(group, lo, seen)
+      if (b.length) return popRandom(b, random)
     }
-    if (hi < rarities.length && group.byTier[hi].length) {
-      group.count--
-      return popRandom(group.byTier[hi], random)
+    if (hi < rarities.length) {
+      const b = getTierBucket(group, hi, seen)
+      if (b.length) return popRandom(b, random)
     }
   }
-  if (group.unrated.length) {
-    group.count--
-    return popRandom(group.unrated, random)
-  }
+  const unrated = getUnratedBucket(group, seen)
+  if (unrated.length) return popRandom(unrated, random)
   return undefined
+}
+
+function buildDirectBuckets<T extends RecordingIndex>(items: T[]): TierIndexBuckets<T> {
+  const byTier: T[][] = Array.from({ length: rarities.length }, () => [])
+  const unrated: T[] = []
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    if (item.tier) byTier[rarities.indexOf(item.tier)].push(item)
+    else unrated.push(item)
+  }
+  return { byTier, unrated, total: items.length }
 }
 
 function takeRecording<T extends RecordingIndex>(pool: T[], random: () => number): T {
@@ -840,52 +879,86 @@ async function drawTransaction<T extends RecordingIndex>(
 
       const seen = new Set(await owned.toCollection().primaryKeys())
       const label = quantity === 'all' ? '全部卡包' : packLabel(pack, theme, target)
-      let candidates = catalog
+      const meta = getCatalogMeta(catalog)
+      const priorCount = ownedCount(catalog, seen)
+      let themeSource: TierIndexBuckets<T> | null = null
+      let remainingPool = catalog.length - priorCount
+
       if (target?.kind === 'artist') {
-        candidates = catalog.filter((r) => r.artist === target.artist)
+        const candidates = catalog.filter((r) => r.artist === target.artist)
         if (!candidates.some((r) => seen.has(r.recordingId)))
           throw new ClaimError('收集这位歌手的第一张录音卡后解锁。')
+        const fresh = recordingPool(candidates, seen, 'all')
+        themeSource = buildDirectBuckets(fresh)
+        remainingPool = fresh.length
       } else if (target?.kind === 'topic') {
         if (!topicLabel(target.facets)) throw new ClaimError('请至少选择一项专题条件。')
-        candidates = catalog.filter((r) => matchesTopic(r, target.facets))
+        const fresh = recordingPool(
+          catalog.filter((r) => matchesTopic(r, target.facets)),
+          seen,
+          'all',
+        )
+        themeSource = buildDirectBuckets(fresh)
+        remainingPool = fresh.length
       } else if (target?.kind === 'wishes') {
         const wanted = new Set(await wishes.toCollection().primaryKeys())
-        candidates = catalog.filter((r) => wanted.has(r.recordingId))
+        const fresh: T[] = []
+        for (const id of wanted) {
+          if (seen.has(id)) continue
+          const rec = meta.byId.get(id)
+          if (rec) fresh.push(rec)
+        }
+        themeSource = buildDirectBuckets(fresh)
+        remainingPool = fresh.length
+      } else if (pack === 'theme') {
+        themeSource = meta.themeBuckets(theme)
+        if (theme === 'all') {
+          remainingPool = catalog.length - priorCount
+        } else {
+          let ownedInTheme = 0
+          for (const id of seen) {
+            const rec = meta.byId.get(id)
+            if (rec && rec.themes.includes(theme)) ownedInTheme++
+          }
+          remainingPool = themeSource.total - ownedInTheme
+        }
       }
-      const pool = recordingPool(candidates, seen, pack === 'theme' && !target ? theme : 'all')
-      const albumTargets = new Set(albums.flatMap((a) => a.recordingIds))
-      if (pack === 'theme' && !pool.length) return { batch: [], receipt: receipt(), label, quantity: 0 }
+
+      if (pack === 'theme' && remainingPool <= 0) return { batch: [], receipt: receipt(), label, quantity: 0 }
       const missing: string[] = []
       const batch: Drawn[] = []
       const records: Owned[] = []
       const tunes: Melody[] = []
       const collectedAt = Date.now()
-      const priorCount = ownedCount(catalog, seen)
       const parts: LogPart[] = []
+      const emptySource: TierIndexBuckets<T> = {
+        byTier: Array.from({ length: rarities.length }, () => []),
+        unrated: [],
+        total: 0,
+      }
       for (const { kind, count } of plan) {
         const title = packLabel(kind, theme, target)
-        // 为当前卡包类型一次性建立按稀有度分桶的 O(1) 抽卡池，兼顾卡包范围与歌曲热度评级。
-        const scopedItems: T[] = []
-        const otherItems: T[] = []
-        for (const item of pool) {
-          if (kind === 'theme' || matchesPack(item, kind, albumTargets)) scopedItems.push(item)
-          else otherItems.push(item)
-        }
-        const scoped = buildBuckets(scopedItems)
-        const other = buildBuckets(otherItems)
+        // 按包种复用曲库预索引分桶，仅按需惰性过滤本次抽中的稀有度桶，杜绝多包全库重复扫描。
+        const split =
+          kind === 'theme'
+            ? { scoped: themeSource!, other: emptySource }
+            : meta.packBuckets(kind, albums)
+        const scoped = makeLazyGroup(split.scoped)
+        const other = makeLazyGroup(split.other)
         let start = batch.length
         let xp = game.xp
         let packsInLog = 0
         for (let i = 0; i < count; i++) {
-          const remainingCount = scoped.count + other.count
-          const size = kind === 'theme' ? Math.min(packSizes.theme, remainingCount) : packSizes[kind]
+          const size = kind === 'theme' ? Math.min(packSizes.theme, remainingPool) : packSizes[kind]
           for (let j = 0; j < size; j++) {
             const rarity = roll(game, kind, random)
-            if (kind === 'theme' || (rarity !== 'N' && scoped.count + other.count > 0)) {
-              const entry = (popTiered(scoped, rarity, random) ?? popTiered(other, rarity, random))!
+            if (kind === 'theme' || (rarity !== 'N' && remainingPool > 0)) {
+              const entry = (popLazyTiered(scoped, rarity, seen, random) ??
+                popLazyTiered(other, rarity, seen, random))!
               const { recordingId } = entry
               records.push({ recordingId, collectedAt, rarity, favorite: false })
               seen.add(recordingId)
+              remainingPool--
               const record = lookup(entry)
               if (record) batch.push({ record, rarity })
               else missing.push(recordingId)
@@ -905,14 +978,6 @@ async function drawTransaction<T extends RecordingIndex>(
             start = batch.length
             xp = game.xp
             packsInLog = 0
-          }
-        }
-        // 多包连开且存在多种包类型时，将本包未抽走的录音回写到 pool 供下一类型使用。
-        if (plan.length > 1) {
-          pool.length = 0
-          for (const g of [scoped, other]) {
-            for (const b of g.byTier) for (const item of b) pool.push(item)
-            for (const item of g.unrated) pool.push(item)
           }
         }
       }

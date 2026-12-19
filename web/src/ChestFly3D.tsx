@@ -3,10 +3,13 @@ import { createPortal } from 'react-dom'
 import { packSizes, type StockPack } from './game'
 import { stockInfo } from './packInfo'
 import {
+  acquirePackRenderer,
+  getLoadedPackArtwork,
   loadPackArtwork,
   mat4Model,
   mat4Perspective,
-  PackWebGLRenderer,
+  releasePackRenderer,
+  type PackWebGLRenderer,
   type PackVisualSpec,
 } from './packMesh3d'
 
@@ -41,6 +44,15 @@ type Spark = {
   life: number
   maxLife: number
   size: number
+  color: string
+}
+
+type Ring = {
+  x: number
+  y: number
+  life: number
+  maxLife: number
+  maxRadius: number
   color: string
 }
 
@@ -79,7 +91,7 @@ function resolveTargetXY(pack: StockPack, fallbackX: number, fallbackY: number):
 
 function makePackSpec(pack: StockPack): PackVisualSpec {
   const info = stockInfo[pack]
-  const holo = info.frame === 'gold' ? 0.95 : info.frame === 'purple' ? 0.7 : 0.42
+  const holo = info.frame === 'gold' ? 0.95 : info.frame === 'purple' ? 0.72 : 0.44
   return {
     key: pack,
     label: info.label,
@@ -99,7 +111,7 @@ export function ChestFly3D({
   onPackLand?: (pack: StockPack, index: number, total: number) => void
   onComplete: () => void
 }) {
-  const glRef = useRef<HTMLCanvasElement>(null)
+  const glHostRef = useRef<HTMLDivElement>(null)
   const fxRef = useRef<HTMLCanvasElement>(null)
   const [fallbackDom, setFallbackDom] = useState(false)
   const landRef = useRef(onPackLand)
@@ -112,59 +124,73 @@ export function ChestFly3D({
     .slice(0, MAX_FLYERS)
 
   useEffect(() => {
-    const glCanvas = glRef.current
+    const glHost = glHostRef.current
     const fxCanvas = fxRef.current
-    if (!glCanvas || !fxCanvas) return
+    if (!glHost || !fxCanvas) return
 
     let renderer: PackWebGLRenderer | null = null
     try {
-      renderer = new PackWebGLRenderer(glCanvas)
+      const pooled = acquirePackRenderer('flight', 'chest-fly-canvas')
+      renderer = pooled.renderer
+      glHost.replaceChildren(pooled.canvas)
     } catch {
       setFallbackDom(true)
       return
     }
 
     let alive = true
-    let artwork: HTMLImageElement | null = null
-    void loadPackArtwork().then((img) => {
-      artwork = img
-    })
+    let artwork: HTMLImageElement | null = getLoadedPackArtwork()
+    if (!artwork) {
+      void loadPackArtwork().then((img) => {
+        if (alive && img) {
+          artwork = img
+          renderer?.syncArtwork(img)
+        }
+      })
+    }
 
+    const vw0 = Math.max(1, window.innerWidth)
     const count = sorted.length
     const mid = (count - 1) / 2
+    const stageCenterX = vw0 * 0.5
     const flyers: FlyerState[] = sorted.map((pack, i) => {
       const spread = count === 1 ? 0 : (i - mid) / Math.max(1, mid)
-      const [endX, endY] = resolveTargetXY(pack, job.fromX - 96, job.fromY + 260)
+      const [endX, endY] = resolveTargetXY(pack, stageCenterX, job.fromY + 260)
+      // 100B VTubers choreography: erupt into an upper-stage fountain near chest -> arc down across stage into matching rail slots
+      const popCenterX = job.fromX * 0.45 + stageCenterX * 0.55
       return {
         pack,
         spec: makePackSpec(pack),
         startX: job.fromX,
         startY: job.fromY,
-        popX: job.fromX - 64 + spread * 78 + (i % 2 === 0 ? -12 : 12),
-        popY: job.fromY + 54 + Math.abs(spread) * 30 + (i % 3) * 14,
+        popX: popCenterX + spread * Math.min(115, vw0 * 0.28) + (i % 2 === 0 ? -10 : 10),
+        popY: job.fromY + 46 + Math.abs(spread) * 26 + (i % 3) * 12,
         endX,
         endY,
-        delay: i * 0.068,
-        duration: 0.92,
+        delay: i * 0.058,
+        duration: 0.9,
         spinTurns: 2.5 + (i % 3) * 0.5,
-        tiltZ: spread * 0.34,
+        tiltZ: spread * 0.32,
         landed: false,
       }
     })
 
     const sparks: Spark[] = []
-    // Initial chest burst sparkles
-    for (let i = 0; i < 24; i++) {
-      const a = (Math.PI * 2 * i) / 24 + Math.random() * 0.3
-      const sp = 70 + Math.random() * 160
+    const rings: Ring[] = [
+      { x: job.fromX, y: job.fromY, life: 0, maxLife: 0.36, maxRadius: 56, color: '#ffe9aa' },
+    ]
+    // Golden celebratory chest burst
+    for (let i = 0; i < 28; i++) {
+      const a = (Math.PI * 2 * i) / 28 + Math.random() * 0.25
+      const sp = 75 + Math.random() * 175
       sparks.push({
         x: job.fromX,
         y: job.fromY,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
         life: 0,
-        maxLife: 0.38 + Math.random() * 0.28,
-        size: 2.4 + Math.random() * 3.2,
+        maxLife: 0.36 + Math.random() * 0.26,
+        size: 2.3 + Math.random() * 3.3,
         color: i % 2 === 0 ? '#ffffff' : '#ffe29c',
       })
     }
@@ -186,7 +212,6 @@ export function ChestFly3D({
       const w = Math.round(vw * dpr)
       const h = Math.round(vh * dpr)
 
-      // Match screen pixels directly at z = -depth!
       const fovRad = (40 * Math.PI) / 180
       const depth = 6.0
       const worldH = 2 * depth * Math.tan(fovRad / 2)
@@ -207,10 +232,17 @@ export function ChestFly3D({
           if (!f.landed) {
             f.landed = true
             landRef.current?.(f.pack, idx, job.packs.length)
-            // Arrival burst sparkles at target slot!
-            for (let s = 0; s < 10; s++) {
-              const a = (Math.PI * 2 * s) / 10 + Math.random() * 0.4
-              const spd = 45 + Math.random() * 90
+            rings.push({
+              x: f.endX,
+              y: f.endY,
+              life: 0,
+              maxLife: 0.3,
+              maxRadius: 42,
+              color: f.spec.tint,
+            })
+            for (let s = 0; s < 12; s++) {
+              const a = (Math.PI * 2 * s) / 12 + Math.random() * 0.35
+              const spd = 48 + Math.random() * 98
               sparks.push({
                 x: f.endX,
                 y: f.endY,
@@ -218,7 +250,7 @@ export function ChestFly3D({
                 vy: Math.sin(a) * spd,
                 life: 0,
                 maxLife: 0.28 + Math.random() * 0.18,
-                size: 2 + Math.random() * 2.4,
+                size: 2.0 + Math.random() * 2.5,
                 color: s % 2 === 0 ? '#ffffff' : f.spec.tint,
               })
             }
@@ -227,39 +259,38 @@ export function ChestFly3D({
         }
         anyActive = true
 
-        // 2-stage trajectory matching 100B VTubers:
-        // Stage 1 (0..0.34): buoyant pop-out from chest with rapid spin
-        // Stage 2 (0.34..1.0): graceful quadratic curve swooping into target slot!
+        // 2-stage 100B VTubers chest trajectory:
+        // Stage 1 (0..0.32): energetic pop-out & momentary hover-display with fast 3D spin
+        // Stage 2 (0.32..1.0): accelerating curved dive across the stage right into the rail slot!
         let px: number
         let py: number
         let scalePx: number
         let alpha = 1
-        if (t < 0.34) {
-          const u = 1 - Math.pow(1 - t / 0.34, 3)
+        if (t < 0.32) {
+          const u = 1 - Math.pow(1 - t / 0.32, 3)
           px = f.startX + (f.popX - f.startX) * u
-          py = f.startY + (f.popY - f.startY) * u
-          scalePx = (24 + 54 * u)
-          alpha = Math.min(1, t / 0.08)
+          py = f.startY + (f.popY - f.startY) * u - Math.sin(u * Math.PI) * 18
+          scalePx = 22 + 62 * u
+          alpha = Math.min(1, t / 0.07)
         } else {
-          const u = (t - 0.34) / 0.66
-          const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2
-          const ctrlX = (f.popX + f.endX) / 2 + (idx % 2 === 0 ? -42 : 42)
-          const ctrlY = Math.min(f.popY, f.endY) - 48
-          const inv = 1 - ease
-          px = inv * inv * f.popX + 2 * inv * ease * ctrlX + ease * ease * f.endX
-          py = inv * inv * f.popY + 2 * inv * ease * ctrlY + ease * ease * f.endY
-          scalePx = 78 - 44 * ease
-          if (u > 0.84) alpha = Math.max(0, 1 - (u - 0.84) / 0.16)
+          const u = (t - 0.32) / 0.68
+          const ease = u < 0.45 ? 2.4 * u * u : 1 - Math.pow(-1.82 * u + 1.82, 2.2) / 2
+          const clamped = Math.max(0, Math.min(1, ease))
+          const ctrlX = (f.popX + f.endX) / 2 + (idx % 2 === 0 ? -46 : 46)
+          const ctrlY = Math.min(f.popY, f.endY) - 52
+          const inv = 1 - clamped
+          px = inv * inv * f.popX + 2 * inv * clamped * ctrlX + clamped * clamped * f.endX
+          py = inv * inv * f.popY + 2 * inv * clamped * ctrlY + clamped * clamped * f.endY
+          scalePx = 84 - 48 * clamped
+          if (u > 0.85) alpha = Math.max(0, 1 - (u - 0.85) / 0.15)
         }
 
-        // Convert screen pixel coordinates -> 3D world space at z = -depth
-        const wx = ((px / vw) - 0.5) * worldW
-        const wy = (0.5 - (py / vh)) * worldH
+        const wx = (px / vw - 0.5) * worldW
+        const wy = (0.5 - py / vh) * worldH
         const scaleWorld = (scalePx / vh) * worldH
 
-        // Rapid 3D Y-axis tumble revealing front, puffed thickness, and foil back!
         const ry = t * Math.PI * 2 * f.spinTurns
-        const rx = Math.sin(t * Math.PI * 2) * 0.32
+        const rx = Math.sin(t * Math.PI * 2) * 0.34
         const rz = f.tiltZ * (1 - t)
 
         const model = mat4Model(wx, wy, -depth, rx, ry, rz, scaleWorld)
@@ -271,31 +302,52 @@ export function ChestFly3D({
           pointerX: Math.sin(ry),
           pointerY: Math.cos(ry) * 0.5,
           time: elapsed,
+          flash: t < 0.25 ? 1 - t * 4 : 0,
           alpha,
         })
 
-        // Leave delicate sparkling stardust trail mid-flight
-        if (Math.random() < 0.48) {
+        // Sparkling diamond trail mid-flight
+        if (Math.random() < 0.52) {
           sparks.push({
             x: px + (Math.random() - 0.5) * 14,
             y: py + (Math.random() - 0.5) * 14,
-            vx: (Math.random() - 0.5) * 24,
-            vy: (Math.random() - 0.5) * 24 + 12,
+            vx: (Math.random() - 0.5) * 26,
+            vy: (Math.random() - 0.5) * 26 + 14,
             life: 0,
-            maxLife: 0.28 + Math.random() * 0.18,
-            size: 1.6 + Math.random() * 2.2,
-            color: Math.random() < 0.5 ? '#ffffff' : f.spec.tint,
+            maxLife: 0.26 + Math.random() * 0.18,
+            size: 1.7 + Math.random() * 2.2,
+            color: Math.random() < 0.55 ? '#ffffff' : f.spec.tint,
           })
         }
       })
 
-      // Render 2D sparkle trails & landing bursts
+      // Render 2D burst rings & diamond stardust trails
       if (fxCtx) {
         if (fxCanvas.width !== w || fxCanvas.height !== h) {
           fxCanvas.width = w
           fxCanvas.height = h
         }
         fxCtx.clearRect(0, 0, w, h)
+
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const r = rings[i]
+          r.life += dt
+          if (r.life >= r.maxLife) {
+            rings.splice(i, 1)
+            continue
+          }
+          const prog = r.life / r.maxLife
+          const rad = (6 + r.maxRadius * (1 - Math.pow(1 - prog, 3))) * dpr
+          fxCtx.save()
+          fxCtx.globalAlpha = (1 - prog) * 0.85
+          fxCtx.strokeStyle = r.color
+          fxCtx.lineWidth = (3 - 2 * prog) * dpr
+          fxCtx.beginPath()
+          fxCtx.arc(r.x * dpr, r.y * dpr, rad, 0, Math.PI * 2)
+          fxCtx.stroke()
+          fxCtx.restore()
+        }
+
         for (let i = sparks.length - 1; i >= 0; i--) {
           const s = sparks[i]
           s.life += dt
@@ -322,7 +374,7 @@ export function ChestFly3D({
         }
       }
 
-      if (anyActive || sparks.length > 0) {
+      if (anyActive || sparks.length > 0 || rings.length > 0) {
         raf = requestAnimationFrame(frame)
       } else {
         doneRef.current()
@@ -333,7 +385,7 @@ export function ChestFly3D({
     return () => {
       alive = false
       cancelAnimationFrame(raf)
-      renderer?.dispose()
+      releasePackRenderer('flight')
     }
   }, [job.id])
 
@@ -359,7 +411,7 @@ export function ChestFly3D({
     <div className="chest-fly-layer" aria-hidden="true">
       {!fallbackDom ? (
         <>
-          <canvas ref={glRef} className="chest-fly-canvas" />
+          <div ref={glHostRef} className="chest-fly-gl-host" />
           <canvas ref={fxRef} className="chest-fly-canvas" />
         </>
       ) : (

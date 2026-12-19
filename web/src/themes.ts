@@ -1,4 +1,5 @@
 import type { Owned, RecordingIndex, Theme } from './library'
+import { fastThemeProgress, getCatalogMeta } from './catalogIndex'
 
 export const packs = [
   { id: 'all', label: '全曲精选', tint: '#be9aff', hue: 0 },
@@ -13,7 +14,7 @@ export function inTheme(record: RecordingIndex, theme: Theme) {
 }
 
 export function songCount(records: RecordingIndex[]) {
-  return new Set(records.map((r) => r.songId)).size
+  return getCatalogMeta(records).songCount
 }
 
 export function hashId(id: string) {
@@ -23,18 +24,5 @@ export function hashId(id: string) {
 }
 
 export function themeProgress(catalog: RecordingIndex[], owned: Owned[] | null) {
-  const ids = new Set(owned?.map((o) => o.recordingId))
-  const totals = new Map(packs.map(({ id }) => [id, { count: 0, total: 0 }]))
-  for (const record of catalog) {
-    const acquired = Number(ids.has(record.recordingId))
-    const all = totals.get('all')!
-    all.total++
-    all.count += acquired
-    for (const theme of record.themes) {
-      const item = totals.get(theme)!
-      item.total++
-      item.count += acquired
-    }
-  }
-  return packs.map(({ id }) => totals.get(id)!)
+  return fastThemeProgress(catalog, owned)
 }

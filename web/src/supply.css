@@ -96,6 +96,13 @@
 .supply-board .shelf button.supply-taken {
   opacity: 1;
   background: #ffffff04;
+  animation: shelf-claim-pop 380ms cubic-bezier(0.16, 0.88, 0.24, 1.08);
+}
+@keyframes shelf-claim-pop {
+  0% { transform: scale(1); }
+  36% { transform: scale(0.94); box-shadow: 0 0 22px color-mix(in srgb, var(--pack-tint, #d2b6ff) 55%, transparent); }
+  70% { transform: scale(1.03); }
+  100% { transform: scale(1); }
 }
 .supply-board .supply-taken img {
   opacity: 0.26;

@@ -288,8 +288,8 @@ it('旧站整库可用时优先于历史索引，站内发布物均不可读时�
   expect((await open()).source).toBe('static')
 })
 
-it('跨请求与搜索共享最多四个并发，已中断时队列不再启动新请求', async () => {
-  const rows = data.recordings.slice(0, 10)
+it('跨请求与搜索共享最多十二个并发，已中断时队列不再启动新请求', async () => {
+  const rows = data.recordings.slice(0, 16)
   const shards = await Promise.all(rows.map(async (row) => ({ hash: await digest(full([row])), count: 1 })))
   request
     .mockResolvedValueOnce(Response.json({ ...index, albums: [], entries: rows, shards }))
@@ -297,11 +297,11 @@ it('跨请求与搜索共享最多四个并发，已中断时队列不再启动�
   const controller = new AbortController()
   const directory = await open(controller.signal)
   const work = Promise.allSettled([directory.resolve(rows.map((r) => r.recordingId)), directory.search!()])
-  await vi.waitFor(() => expect(paths()).toHaveLength(5))
+  await vi.waitFor(() => expect(paths()).toHaveLength(13))
   controller.abort()
   for (const result of await work)
     expect(result).toMatchObject({ status: 'rejected', reason: { name: 'AbortError' } })
-  expect(paths()).toHaveLength(5)
+  expect(paths()).toHaveLength(13)
   await expect(directory.resolve([ids[0]])).rejects.toMatchObject({ name: 'AbortError' })
   await expect(directory.search!()).rejects.toMatchObject({ name: 'AbortError' })
 })
@@ -317,12 +317,12 @@ it('切换会话中止时不尝试旧版名录或分片', async () => {
 
 it('多分片批量加载失败时停止调度，未开始的分片无需发请求', async () => {
   vi.stubGlobal('DecompressionStream', undefined)
-  const rows = data.recordings.slice(0, 12)
+  const rows = data.recordings.slice(0, 18)
   const shards = await Promise.all(rows.map(async (row) => ({ hash: await digest(full([row])), count: 1 })))
   request.mockResolvedValueOnce(Response.json({ schemaVersion: 2, entries: rows, shards }))
   const directory = await open()
   await expect(directory.resolve(rows.map((r) => r.recordingId))).rejects.toThrow()
-  expect(paths()).toEqual([indexUrl, ...shards.slice(0, 4).map((part) => partUrl(part.hash))])
+  expect(paths()).toEqual([indexUrl, ...shards.slice(0, 12).map((part) => partUrl(part.hash))])
 })
 
 it('网络无响应会释放加载任务，同一详情可立即重新请求', async () => {

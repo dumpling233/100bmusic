@@ -14,7 +14,7 @@ import {
 import type { Album, AlbumReward, Recording, Owned, Theme, Drawn, Receipt } from './library'
 import type { Target, OpenLog, Wish } from './profile'
 import type { Playlist } from './playlist'
-import { level, newGame, type Pack, type Game, type Melody } from './game'
+import { level, newGame, type Pack, type Game, type Melody, type StockPack } from './game'
 
 export type HomeFeedback = {
   id: number
@@ -24,6 +24,12 @@ export type HomeFeedback = {
   levelUps: number
   trophies: string[]
   achievements: string[]
+}
+
+export type ArrivedPacks = {
+  id: number
+  packs: StockPack[]
+  count: number
 }
 
 type State = {
@@ -49,6 +55,7 @@ type State = {
   playlists: Playlist[]
   receipt: Receipt
   homeFeedback: HomeFeedback | null
+  arrivedPacks: ArrivedPacks | null
   quantity: number
   sound: boolean
 }
@@ -78,6 +85,7 @@ export const useSession = create<State>(() => ({
   game: newGame(),
   receipt: { xp: 0, level: 1, levelUps: 0, trophies: [], achievements: [] },
   homeFeedback: null,
+  arrivedPacks: null,
   melodies: [],
   quantity: 1,
   batch: [],
@@ -89,6 +97,20 @@ export const useSession = create<State>(() => ({
   sound: readSound(),
 }))
 export const update = useSession.setState
+
+export function recordArrivedPacks(pack: StockPack, qty = 1) {
+  if (qty < 1) return
+  const prev = useSession.getState().arrivedPacks
+  const nextPacks = prev ? [...prev.packs] : []
+  if (!nextPacks.includes(pack)) nextPacks.push(pack)
+  update({
+    arrivedPacks: {
+      id: (prev?.id ?? 0) + 1,
+      packs: nextPacks,
+      count: (prev?.count ?? 0) + qty,
+    },
+  })
+}
 
 // All totals, eligibility checks and stable ID joins use the complete edition,
 // independent of which pages of recording details have been requested.

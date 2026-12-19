@@ -27,7 +27,7 @@
 | 层次 | 实现与职责 |
 | --- | --- |
 | [曲库](modules/catalog.md) | `data/recordings.csv`、`data/albums.json` 和 `data/latest.json` 由 Go 1.25 命令行导入器读取。`tools/internal/catalog` 在可重建的 SQLite 中校验、关联专题、地区、流派及 Apple Music 单曲编号并发布版本化 JSON。 |
-| [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。`packMesh3d.ts`、`Pack3D.tsx`、`ChestFly3D.tsx` 提供零依赖自定义 WebGL 3D 枕形铝箔卡包、各向异性金属高光、可拖拽 3D 旋转/顶部撕封拆包粒子与全屏 3D 宝箱飞包动画（无 WebGL 自动降级 CSS/DOM）。`main.tsx` 切换页面，`Navigation.tsx` 提供底部四项导航（含市场可领红点徽标）与图鉴子导航。 |
+| [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。`catalogIndex.ts` 基于 `WeakMap` 一次性预构建 7.7 万曲的 ID 哈希索引、主题计数、歌曲计数与分包/分档缓存；`packMesh3d.ts`、`Pack3D.tsx`、`ChestFly3D.tsx` 提供持久化零泄漏 WebGL 单例池、GPU 着色器色相矩阵（零 CPU 滤镜）、保留锯齿剪影的正反铝箔 3D 枕形包、动量旋转/顶部撕封物理、冲击波 + `vt-snap-pack` 过场与全屏 3D 宝箱飞包动画（无 WebGL 自动降级 CSS/DOM）。`main.tsx` 切换页面，`Navigation.tsx` 提供底部四项导航（含市场可领红点徽标）与图鉴子导航。 |
 | [概率与成长](modules/discovery.md) | `game.ts` 计算对齐 100B VTubers 的九档概率（`N..SEC`）、经验、货架、10 级黄金补给、市场可领计数及卡包回收兑换定价，`trophies.ts` 计算 15 项奖杯，`PlayerPanel.tsx` 与 `PackExchange.tsx` 展示概率规则、主页经验条动画、3D 宝箱直领飞包、独立奖杯页、免费补给市场与卡包回收/一键置换商店。 |
 | [收藏室与本地备份](modules/room.md) | `Room.tsx` 按需加载，失败时保留导航并提供重新加载入口。它管理七个栏目，`Playlists.tsx`、`playlistPage.ts`、`PlaylistActions.tsx`、`tracks.ts` 和 `QueuePlayer.tsx` 管理歌单与试听队列，`Showcase.tsx` 按当前录音和目标推导报告与纪念卡，`MedalBook.tsx` 与 `achievements.ts` 计算和展示勋章，`TopicBrowser.tsx` 和开包事务通过 `topics.ts` 共用筛选条件，`Artists.tsx` 展示歌手和心愿，`History.tsx` 查看开包明细，`SaveManager.tsx` 提供导入导出，`backup.ts` 校验和合并文件。 |
 | 本地持久化 | `web/src/library.ts` 通过 Dexie 读写 IndexedDB。浏览器只读取精选目录，不连接 SQLite。 |
@@ -45,7 +45,7 @@
 ## 分片读取边界
 
 - `session.ts` 保存当前目录快照。分片路径的 `directory.entries` 和整库路径的 `catalog` 由 `recordingIndex` 统一选择。统计、奖励、专辑自选、歌手和组合专题条件、备份归属都基于整份索引，避免把未下载等同于未收录。
-- `catalogShards.ts` 校验分片范围、建立录音 ID 到分片与偏移的映射。按需取回命中的分片，校验 SHA-256、曲序和索引元数据，按调用方的顺序返回完整录音。并发共享相同请求，详情和检索最多并行 4 个任务。内存保留最近使用的 16 个详情分片，检索数据只在搜索后驻留。Cache Storage 中按内容寻址的历史文件受浏览器配额影响。
+- `catalogShards.ts` 校验分片范围、建立录音 ID 到分片与偏移的映射。按需取回命中的分片，校验 SHA-256、曲序和索引元数据，按调用方的顺序返回完整录音。并发共享相同请求，详情和检索最多并行 12 个任务（适配 HTTP/2 多路复用，大幅消除多包连开的分片排队停顿）。内存保留最近使用的 196 个详情分片，检索数据只在搜索后驻留；`catalogLoader.ts` 复用已打开的 Cache Storage 句柄减少重复 I/O。Cache Storage 中按内容寻址的历史文件受浏览器配额影响。
 - `RecordingData.tsx` 为每个可见列表读取指定录音，失败可原地重试。切换筛选、专辑、歌手和页面后忽略晚到的旧结果。详情与检索不可跨目录静默回退。换版本需刷新页面。加载条件和缓存顺序见[曲库模块](modules/catalog.md)。
 
 ## 本地存档升级
@@ -71,6 +71,8 @@ V0.9 新增曲库索引 v2，继续发布兼容整库 v1。IndexedDB 仍为 v5�
 V0.10 在整库 v1 和索引 v2 同步发布可选的 `latest` 录音 ID 数组。读取时验证去重和归属，浏览器用集合筛选当前上新。只更新清单时不改变详情和搜索文件哈希。数据库与备份格式不变。批量导入、缓存和万条增量验证见[曲库](modules/catalog.md)，验证脚本在 `.temp/` 下独立生成并清理测试快照。
 
 V0.12 在 CSV 末尾新增可选第 13～14 列 `popularity`（`1..200` 整数热度评分）和 `tier`（`N / UC / R / SR / SSR / UR / SP / SSP / SEC` 九档基准评级），由 Go 写入 SQLite `recording_ratings` 表并随 v1 整库与 v2 轻索引同步发布（兼容 9/10/12 列旧 CSV，不改变原有 ID 与数据库版本 5）。抽卡事务按包种与 `tier` 建 `O(1)` 分桶池匹配同档热门曲目；本地成长表新增 `goldSupplyAt` 与 `tickets` 免费兑换券，读取旧存档和 v1/v2 备份时自动补齐 5→9 档计数与新增字段。主页升级为自定义 WebGL 3D 箔包（`packMesh3d.ts` / `Pack3D.tsx`）与全屏 3D 宝箱飞包（`ChestFly3D.tsx`），并将四大主题曲库同步扩充至与日语前 200 热门音乐人同一量级。
+
+V0.13 参考 100B VTubers 的线上加载与动效架构进行全面性能与表现重构（数据协议与 IndexedDB v5 不变）：`web/public/pack.webp` 保留透明锯齿剪影压缩至 153 KB 并在 `index.html` 与应用启动时预加载解码；新增 `catalogIndex.ts` 预构建曲库缓存，使 `themeProgress`、`ownedCount`、`newAchievements` 降至 `O(已拥有数量)`，抽卡事务按抽中档位惰性过滤分桶彻底消除多包连开的百万次循环扫描；分片并发提升至 12 路、内存热缓存提升至 196 片并复用 Cache Storage 句柄；密集批量翻卡与图鉴网格按需请求 Apple CDN `160x160bb.jpg` 缩略图并释放静止合成层；WebGL 3D 卡包改为持久化单例池（`stage` / `flight`）+ GPU GLSL `hueRotate` 着色器与 `ResizeObserver` 尺寸同步，彻底消除切包重载与移动端 WebGL 上下文耗尽，并 1:1 复刻 100B VTubers 的交互惯性、撕封过场、动态地影、货架倾角与翻卡预热/过冲动效。
 
 ## 权限、部署与扩展边界
 

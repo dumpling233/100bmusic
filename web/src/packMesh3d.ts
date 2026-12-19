@@ -1,8 +1,10 @@
 /**
- * Lightweight, zero-dependency WebGL 3D Foil Booster Pack Mesh & Metallic Shader.
- * Renders a closed 3D puffed pillow-pouch with vertical-ribbed heat-crimped seams,
- * true 3D thickness, procedural matching foil back, anisotropic metallic specular,
- * rainbow rim sheen, and interactive vertex-level top-seal tear/peel physics.
+ * Zero-dependency, persistent-pool WebGL 3D Foil Booster Pack Engine.
+ * - Preserves 100B Music's authentic ./pack.webp front artwork & transparent zigzag teeth silhouette.
+ * - Moves hue rotation, micro-ribbed silver foil crimps, organic foil crinkle lighting,
+ *   and silhouette-matched metallic back shading 100% onto the GPU (0ms pack switch, zero CPU filter lag).
+ * - Implements 100B VTubers tactile top-seal tear/curl and vt-snap-pack 3D launch physics.
+ * - Pools reusable WebGL canvas+renderer instances to prevent context leaks and 0ms remounts.
  */
 
 export type PackVisualSpec = {
@@ -25,7 +27,7 @@ uniform mat4 uProj;
 uniform mat4 uModel;
 uniform float uTear;     // 0..1 interactive tear progress
 uniform float uTearDir;  // -1 left-to-right or +1 right-to-left
-uniform float uOpenAnim; // 0..1 post-tear launch animation
+uniform float uOpenAnim; // 0..1 post-tear vt-snap-pack launch animation
 uniform float uTime;
 
 varying vec2 vUv;
@@ -40,47 +42,77 @@ void main() {
   vec3 pos = aPos;
   vec3 norm = aNorm;
 
-  // Interactive top-seal peel & curl along swipe direction
-  float tearGlow = 0.0;
+  // Aligned with pack.webp top heat-crimp fold (splitV = 0.934 -> y = 0.651)
+  const float SEAM_Y = 0.651;
+
   float sweepCoord = uTearDir >= 0.0 ? (aPos.x + 0.5) : (0.5 - aPos.x);
-  float localTear = clamp((uTear * 1.35 - sweepCoord * 0.45), 0.0, 1.0);
+  float effectiveTear = max(uTear, smoothstep(0.0, 0.22, uOpenAnim));
+  float localTear = clamp((effectiveTear * 1.42 - sweepCoord * 0.48), 0.0, 1.0);
+
+  // Subtle foil tension vibration during active tear or opening charge
+  float chargePhase = smoothstep(0.0, 0.16, uOpenAnim) * (1.0 - smoothstep(0.18, 0.34, uOpenAnim));
+  float trembleAmt = uTear * 0.0045 + chargePhase * 0.011;
+  pos.x += sin(uTime * 74.0 + aPos.y * 8.0) * trembleAmt;
+  pos.y += cos(uTime * 61.0 + aPos.x * 7.0) * trembleAmt * 0.6;
+
+  // Brief anticipation squeeze before snap-open (0..0.20)
+  float squeezePrep = sin(clamp(uOpenAnim / 0.22, 0.0, 1.0) * 3.14159) * 0.048;
+  pos.xy *= (1.0 - squeezePrep);
 
   if (aSeal > 0.5) {
     float peel = localTear * localTear;
-    float curl = peel * 1.15;
-    float dy = pos.y - 0.625;
-    // Bend the crimped top strip upward & forward like peeling foil
-    pos.y = 0.625 + dy * cos(curl) + peel * 0.14;
-    pos.z += sin(curl) * (dy + 0.06) * 0.85 + peel * 0.09;
-    pos.x += uTearDir * peel * 0.12;
+    float curl = peel * 1.28;
+    float dy = pos.y - SEAM_Y;
+    // Bend the crimped top strip upward & forward like real peeling aluminum foil
+    pos.y = SEAM_Y + dy * cos(curl) + peel * 0.125;
+    pos.z += sin(curl) * (dy + 0.055) * 0.92 + peel * 0.11;
+    pos.x += uTearDir * peel * 0.11;
 
-    // Launch torn top strip diagonally away on open
-    if (uOpenAnim > 0.001) {
-      float t = uOpenAnim;
+    // vt-snap-pack phase: top crimped strip detaches cleanly and tumbles upward away
+    if (uOpenAnim > 0.16) {
+      float t = clamp((uOpenAnim - 0.16) / 0.84, 0.0, 1.0);
       float ease = t * t;
-      pos.x += uTearDir * ease * 0.85;
-      pos.y += ease * 0.95;
-      pos.z += ease * 0.45;
-      float ang = uTearDir * ease * 1.35;
+      pos.x += uTearDir * (t * 0.28 + ease * 0.78);
+      pos.y += t * 0.36 + ease * 0.92;
+      pos.z += t * 0.25 + ease * 0.42;
+      float ang = uTearDir * (t * 0.55 + ease * 1.45);
       float ca = cos(ang), sa = sin(ang);
-      vec2 rel = pos.xy - vec2(0.0, 0.68);
-      pos.xy = vec2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca) + vec2(0.0, 0.68);
+      vec2 pivot = vec2(0.0, SEAM_Y + 0.05);
+      vec2 rel = pos.xy - pivot;
+      pos.xy = vec2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca) + pivot;
     }
   } else {
-    // Subtle pouch squeeze when tearing / releasing
-    float squeeze = uTear * 0.035;
-    pos.x *= (1.0 - squeeze * smoothstep(0.2, 0.63, pos.y));
-    if (uOpenAnim > 0.001) {
-      float t = uOpenAnim;
-      float drop = max(0.0, (t - 0.12) / 0.88);
-      pos.y -= drop * drop * 0.48;
-      pos.z -= drop * 0.18;
+    // Subtle organic pinch along the open lip while tearing
+    float squeeze = effectiveTear * 0.028;
+    pos.x *= (1.0 - squeeze * smoothstep(0.28, SEAM_Y, pos.y));
+    // Mouth slightly opens forward/backward as seal detaches
+    float mouthOpen = smoothstep(0.18, 0.48, uOpenAnim) * smoothstep(0.38, SEAM_Y, pos.y);
+    pos.z += aSide * mouthOpen * 0.065;
+
+    // vt-snap-pack phase: main pouch tilts ~24deg Y, -11deg X and drops swiftly toward floor shadow
+    if (uOpenAnim > 0.20) {
+      float drop = clamp((uOpenAnim - 0.20) / 0.80, 0.0, 1.0);
+      float easeOut = 1.0 - pow(1.0 - drop, 2.4);
+      float easeIn = drop * drop;
+      float yawSnap = uTearDir * 0.44 * easeOut;
+      float pitchSnap = -0.20 * easeOut;
+      float cy = cos(yawSnap), sy = sin(yawSnap);
+      float cx = cos(pitchSnap), sx = sin(pitchSnap);
+      // Local X-tilt then Y-turn
+      vec3 p1 = vec3(pos.x, pos.y * cx - pos.z * sx, pos.y * sx + pos.z * cx);
+      pos = vec3(p1.x * cy + p1.z * sy, p1.y, -p1.x * sy + p1.z * cy);
+      vec3 n1 = vec3(norm.x, norm.y * cx - norm.z * sx, norm.y * sx + norm.z * cx);
+      norm = vec3(n1.x * cy + n1.z * sy, n1.y, -n1.x * sy + n1.z * cy);
+      pos.y -= easeIn * 0.64;
+      pos.z -= easeOut * 0.26;
     }
   }
 
-  // Incandescent glow right along the perforation seam y = 0.625
-  float seamDist = abs(aPos.y - 0.625);
-  tearGlow = exp(-seamDist * 52.0) * max(uTear, uOpenAnim * 1.4) * smoothstep(-0.08, 0.12, uTear * 1.25 - sweepCoord);
+  // Incandescent cyan-white light spilling from the exact perforation seam y = SEAM_Y
+  float seamDist = abs(aPos.y - SEAM_Y);
+  float slitMask = smoothstep(-0.08, 0.14, effectiveTear * 1.32 - sweepCoord);
+  float openPulse = smoothstep(0.02, 0.26, uOpenAnim) * (1.0 - smoothstep(0.68, 1.0, uOpenAnim));
+  float tearGlow = exp(-seamDist * 56.0) * max(uTear * 1.15, openPulse * 1.85) * max(slitMask, openPulse);
 
   vec4 mvPos = uModel * vec4(pos, 1.0);
   gl_Position = uProj * mvPos;
@@ -89,7 +121,7 @@ void main() {
   vUv = aUv;
   vSide = aSide;
   vSeal = aSeal;
-  vTearGlow = clamp(tearGlow, 0.0, 1.8);
+  vTearGlow = clamp(tearGlow, 0.0, 2.2);
   vLocal = aPos.xy;
 }
 `
@@ -100,9 +132,11 @@ precision mediump float;
 uniform sampler2D uFrontTex;
 uniform sampler2D uBackTex;
 uniform vec3 uTint;
-uniform vec2 uPointer; // -1..1
+uniform float uHue;      // degrees for exact GPU CSS hue-rotate
+uniform vec2 uPointer;   // -1..1
 uniform float uTime;
 uniform float uHolo;
+uniform float uFlash;    // 0..1 pack-switch / tap specular flash sweep
 uniform float uAlpha;
 
 varying vec2 vUv;
@@ -114,60 +148,107 @@ varying float vTearGlow;
 varying vec2 vLocal;
 
 vec3 rainbow(float t) {
-  return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+  return 0.56 + 0.44 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+}
+
+// Exact W3C SVG/CSS feColorMatrix hueRotate for 0ms GPU color variants
+vec3 hueRotate(vec3 col, float deg) {
+  float rad = deg * 0.017453292519943295;
+  float c = cos(rad);
+  float s = sin(rad);
+  vec3 r0 = vec3(0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928);
+  vec3 r1 = vec3(0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283);
+  vec3 r2 = vec3(0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072);
+  return clamp(vec3(dot(col, r0), dot(col, r1), dot(col, r2)), 0.0, 1.0);
 }
 
 void main() {
+  // Use pack.webp's crisp zigzag alpha silhouette for BOTH front and back faces!
+  vec2 silUv = vSide > 0.0 ? vUv : vec2(1.0 - vUv.x, vUv.y);
+  vec4 frontSample = texture2D(uFrontTex, silUv);
+  float silAlpha = frontSample.a;
+  if (silAlpha < 0.06) discard;
+
+  vec3 baseCol;
+  if (vSide > 0.0) {
+    baseCol = hueRotate(frontSample.rgb, uHue);
+  } else {
+    vec4 backSample = texture2D(uBackTex, vUv);
+    vec3 rotatedBack = hueRotate(backSample.rgb, uHue);
+    // Keep neutral white text/barcode crisp on back face
+    float sat = max(max(backSample.r, backSample.g), backSample.b) - min(min(backSample.r, backSample.g), backSample.b);
+    baseCol = mix(backSample.rgb, rotatedBack, smoothstep(0.04, 0.24, sat));
+  }
+
   vec3 N = normalize(vNormal);
   vec3 V = normalize(vViewPos);
 
-  vec4 tex = vSide > 0.0 ? texture2D(uFrontTex, vUv) : texture2D(uBackTex, vUv);
-  vec3 baseCol = tex.rgb;
+  // Micro-ribbed metallic normal perturbation on top & bottom heat crimps (100B VTubers silver tooth glint!)
+  float isCrimp = smoothstep(0.625, 0.665, abs(vLocal.y));
+  float ribWave = sin(vLocal.x * 235.0);
+  N.x += ribWave * 0.36 * isCrimp * vSide;
 
-  // Two studio lights: soft orbiting key light + pointer-tracking specular light
-  vec3 L1 = normalize(vec3(0.42 + uPointer.x * 0.85 + sin(uTime * 0.7) * 0.15, 0.68 - uPointer.y * 0.72, 1.25));
-  vec3 L2 = normalize(vec3(-0.75, -0.35, 0.95));
+  // Subtle organic pillow-foil wrinkle micro-normal along edges so highlights bend realistically
+  float edgeBand = smoothstep(0.32, 0.49, abs(vLocal.x)) * (1.0 - isCrimp);
+  N.x += sin(vLocal.y * 24.0 + vLocal.x * 18.0) * 0.095 * edgeBand * vSide;
+  N.y += cos(vLocal.y * 19.0 - vLocal.x * 15.0) * 0.065 * edgeBand * vSide;
+  N = normalize(N);
+
+  // Studio 3-point foil lighting: crisp upper-left catchlight + pointer-tracking sheen + rim kick
+  vec3 L1 = normalize(vec3(-0.36 + uPointer.x * 0.92 + sin(uTime * 0.65) * 0.14, 0.72 - uPointer.y * 0.78, 1.32));
+  vec3 L2 = normalize(vec3(0.78, -0.32, 0.95));
+  vec3 L3 = normalize(vec3(-0.62, 0.85, 0.62));
 
   float diff1 = max(dot(N, L1), 0.0);
   float diff2 = max(dot(N, L2), 0.0);
 
-  // Anisotropic metallic foil specular highlight
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
+  vec3 H3 = normalize(L3 + V);
   float ndh1 = max(dot(N, H1), 0.0);
   float ndh2 = max(dot(N, H2), 0.0);
+  float ndh3 = max(dot(N, H3), 0.0);
 
-  // Broad metallic satin sheen + sharp mirror highlight
-  float foilBand = pow(ndh1, 14.0) * 0.42 + pow(ndh1, 72.0) * 0.72;
-  float rimSpec = pow(ndh2, 22.0) * 0.28;
+  // Anisotropic foil satin band + mirror-sharp specular hotspot
+  float foilBand = pow(ndh1, 12.0) * 0.38 + pow(ndh1, 68.0) * 0.82;
+  float upperGlint = pow(ndh3, 28.0) * 0.42;
+  float rimSpec = pow(ndh2, 20.0) * 0.30;
 
-  // Extra crisp vertical-rib glint on crimped top & bottom seals
-  float isCrimp = smoothstep(0.58, 0.635, abs(vLocal.y));
-  float crimpGlint = isCrimp * (0.18 + 0.55 * pow(ndh1, 24.0)) * (0.6 + 0.4 * sin(vLocal.x * 160.0));
+  // Crisp silvery vertical teeth sparkle along top/bottom crimps
+  float crimpSilver = isCrimp * (0.24 + 0.78 * pow(ndh1, 16.0) + 0.45 * pow(ndh3, 22.0)) * (0.55 + 0.45 * ribWave);
 
-  // Diagonal animated foil sweep (subtle luxury gleam)
-  float sweepPos = mod(uTime * 0.32, 3.6) - 1.3;
-  float diag = vLocal.x * 0.75 + vLocal.y * 0.45 - sweepPos;
-  float sweepGlint = exp(-diag * diag * 32.0) * 0.34;
+  // Smooth luxury diagonal foil sweep + pack-switch flash wave
+  float sweepPos = mod(uTime * 0.36, 3.8) - 1.4;
+  float diag = vLocal.x * 0.78 + vLocal.y * 0.42 - sweepPos;
+  float sweepGlint = exp(-diag * diag * 28.0) * 0.30;
 
-  // Fresnel rim & iridescent holo foil shimmer
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-  float holoPhase = dot(N, V) * 1.9 + vLocal.x * 0.85 - vLocal.y * 0.6 + uTime * 0.12 + uPointer.x * 0.5;
-  vec3 holoCol = mix(uTint, rainbow(holoPhase), 0.62);
+  float flashPos = (1.0 - uFlash) * 2.6 - 1.3;
+  float flashDiag = vLocal.x * 0.85 - vLocal.y * 0.35 - flashPos;
+  float flashGlint = uFlash * exp(-flashDiag * flashDiag * 22.0) * 0.85;
 
-  // Combine metallic shading while keeping rich artwork contrast
-  vec3 lit = baseCol * (0.64 + diff1 * 0.46 + diff2 * 0.16);
-  lit += mix(vec3(1.0), uTint, 0.35) * (foilBand + sweepGlint) * 0.58;
-  lit += uTint * rimSpec * 0.42;
-  lit += vec3(0.95, 0.93, 1.0) * crimpGlint * 0.42;
-  lit += holoCol * fresnel * (0.36 + uHolo * 0.42);
+  // Fresnel rim & iridescent holographic foil shimmer
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+  float holoPhase = dot(N, V) * 2.1 + vLocal.x * 0.92 - vLocal.y * 0.58 + uTime * 0.14 + uPointer.x * 0.55;
+  vec3 holoCol = mix(uTint, rainbow(holoPhase), 0.64);
+
+  // Combine metallic shading while keeping rich artwork contrast and bright silver crimps
+  vec3 lit = baseCol * (0.68 + diff1 * 0.42 + diff2 * 0.15);
+  lit += mix(vec3(1.0), uTint, 0.28) * (foilBand + sweepGlint + upperGlint * 0.65) * 0.56;
+  lit += uTint * rimSpec * 0.38;
+  lit += vec3(0.96, 0.97, 1.0) * crimpSilver * 0.52;
+  lit += holoCol * fresnel * (0.34 + uHolo * 0.44);
   lit += holoCol * pow(ndh1, 10.0) * uHolo * 0.22;
+  lit += mix(vec3(1.0), uTint, 0.35) * flashGlint;
 
-  // Glowing tear seam burst
-  vec3 seamLight = mix(uTint, vec3(1.0, 0.98, 1.0), 0.68) * vTearGlow * 1.6;
+  // Subtle incandescent cyan-white perforation glow when tearing or snapping open
+  vec3 seamLight = mix(vec3(0.75, 0.97, 1.0), uTint, 0.32) * vTearGlow * 1.55;
   lit += seamLight;
 
-  gl_FragColor = vec4(lit, tex.a * uAlpha);
+  // Subtle bright dotted tear-guide sheen right along y = 0.651 on front
+  float guideLine = exp(-abs(vLocal.y - 0.651) * 165.0) * step(0.15, sin(vLocal.x * 115.0));
+  lit += mix(vec3(1.0), uTint, 0.25) * guideLine * 0.22 * step(0.0, vSide);
+
+  gl_FragColor = vec4(lit, silAlpha * uAlpha);
 }
 `
 
@@ -221,15 +302,27 @@ export function mat4Model(
   ])
 }
 
+type PouchGeometry = {
+  positions: Float32Array
+  normals: Float32Array
+  uvs: Float32Array
+  sides: Float32Array
+  seals: Float32Array
+  indices: Uint16Array
+}
+
+let cachedGeometry: PouchGeometry | null = null
+
 /**
- * Generates closed 3D pillow-pouch mesh (front + back + top-seal split at y = 0.625).
- * Width = 1.0 (-0.5..+0.5), Height = 1.5 (-0.75..+0.75) -> exact 2:3 ratio matching pack.webp!
+ * Generates closed 3D pillow-pouch mesh (front + back + top-seal split at v = 0.934 / y = 0.651).
+ * Width = 1.0 (-0.5..+0.5), Height = 1.5 (-0.75..+0.75) -> exact 2:3 ratio matching pack.webp.
  */
-function buildPouchGeometry() {
-  const nx = 26
-  const nyBody = 30
+function buildPouchGeometry(): PouchGeometry {
+  if (cachedGeometry) return cachedGeometry
+  const nx = 28
+  const nyBody = 32
   const nySeal = 6
-  const splitV = 0.916 // top 8.4% is the tear strip (y = 0.624..0.75)
+  const splitV = 0.934 // aligned to pack.webp top heat-crimp fold (y = 0.651)
 
   const positions: number[] = []
   const normals: number[] = []
@@ -238,43 +331,42 @@ function buildPouchGeometry() {
   const seals: number[] = []
   const indices: number[] = []
 
+  function smoothstep(edge0: number, edge1: number, x: number) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
+    return t * t * (3 - 2 * t)
+  }
+
   function surfaceZ(u: number, v: number, side: number): number {
-    // u in [0,1], v in [0,1] (v=0 bottom, v=1 top)
     const nxCoord = u * 2 - 1 // -1..1
     const nyCoord = v * 2 - 1 // -1..1
     const absY = Math.abs(nyCoord)
 
-    // Heat-crimped top & bottom borders (absY > 0.84)
-    const bodyMaskY = 1 - smoothstep(0.74, 0.86, absY)
-    const edgeMaskX = Math.pow(Math.max(0, Math.cos((nxCoord * Math.PI) / 2)), 0.72)
-    const edgeMaskY = Math.pow(Math.max(0, Math.cos(((nyCoord / 0.86) * Math.PI) / 2)), 0.65)
+    // Sleek heat-crimped top & bottom borders (absY > 0.865)
+    const bodyMaskY = 1 - smoothstep(0.76, 0.88, absY)
+    const edgeMaskX = Math.pow(Math.max(0, Math.cos((nxCoord * Math.PI) / 2)), 0.68)
+    const edgeMaskY = Math.pow(Math.max(0, Math.cos(((nyCoord / 0.88) * Math.PI) / 2)), 0.62)
 
-    // Puffed pillow belly + soft tension ripple
-    let z = 0.145 * edgeMaskX * (absY < 0.86 ? edgeMaskY : 0) * bodyMaskY
+    // Balanced realistic foil pillow belly (crisp profile when turned 90°)
+    let z = 0.135 * edgeMaskX * (absY < 0.88 ? edgeMaskY : 0) * bodyMaskY
 
     // Heat-crimp fine vertical foil ribs on top/bottom seals
-    const crimpMask = smoothstep(0.81, 0.865, absY)
-    const crimpRib = Math.sin(nxCoord * 52) * 0.0085 * crimpMask
-    const crimpThickness = 0.011 * crimpMask
+    const crimpMask = smoothstep(0.84, 0.885, absY)
+    const crimpRib = Math.sin(nxCoord * 58) * 0.009 * crimpMask
+    const crimpThickness = 0.01 * crimpMask
 
-    // Subtle side edge gusset taper so silhouette stays sleek and sealed
+    // Sleek sealed side edge taper
     const edgeTaper = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI)
-    const baseThick = 0.006 * Math.pow(edgeTaper, 0.35)
+    const baseThick = 0.0055 * Math.pow(edgeTaper, 0.35)
 
-    // Real physical booster back center vertical fin seam
+    // Physical booster back center vertical fin seam
     let backFin = 0
-    if (side < 0 && absY < 0.83) {
+    if (side < 0 && absY < 0.85) {
       const finDist = Math.abs(nxCoord)
-      backFin = Math.exp(-finDist * finDist * 190) * 0.022 * bodyMaskY
+      backFin = Math.exp(-finDist * finDist * 195) * 0.024 * bodyMaskY
     }
 
     z = (z + baseThick + crimpThickness + crimpRib + backFin) * side
     return z
-  }
-
-  function smoothstep(edge0: number, edge1: number, x: number) {
-    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
-    return t * t * (3 - 2 * t)
   }
 
   function surfaceNormal(u: number, v: number, side: number): [number, number, number] {
@@ -283,10 +375,9 @@ function buildPouchGeometry() {
     const v0 = Math.max(0, v - eps), v1 = Math.min(1, v + eps)
     const dzdu = (surfaceZ(u1, v, side) - surfaceZ(u0, v, side)) / ((u1 - u0) * 1.0)
     const dzdv = (surfaceZ(u, v1, side) - surfaceZ(u, v0, side)) / ((v1 - v0) * 1.5)
-    // Tangent X = (1, 0, dzdu), Tangent Y = (0, 1, dzdv) -> cross = (-dzdu, -dzdv, 1) * side
-    let nxV = -dzdu * side
-    let nyV = -dzdv * side
-    let nzV = side
+    const nxV = -dzdu * side
+    const nyV = -dzdv * side
+    const nzV = side
     const len = Math.hypot(nxV, nyV, nzV) || 1
     return [nxV / len, nyV / len, nzV / len]
   }
@@ -303,7 +394,6 @@ function buildPouchGeometry() {
         const [nnx, nny, nnz] = surfaceNormal(u, v, side)
         positions.push(x, y, z)
         normals.push(nnx, nny, nnz)
-        // Flip horizontal UV on back face so text reads naturally when rotated 180°!
         uvs.push(side > 0 ? u : 1 - u, 1 - v)
         sides.push(side)
         seals.push(sealFlag)
@@ -316,23 +406,18 @@ function buildPouchGeometry() {
         const b = a + 1
         const c = a + stride
         const d = c + 1
-        if (side > 0) {
-          indices.push(a, b, d, a, d, c)
-        } else {
-          indices.push(a, d, b, a, c, d)
-        }
+        if (side > 0) indices.push(a, b, d, a, d, c)
+        else indices.push(a, d, b, a, c, d)
       }
     }
   }
 
-  // Front body & front top tear strip
   addGrid(0, splitV, nyBody, 1, 0)
   addGrid(splitV, 1, nySeal, 1, 1)
-  // Back body & back top tear strip
   addGrid(0, splitV, nyBody, -1, 0)
   addGrid(splitV, 1, nySeal, -1, 1)
 
-  return {
+  cachedGeometry = {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),
@@ -340,193 +425,156 @@ function buildPouchGeometry() {
     seals: new Float32Array(seals),
     indices: new Uint16Array(indices),
   }
+  return cachedGeometry
 }
 
 let sharedArtworkImg: HTMLImageElement | null = null
 let sharedArtworkPromise: Promise<HTMLImageElement | null> | null = null
 
+export function getLoadedPackArtwork(): HTMLImageElement | null {
+  return sharedArtworkImg?.complete && sharedArtworkImg.naturalWidth > 0 ? sharedArtworkImg : null
+}
+
 export function loadPackArtwork(): Promise<HTMLImageElement | null> {
-  if (sharedArtworkImg?.complete && sharedArtworkImg.naturalWidth > 0) {
-    return Promise.resolve(sharedArtworkImg)
-  }
+  const ready = getLoadedPackArtwork()
+  if (ready) return Promise.resolve(ready)
   if (sharedArtworkPromise) return sharedArtworkPromise
   sharedArtworkPromise = new Promise((resolve) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
-    img.onload = () => {
+    img.decoding = 'async'
+    if ('fetchPriority' in img) {
+      ;(img as HTMLImageElement & { fetchPriority: string }).fetchPriority = 'high'
+    }
+    const done = () => {
       sharedArtworkImg = img
       resolve(img)
     }
-    img.onerror = () => resolve(null)
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(done, done)
+      } else {
+        done()
+      }
+    }
+    img.onerror = () => {
+      sharedArtworkPromise = null
+      resolve(null)
+    }
     img.src = './pack.webp'
   })
   return sharedArtworkPromise
 }
 
-const frontCanvasCache = new Map<string, HTMLCanvasElement>()
-const backCanvasCache = new Map<string, HTMLCanvasElement>()
+let sharedFallbackFront: HTMLCanvasElement | null = null
+let sharedBackCanvas: HTMLCanvasElement | null = null
 
-export function createFrontPackCanvas(
-  spec: PackVisualSpec,
-  artwork: HTMLImageElement | null,
-): HTMLCanvasElement {
-  const cacheKey = `${spec.hue}|${artwork ? 'img' : 'fb'}`
-  const hit = frontCanvasCache.get(cacheKey)
-  if (hit) return hit
-
+function getFallbackFrontCanvas(): HTMLCanvasElement {
+  if (sharedFallbackFront) return sharedFallbackFront
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 768
+  canvas.width = 256
+  canvas.height = 384
   const ctx = canvas.getContext('2d')!
-
-  // Deep foil base
-  const grad = ctx.createLinearGradient(0, 0, 512, 768)
-  grad.addColorStop(0, '#2a1c4e')
-  grad.addColorStop(0.5, '#191330')
-  grad.addColorStop(1, '#312059')
+  const grad = ctx.createLinearGradient(0, 0, 256, 384)
+  grad.addColorStop(0, '#3a246b')
+  grad.addColorStop(0.5, '#1b1438')
+  grad.addColorStop(1, '#44267a')
   ctx.fillStyle = grad
-  ctx.fillRect(0, 0, 512, 768)
-
-  if (artwork) {
-    ctx.save()
-    try {
-      ctx.filter = `hue-rotate(${spec.hue}deg) saturate(1.08) contrast(1.04)`
-    } catch {
-      /* filter unsupported fallback */
-    }
-    ctx.drawImage(artwork, 0, 0, 512, 768)
-    ctx.restore()
-  }
-
-  // Subtle foil crimp shading at top/bottom to match 3D ribs seamlessly
-  const topCrimp = ctx.createLinearGradient(0, 0, 0, 68)
-  topCrimp.addColorStop(0, 'rgba(255,255,255,0.22)')
-  topCrimp.addColorStop(0.86, 'rgba(0,0,0,0.22)')
-  topCrimp.addColorStop(1, 'rgba(255,255,255,0.28)')
-  ctx.fillStyle = topCrimp
-  ctx.fillRect(0, 0, 512, 68)
-
-  // Perforation dotted tear guide line at y = 64px (matching splitV = 0.916!)
-  ctx.save()
-  ctx.strokeStyle = 'rgba(255,255,255,0.36)'
-  ctx.setLineDash([6, 6])
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  ctx.moveTo(14, 64)
-  ctx.lineTo(498, 64)
-  ctx.stroke()
-  ctx.restore()
-
-  // Bottom crimp line
-  const botCrimp = ctx.createLinearGradient(0, 704, 0, 768)
-  botCrimp.addColorStop(0, 'rgba(0,0,0,0.22)')
-  botCrimp.addColorStop(1, 'rgba(255,255,255,0.16)')
-  ctx.fillStyle = botCrimp
-  ctx.fillRect(0, 704, 512, 64)
-
-  frontCanvasCache.set(cacheKey, canvas)
+  ctx.fillRect(0, 0, 256, 384)
+  sharedFallbackFront = canvas
   return canvas
 }
 
-export function createBackPackCanvas(spec: PackVisualSpec): HTMLCanvasElement {
-  const cacheKey = `${spec.key}|${spec.hue}|${spec.size}`
-  const hit = backCanvasCache.get(cacheKey)
-  if (hit) return hit
-
+/**
+ * Single neutral cosmic metallic foil back texture (512×768) generated ONCE and hue-tinted on GPU.
+ * Styled to match 100B VTubers' physical back foil (center fin seam, heartbeat/soundwave & barcode).
+ */
+function getSharedBackCanvas(): HTMLCanvasElement {
+  if (sharedBackCanvas) return sharedBackCanvas
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 768
   const ctx = canvas.getContext('2d')!
 
-  // Matching hue-shifted cosmic metallic back
-  ctx.save()
-  try {
-    ctx.filter = `hue-rotate(${spec.hue}deg)`
-  } catch {
-    /* ignore */
-  }
   const bg = ctx.createLinearGradient(0, 0, 512, 768)
-  bg.addColorStop(0, '#2a1d4f')
-  bg.addColorStop(0.35, '#17112b')
-  bg.addColorStop(0.68, '#1e1639')
-  bg.addColorStop(1, '#312158')
+  bg.addColorStop(0, '#362368')
+  bg.addColorStop(0.32, '#1a1333')
+  bg.addColorStop(0.68, '#231947')
+  bg.addColorStop(1, '#3c2570')
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, 512, 768)
 
-  // Concentric vinyl orbit rings on back
-  ctx.strokeStyle = 'rgba(216, 192, 255, 0.24)'
+  // Concentric vinyl orbit rings
+  ctx.strokeStyle = 'rgba(218, 194, 255, 0.25)'
   ctx.lineWidth = 2
-  for (let r = 80; r <= 200; r += 26) {
+  for (let r = 74; r <= 206; r += 26) {
     ctx.beginPath()
-    ctx.arc(256, 330, r, 0, Math.PI * 2)
+    ctx.arc(256, 340, r, 0, Math.PI * 2)
     ctx.stroke()
   }
-  ctx.restore()
 
-  // Metallic center vertical fin-seal flap (physical booster detail!)
+  // Metallic center vertical fin-seal flap (physical booster pouch detail)
   const fin = ctx.createLinearGradient(232, 0, 280, 0)
-  fin.addColorStop(0, 'rgba(0,0,0,0.34)')
-  fin.addColorStop(0.38, 'rgba(255,255,255,0.22)')
-  fin.addColorStop(0.55, 'rgba(255,255,255,0.06)')
-  fin.addColorStop(1, 'rgba(0,0,0,0.38)')
+  fin.addColorStop(0, 'rgba(0,0,0,0.42)')
+  fin.addColorStop(0.36, 'rgba(255,255,255,0.28)')
+  fin.addColorStop(0.55, 'rgba(255,255,255,0.08)')
+  fin.addColorStop(1, 'rgba(0,0,0,0.44)')
   ctx.fillStyle = fin
-  ctx.fillRect(232, 64, 48, 640)
+  ctx.fillRect(232, 52, 48, 664)
 
-  // Top & bottom metallic crimps
-  ctx.fillStyle = 'rgba(255,255,255,0.12)'
-  ctx.fillRect(0, 0, 512, 64)
-  ctx.fillRect(0, 704, 512, 64)
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)'
+  // Top & bottom metallic silver heat-crimped bands
+  ctx.fillStyle = 'rgba(225, 220, 245, 0.24)'
+  ctx.fillRect(0, 0, 512, 52)
+  ctx.fillRect(0, 716, 512, 52)
+  ctx.strokeStyle = 'rgba(255,255,255,0.34)'
   ctx.lineWidth = 2
-  for (let x = 8; x < 512; x += 12) {
+  for (let x = 8; x < 512; x += 10) {
     ctx.beginPath()
-    ctx.moveTo(x, 6)
-    ctx.lineTo(x, 58)
-    ctx.moveTo(x, 710)
-    ctx.lineTo(x, 762)
+    ctx.moveTo(x, 4)
+    ctx.lineTo(x, 48)
+    ctx.moveTo(x, 720)
+    ctx.lineTo(x, 764)
     ctx.stroke()
   }
 
-  // Brand emblem & edition specs
-  ctx.fillStyle = '#f4ecff'
-  ctx.font = 'italic 800 44px "Barlow Condensed", sans-serif'
+  // Brand typography (neutral off-white stays pure regardless of GPU uHue)
+  ctx.fillStyle = '#f8f5ff'
+  ctx.font = 'italic 800 46px "Barlow Condensed", sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('100B MUSIC', 256, 195)
+  ctx.fillText('100B MUSIC', 256, 184)
 
-  ctx.fillStyle = spec.tint
-  ctx.font = '700 28px "Space Grotesk", sans-serif'
-  ctx.fillText(`${spec.label}卡包 · ${spec.size} 张装`, 256, 250)
+  ctx.fillStyle = 'rgba(242, 236, 255, 0.82)'
+  ctx.font = '600 18px "Space Grotesk", sans-serif'
+  ctx.fillText('COLLECTOR FOIL EDITION · 9-TIER RARITY', 256, 224)
+  ctx.fillStyle = 'rgba(226, 218, 255, 0.65)'
+  ctx.font = '500 16px "Space Grotesk", sans-serif'
+  ctx.fillText('N · UC · R · SR · SSR · UR · SP · SSP · SEC', 256, 256)
 
-  ctx.fillStyle = 'rgba(225, 214, 255, 0.72)'
-  ctx.font = '500 18px "Space Grotesk", sans-serif'
-  ctx.fillText('EDITION FOIL BOOSTER · 9-TIER RARITY', 256, 290)
-  ctx.fillText('N / UC / R / SR / SSR / UR / SP / SSP / SEC', 256, 322)
-
-  // Stylized soundwave emblem
-  ctx.strokeStyle = spec.tint
+  // Acoustic waveform pulse emblem (parallel to 100B VTubers back heartbeat waveform)
+  ctx.strokeStyle = '#d4b5ff'
   ctx.lineWidth = 5
   ctx.lineCap = 'round'
-  for (let i = -8; i <= 8; i++) {
-    const h = 16 + Math.abs(Math.sin(i * 0.72) * Math.cos(i * 0.35)) * 56
-    const x = 256 + i * 16
+  for (let i = -9; i <= 9; i++) {
+    const h = 16 + Math.abs(Math.sin(i * 0.72) * Math.cos(i * 0.34)) * 62
+    const x = 256 + i * 15
     ctx.beginPath()
-    ctx.moveTo(x, 425 - h / 2)
-    ctx.lineTo(x, 425 + h / 2)
+    ctx.moveTo(x, 412 - h / 2)
+    ctx.lineTo(x, 412 + h / 2)
     ctx.stroke()
   }
 
-  // Collector barcode panel at bottom
-  ctx.fillStyle = 'rgba(255,255,255,0.9)'
-  ctx.fillRect(156, 565, 200, 74)
-  ctx.fillStyle = '#120f20'
+  // Crisp collector barcode panel
+  ctx.fillStyle = '#f5f5f7'
+  ctx.fillRect(154, 566, 204, 78)
+  ctx.fillStyle = '#121218'
   for (let i = 0; i < 42; i++) {
     const w = (i * 7 + 3) % 3 === 0 ? 4 : 2
-    ctx.fillRect(168 + i * 4.2, 574, w, 44)
+    ctx.fillRect(166 + i * 4.3, 576, w, 46)
   }
-  ctx.font = '600 13px monospace'
-  ctx.fillText('100B-MUSIC-V012-FOIL', 256, 632)
+  ctx.font = '700 13px monospace'
+  ctx.fillText('100B-MUSIC-FOIL-SERIES', 256, 636)
 
-  backCanvasCache.set(cacheKey, canvas)
+  sharedBackCanvas = canvas
   return canvas
 }
 
@@ -540,7 +588,9 @@ export class PackWebGLRenderer {
   private sideBuf: WebGLBuffer
   private sealBuf: WebGLBuffer
   private idxBuf: WebGLBuffer
-  private textures = new Map<string, { front: WebGLTexture; back: WebGLTexture }>()
+  private frontTex: WebGLTexture
+  private backTex: WebGLTexture
+  private uploadedArtwork: HTMLImageElement | null = null
   private loc: Record<string, WebGLUniformLocation | null>
   private attr: Record<string, number>
 
@@ -549,7 +599,7 @@ export class PackWebGLRenderer {
     const gl = canvas.getContext('webgl', {
       alpha: true,
       antialias: true,
-      premultipliedAlpha: true,
+      premultipliedAlpha: false,
       powerPreference: 'high-performance',
     })
     if (!gl) throw new Error('WebGL unavailable')
@@ -590,14 +640,21 @@ export class PackWebGLRenderer {
       uFrontTex: gl.getUniformLocation(prog, 'uFrontTex'),
       uBackTex: gl.getUniformLocation(prog, 'uBackTex'),
       uTint: gl.getUniformLocation(prog, 'uTint'),
+      uHue: gl.getUniformLocation(prog, 'uHue'),
       uPointer: gl.getUniformLocation(prog, 'uPointer'),
       uTime: gl.getUniformLocation(prog, 'uTime'),
       uHolo: gl.getUniformLocation(prog, 'uHolo'),
       uTear: gl.getUniformLocation(prog, 'uTear'),
       uTearDir: gl.getUniformLocation(prog, 'uTearDir'),
       uOpenAnim: gl.getUniformLocation(prog, 'uOpenAnim'),
+      uFlash: gl.getUniformLocation(prog, 'uFlash'),
       uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
     }
+
+    const readyArt = getLoadedPackArtwork()
+    this.frontTex = this.uploadTexture(readyArt ?? getFallbackFrontCanvas())
+    this.uploadedArtwork = readyArt
+    this.backTex = this.uploadTexture(getSharedBackCanvas())
 
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
@@ -626,7 +683,7 @@ export class PackWebGLRenderer {
     return buf
   }
 
-  private uploadTexture(source: HTMLCanvasElement): WebGLTexture {
+  private uploadTexture(source: HTMLCanvasElement | HTMLImageElement): WebGLTexture {
     const gl = this.gl
     const tex = gl.createTexture()!
     gl.bindTexture(gl.TEXTURE_2D, tex)
@@ -638,15 +695,16 @@ export class PackWebGLRenderer {
     return tex
   }
 
-  ensureTextures(spec: PackVisualSpec, artwork: HTMLImageElement | null) {
-    const key = `${spec.key}|${spec.hue}|${spec.size}|${artwork ? 'img' : 'fb'}`
-    const existing = this.textures.get(key)
-    if (existing) return existing
-    const front = this.uploadTexture(createFrontPackCanvas(spec, artwork))
-    const back = this.uploadTexture(createBackPackCanvas(spec))
-    const entry = { front, back }
-    this.textures.set(key, entry)
-    return entry
+  syncArtwork(artwork: HTMLImageElement | null) {
+    if (!artwork || artwork === this.uploadedArtwork || !artwork.complete || !artwork.naturalWidth) return
+    const gl = this.gl
+    gl.bindTexture(gl.TEXTURE_2D, this.frontTex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, artwork)
+    this.uploadedArtwork = artwork
+  }
+
+  isContextLost() {
+    return this.gl.isContextLost?.() ?? false
   }
 
   beginFrame(width: number, height: number) {
@@ -687,29 +745,32 @@ export class PackWebGLRenderer {
     tear?: number
     tearDir?: number
     openAnim?: number
+    flash?: number
     alpha?: number
   }) {
     const gl = this.gl
-    const { front, back } = this.ensureTextures(params.spec, params.artwork)
+    this.syncArtwork(params.artwork)
     const [r, g, b] = hexToRgb(params.spec.tint)
 
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, front)
+    gl.bindTexture(gl.TEXTURE_2D, this.frontTex)
     gl.uniform1i(this.loc.uFrontTex, 0)
 
     gl.activeTexture(gl.TEXTURE1)
-    gl.bindTexture(gl.TEXTURE_2D, back)
+    gl.bindTexture(gl.TEXTURE_2D, this.backTex)
     gl.uniform1i(this.loc.uBackTex, 1)
 
     gl.uniformMatrix4fv(this.loc.uProj, false, params.proj)
     gl.uniformMatrix4fv(this.loc.uModel, false, params.model)
     gl.uniform3f(this.loc.uTint, r, g, b)
+    gl.uniform1f(this.loc.uHue, params.spec.hue)
     gl.uniform2f(this.loc.uPointer, params.pointerX, params.pointerY)
     gl.uniform1f(this.loc.uTime, params.time)
     gl.uniform1f(this.loc.uHolo, params.spec.holo ?? 0.45)
     gl.uniform1f(this.loc.uTear, params.tear ?? 0)
     gl.uniform1f(this.loc.uTearDir, params.tearDir ?? 1)
     gl.uniform1f(this.loc.uOpenAnim, params.openAnim ?? 0)
+    gl.uniform1f(this.loc.uFlash, params.flash ?? 0)
     gl.uniform1f(this.loc.uAlpha, params.alpha ?? 1)
 
     gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0)
@@ -717,11 +778,8 @@ export class PackWebGLRenderer {
 
   dispose() {
     const gl = this.gl
-    for (const pair of this.textures.values()) {
-      gl.deleteTexture(pair.front)
-      gl.deleteTexture(pair.back)
-    }
-    this.textures.clear()
+    gl.deleteTexture(this.frontTex)
+    gl.deleteTexture(this.backTex)
     gl.deleteBuffer(this.posBuf)
     gl.deleteBuffer(this.normBuf)
     gl.deleteBuffer(this.uvBuf)
@@ -729,5 +787,47 @@ export class PackWebGLRenderer {
     gl.deleteBuffer(this.sealBuf)
     gl.deleteBuffer(this.idxBuf)
     gl.deleteProgram(this.program)
+  }
+}
+
+type PooledSlot = 'stage' | 'flight'
+type PooledEntry = { canvas: HTMLCanvasElement; renderer: PackWebGLRenderer }
+const rendererPool = new Map<PooledSlot, PooledEntry>()
+
+/**
+ * Reuses a persistent compiled WebGL canvas+renderer per slot across React mount/unmount cycles.
+ * Zero shader recompilation on returning from Reveal/Gallery/Market, and zero WebGL context leaks.
+ */
+export function acquirePackRenderer(slot: PooledSlot, className: string): PooledEntry {
+  const existing = rendererPool.get(slot)
+  if (existing && !existing.renderer.isContextLost()) {
+    existing.canvas.className = className
+    return existing
+  }
+  if (existing) {
+    try {
+      existing.renderer.dispose()
+    } catch {
+      /* already lost */
+    }
+    rendererPool.delete(slot)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.className = className
+  canvas.setAttribute('aria-hidden', 'true')
+  const renderer = new PackWebGLRenderer(canvas)
+  canvas.addEventListener('webglcontextlost', (ev) => {
+    ev.preventDefault()
+    rendererPool.delete(slot)
+  })
+  const entry = { canvas, renderer }
+  rendererPool.set(slot, entry)
+  return entry
+}
+
+export function releasePackRenderer(slot: PooledSlot) {
+  const existing = rendererPool.get(slot)
+  if (existing?.canvas.parentNode) {
+    existing.canvas.parentNode.removeChild(existing.canvas)
   }
 }

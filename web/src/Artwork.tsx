@@ -156,7 +156,7 @@ function titleLabel(name: string) {
   return { label: value, size: units <= 7 ? 25 : 18 }
 }
 
-function SleeveImage({ remote, local }: { remote?: string; local?: string }) {
+function SleeveImage({ remote, local, eager = false }: { remote?: string; local?: string; eager?: boolean }) {
   const [failed, setFailed] = useState(false)
   const src = failed ? local : remote ?? local
   if (!src) return null
@@ -166,7 +166,7 @@ function SleeveImage({ remote, local }: { remote?: string; local?: string }) {
       className="sleeve"
       alt=""
       src={src}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
       referrerPolicy="no-referrer"
       onLoad={(event) => { event.currentTarget.dataset.loaded = 'true' }}
@@ -181,12 +181,16 @@ function SleeveImage({ remote, local }: { remote?: string; local?: string }) {
 export const Artwork = memo(function Artwork({
   release,
   compact = false,
+  thumb = false,
+  eager = false,
 }: {
   release: Release
   compact?: boolean
+  thumb?: boolean
+  eager?: boolean
 }) {
   const { key, cover } = resolveCover(release, useContext(ArtworkAlbums))
-  const remote = coverThumbnail(release.coverArt)
+  const remote = coverThumbnail(release.coverArt, thumb ? 'thumb' : 'full')
   const seed = hashId(key)
   const [ink, sky, accent, paper] = palettes[(seed >>> 8) % palettes.length]
   // 保留已有封套的种子，只将部分夜景变体换成双色黑胶。
@@ -225,7 +229,7 @@ export const Artwork = memo(function Artwork({
           </>
         )}
       </svg>
-      {(remote || cover) && <SleeveImage key={remote ?? cover} remote={remote} local={cover} />}
+      {(remote || cover) && <SleeveImage key={remote ?? cover} remote={remote} local={cover} eager={eager} />}
     </span>
   )
 })

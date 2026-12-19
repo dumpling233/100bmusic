@@ -1,4 +1,5 @@
 import type { Album, Drawn, RecordingIndex } from './library'
+import { getCatalogMeta } from './catalogIndex'
 import { decadeOf } from './topics'
 
 const goals = [
@@ -101,9 +102,11 @@ export function newAchievements(
   // 纯旋律批次只比较旋律数量，不扫描曲库和专辑。
   const targets = incoming.size ? albums : []
   if (incoming.size) {
-    for (const record of catalog) {
-      if (!seen.has(record.recordingId)) continue
-      if (incoming.has(record.recordingId)) additions.push(record)
+    const { byId } = getCatalogMeta(catalog)
+    for (const id of seen) {
+      const record = byId.get(id)
+      if (!record) continue
+      if (incoming.has(id)) additions.push(record)
       else totals.add(record)
     }
   }

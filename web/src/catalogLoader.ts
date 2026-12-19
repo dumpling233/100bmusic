@@ -73,9 +73,30 @@ async function unpack(response: Response, signal: AbortSignal) {
   return bytes
 }
 
+const cacheHandles = new WeakMap<CacheStorage, Map<string, Promise<Cache>>>()
+
+function openCache(store: string): Promise<Cache> | undefined {
+  const storage = globalThis.caches
+  if (!storage) return
+  let map = cacheHandles.get(storage)
+  if (!map) {
+    map = new Map()
+    cacheHandles.set(storage, map)
+  }
+  let handle = map.get(store)
+  if (!handle) {
+    handle = storage.open(store).catch((error) => {
+      map?.delete(store)
+      throw error
+    })
+    map.set(store, handle)
+  }
+  return handle
+}
+
 async function remember(store: string, url: string, bytes: ArrayBuffer, signal: AbortSignal) {
   try {
-    const cache = await globalThis.caches?.open(store)
+    const cache = await openCache(store)
     if (!cache || signal.aborted) return
     await cache.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/json' } }))
   } catch {
@@ -86,7 +107,7 @@ async function remember(store: string, url: string, bytes: ArrayBuffer, signal: 
 async function fromCache<T>(store: string, url: string, signal: AbortSignal, read: Reader<T>) {
   try {
     return await within(signal, 1000, async (child) => {
-      const cache = await globalThis.caches?.open(store)
+      const cache = await openCache(store)
       checkAbort(child)
       const response = await cache?.match(url)
       if (!response) return

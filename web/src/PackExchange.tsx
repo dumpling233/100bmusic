@@ -4,7 +4,7 @@ import { packExchangeCost, packRecycleValue, packSizes, type StockPack } from '.
 import { convertAllPacksTo, exchangePacks, recyclePacks } from './library'
 import { stockInfo, stockPacks } from './packInfo'
 import { chime } from './sound'
-import { useSession } from './session'
+import { recordArrivedPacks, useSession } from './session'
 
 const quickTargets: StockPack[] = ['jpop', 'asia', 'mandarin', 'global', 'scores', 'gold', 'mega', 'album']
 
@@ -118,6 +118,7 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
             onClick={() =>
               runAction(async () => {
                 const res = await convertAllPacksTo(target)
+                recordArrivedPacks(target, res.received)
                 setNotice(
                   `已将 ${res.recycledPacks} 包置换为 ${stockInfo[target].label}包 ×${res.received}（剩余 ${res.remainingTickets} 券）`,
                 )
@@ -259,6 +260,7 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                     onClick={() =>
                       runAction(async () => {
                         await exchangePacks(k, 1)
+                        recordArrivedPacks(k, 1)
                         setNotice(`已兑换 ${info.label}包 ×1`)
                         setNoticePack(k)
                       })
@@ -274,6 +276,7 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                       onClick={() =>
                         runAction(async () => {
                           await exchangePacks(k, maxBuy)
+                          recordArrivedPacks(k, maxBuy)
                           setNotice(`已兑换 ${info.label}包 ×${maxBuy}`)
                           setNoticePack(k)
                         })

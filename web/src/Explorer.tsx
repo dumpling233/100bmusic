@@ -43,7 +43,7 @@ export function startOpening(quantity: DrawQuantity = 1) {
 
 export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const catalog = useSession(recordingIndex)
-  const { theme, owned, busy, sound, pack: kind, game } = useSession()
+  const { theme, owned, busy, sound, pack: kind, game, arrivedPacks } = useSession()
   const themed = kind === 'theme'
   const available = stockPacks.filter((k) => game.stock[k] > 0)
   const id = themed ? packs.findIndex((p) => p.id === theme) : available.indexOf(kind)
@@ -60,6 +60,8 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   const totalStock = Object.values(game.stock).reduce((sum, n) => sum + n, 0)
   const size = themed ? Math.min(packSizes.theme, left) : packSizes[kind]
   const picker = useRef<HTMLElement>(null)
+  const shadowRef = useRef<HTMLSpanElement>(null)
+  const [switchAnim, setSwitchAnim] = useState<{ seq: number; dir: -1 | 1 }>({ seq: 0, dir: 1 })
   const [packBurst, setPackBurst] = useState<{ count: number; id: number } | null>(null)
   const [pulsingPack, setPulsingPack] = useState<StockPack | null>(null)
   const burstTimer = useRef<number | null>(null)
@@ -84,19 +86,32 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
       pulseTimer.current = window.setTimeout(() => {
         setPulsingPack(null)
         pulseTimer.current = null
-      }, 460)
+      }, 480)
     }
   }
+  useEffect(() => {
+    if (!arrivedPacks || busy) return
+    const target = arrivedPacks.packs[arrivedPacks.packs.length - 1]
+    notifyPacksArrived(arrivedPacks.count, target)
+    setSwitchAnim((prev) => ({ seq: prev.seq + 1, dir: 1 }))
+    update({ arrivedPacks: null })
+  }, [arrivedPacks, busy])
   useEffect(() => {
     const shelf = picker.current
     if (!shelf || themed || shelf.scrollWidth <= shelf.clientWidth) return
     const selected = shelf.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (selected) shelf.scrollLeft = selected.offsetLeft + (selected.offsetWidth - shelf.clientWidth) / 2
   }, [themed, kind, id])
-  const choose = (n: number) => {
+  const choose = (n: number, explicitDir?: -1 | 1) => {
     if (busy) return
-    if (themed) update({ theme: packs[(n + packs.length) % packs.length].id })
-    else if (available.length) update({ pack: available[(n + available.length) % available.length] })
+    const len = themed ? packs.length : available.length
+    if (!len) return
+    const nextIdx = (n + len) % len
+    if (nextIdx === id) return
+    const dir: -1 | 1 = explicitDir ?? (n < id ? -1 : 1)
+    setSwitchAnim((prev) => ({ seq: prev.seq + 1, dir }))
+    if (themed) update({ theme: packs[nextIdx].id })
+    else update({ pack: available[nextIdx] })
     if (sound) chime('select')
   }
   const open = (quantity: DrawQuantity = 1) => {
@@ -108,12 +123,22 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
       if (!canSwitch || document.querySelector('dialog[open], [data-modal-open="true"]') || e.altKey || e.ctrlKey || e.metaKey) return
-      if (e.key === 'ArrowLeft') choose(id - 1)
-      if (e.key === 'ArrowRight') choose(id + 1)
+      if (e.key === 'ArrowLeft') choose(id - 1, -1)
+      if (e.key === 'ArrowRight') choose(id + 1, 1)
     }
     window.addEventListener('keydown', press)
     return () => window.removeEventListener('keydown', press)
   })
+  const handlePose = (lift: number, yaw: number, openAnim: number) => {
+    const el = shadowRef.current
+    if (!el) return
+    // Floor shadow contracts & fades softly as pack floats higher or turns edge-on (100B VTubers lockstep!)
+    const sx = (0.94 - lift * 0.08) * (0.42 + 0.58 * Math.abs(Math.cos(yaw)))
+    const sy = 0.92 - lift * 0.08
+    const op = Math.max(0, (0.86 - lift * 0.14) * (1 - openAnim * 0.85))
+    el.style.transform = `scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`
+    el.style.opacity = op.toFixed(3)
+  }
   const packSpec = useMemo(() => {
     const frame = !themed && 'frame' in pack ? pack.frame : 'normal'
     const holo = frame === 'gold' ? 0.95 : frame === 'purple' ? 0.72 : themed ? 0.55 : 0.44
@@ -129,7 +154,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
   return (
     <main className={themed ? 'explorer' : 'explorer stock-stage'} style={{ '--tint': pack.tint, '--hue': pack.hue + 'deg' } as CSSProperties}>
       <PlayerBar onPacksArrived={notifyPacksArrived} />
-      <div className="stage">
+      <div className="stage" data-opening={busy ? 'true' : 'false'}>
         <Sky />
         <div className="stage-reticle" aria-hidden="true">
           <span className="reticle-corner reticle-tl" />
@@ -141,13 +166,14 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
           <div />
           <i />
           <b />
+          <span ref={shadowRef} className="pedestal-shadow" />
         </div>
         <button
           aria-label="上一个卡包"
           hidden={!canSwitch}
           disabled={busy || !canSwitch}
           className="prev arrow"
-          onClick={() => choose(id - 1)}
+          onClick={() => choose(id - 1, -1)}
         >
           <ChevronLeft />
         </button>
@@ -158,26 +184,32 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
             <span>前往市场</span>
           </button>
         ) : (
-          <div key={themed ? theme : kind} className="pack-frame">
+          <div className="pack-frame">
             <Pack3D
               spec={packSpec}
               busy={busy}
               disabled={!left}
+              switchSeq={switchAnim.seq}
+              switchDir={switchAnim.dir}
+              onPose={handlePose}
               ariaLabel={'打开' + pack.label + '包'}
               onOpen={() => open()}
             />
             <span className="burst" aria-hidden="true" />
             {busy && (
-              <span className="release-wave" aria-hidden="true">
-                {Array.from({ length: 16 }, (_, i) => (
-                  <i
-                    key={i}
-                    style={
-                      { '--ray': i * 22.5 + 'deg', '--length': 48 + ((i * 29) % 38) + '%' } as CSSProperties
-                    }
-                  />
-                ))}
-              </span>
+              <>
+                <span className="release-wave" aria-hidden="true">
+                  {Array.from({ length: 16 }, (_, i) => (
+                    <i
+                      key={i}
+                      style={
+                        { '--ray': i * 22.5 + 'deg', '--length': 48 + ((i * 29) % 38) + '%' } as CSSProperties
+                      }
+                    />
+                  ))}
+                </span>
+                <span className="opening-veil" aria-hidden="true" />
+              </>
             )}
           </div>
         )}
@@ -186,7 +218,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
           hidden={!canSwitch}
           disabled={busy || !canSwitch}
           className="next arrow"
-          onClick={() => choose(id + 1)}
+          onClick={() => choose(id + 1, 1)}
         >
           <ChevronRight />
         </button>
@@ -252,6 +284,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
         {!themed
           ? available.map((k, i) => {
               const p = stockInfo[k]
+              const lean = i % 3 === 1 ? '3deg' : i % 3 === 2 ? '-1deg' : '-3deg'
               return (
                 <button
                   key={k}
@@ -262,6 +295,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
                       '--color': p.tint,
                       '--angle': p.hue + 'deg',
                       '--slot-idx': i,
+                      '--lean': lean,
                     } as CSSProperties
                   }
                   aria-pressed={kind === k}

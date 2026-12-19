@@ -21,7 +21,7 @@ import { coverSource } from './covers'
 import type { Recording, Owned } from './library'
 import { colors } from './packInfo'
 import { packs } from './themes'
-import { countGalleryTiers, indexGallery, orderGallery, searchGallery } from './galleryIndex'
+import { countGalleryTiers, effectiveTier, indexGallery, orderGallery, searchGallery } from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
 import { recordingIndex, useSession, like, likeMelody, wish } from './session'
 import { Melodies } from './Melodies'
@@ -60,11 +60,8 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
   }, [gallery, query, theme, filter, latest, latestOnly])
   const tierCounts = useMemo(() => countGalleryTiers(baseRows), [baseRows])
   const results = useMemo(
-    () => {
-      const rows = searchGallery(gallery, query, packs[theme].id, grade, filter)
-      return latestOnly ? rows.filter(({ record }) => latest.has(record.recordingId)) : rows
-    },
-    [gallery, query, theme, grade, filter, latest, latestOnly],
+    () => (grade ? baseRows.filter(({ record, item }) => effectiveTier(record, item) === grade) : baseRows),
+    [baseRows, grade],
   )
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(1, pages))
@@ -295,6 +292,7 @@ export function Collection({ show, owned, explore, melodiesMode, setMode }: Libr
                               locked={!item}
                               favorite={item?.favorite}
                               rarity={item?.rarity}
+                              thumb
                             />
                             {wanted.has(r.recordingId) && (
                               <span className="wish-mark">

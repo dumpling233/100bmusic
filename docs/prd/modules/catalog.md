@@ -93,7 +93,7 @@ Cache Storage 按来源和 URL 隔离，仅在校验成功后写入，读缓存�
 
 - [封面映射](../../../data/covers.json) 以 `artist`、`album`、`year` 精确匹配录音的发行信息或专辑的艺人、标题、年份。可选参数 `-covers` 指定该文件。拒绝重复键、无法匹配的发行和非法引用。无映射时省略 `coverArt`。
 - `coverArt` 支持两类结构化白名单引用：
-  - `apple/<path>`：Apple 公开封面路径（安全路径段，禁止 `.`/`..`、查询串或外部域名，以 `.jpg`/`.jpeg`/`.png` 结尾），浏览器校验后拼接固定地址 `https://is1-ssl.mzstatic.com/image/thumb/<path>/300x300bb.jpg`，可在国内网络直接访问。
+  - `apple/<path>`：Apple 公开封面路径（安全路径段，禁止 `.`/`..`、查询串或外部域名，以 `.jpg`/`.jpeg`/`.png` 结尾），浏览器校验后按场景拼接固定地址 `https://is1-ssl.mzstatic.com/image/thumb/<path>/300x300bb.jpg`（单卡翻开与卡片详情）或 `160x160bb.jpg`（密集批量翻卡与图鉴网格缩略图），可在国内网络直接访问。
   - `release/<MBID>`、`release-group/<MBID>`（向后兼容）：小写带连字符 UUID，拼接 `https://coverartarchive.org/<coverArt>/front-250`。
 - 引用随整库录音、录音详情分片及专辑目标发布，不进入轻量条目、搜索列和个人存档，绝不接受自定义任意图片地址。
 - 本期全部 30,414 个发行版均使用 Apple 公开封面引用，覆盖全部 77,220 条录音与 49 张专辑目标（100% 覆盖）。上线前需核对使用权限。项目不下载、代理或分发第三方图片文件。
