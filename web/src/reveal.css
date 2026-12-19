@@ -1,6 +1,6 @@
-.reveal {
+main.reveal {
   justify-content: flex-start;
-  padding: 16px 18px 156px;
+  padding: 14px 18px 156px;
 }
 .reveal-bar {
   position: fixed;
@@ -389,7 +389,7 @@
   font-size: 12px;
 }
 @media (max-width: 760px) {
-  .reveal {
+  main.reveal {
     padding: 10px 8px 154px;
   }
   .reveal-bar {
