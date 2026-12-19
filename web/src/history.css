@@ -1,0 +1,226 @@
+.open-history {
+  display: grid;
+  grid-template-columns: minmax(280px, 30%) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(18px, 2vw, 28px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.open-history h2,
+.history-tools,
+.history-meta,
+.history-batch li,
+.history-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.open-history h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.open-history h2 svg {
+  color: var(--lilac);
+}
+.open-history p,
+.history-tools small {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 400;
+  line-height: 1.6;
+}
+.history-stats,
+.history-batch {
+  padding: 18px 20px;
+  border-radius: 18px;
+  border: 1px solid #d4c8ff22;
+  background: #221f3766;
+}
+.history-stats {
+  position: sticky;
+  top: 16px;
+  background: linear-gradient(140deg, #a580ff23, #211b3947);
+}
+.history-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--sub);
+  font-size: 13px;
+}
+.history-totals b {
+  display: block;
+  color: white;
+  font-size: clamp(22px, 2vw, 30px);
+}
+.history-totals small {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 400;
+}
+.history-stats ul {
+  display: grid;
+  gap: 14px;
+  border-block: 1px solid #ddd4ff24;
+  padding-block: 18px;
+  margin-bottom: 14px;
+}
+.history-stats li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 28px 1fr auto 55px;
+  gap: 8px;
+  font-size: 14px;
+}
+.history-stats li div {
+  height: 6px;
+  border-radius: 3px;
+  background: #fff1;
+}
+.history-stats i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+.history-stats li span {
+  color: #f5f2ff;
+}
+.history-stats li small {
+  color: var(--sub);
+  font-size: 13px;
+  text-align: right;
+}
+.history-tools {
+  scroll-margin-top: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.history-tools .choose-theme {
+  height: 36px;
+  font-size: 13px;
+}
+.history-batch {
+  margin-top: 14px;
+  padding: 14px;
+}
+.history-meta {
+  font-size: 15px;
+  font-weight: 600;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  margin: 0 3px 10px;
+}
+.history-meta time {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 400;
+}
+.history-meta b {
+  color: var(--lilac);
+  font-size: 13px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.history-batch ul {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 258px), 1fr));
+}
+.history-batch li {
+  background: #09091966;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+.history-batch li:has(.history-track:hover) {
+  background: #c5abff14;
+}
+.history-batch li b {
+  flex: 0 0 34px;
+  text-align: center;
+  padding: 3px 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  font-size: 12px;
+}
+.history-batch span,
+.history-track {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.history-batch strong {
+  font-weight: 600;
+  font-size: 14px;
+}
+.history-batch small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.history-track svg {
+  color: var(--lilac);
+}
+.history-batch .mel-play {
+  height: 32px;
+  padding-inline: 9px;
+  gap: 5px;
+  font-size: 12px;
+}
+@media (max-width: 820px) {
+  .open-history {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history-stats {
+    position: static;
+    padding: 14px;
+  }
+  .history-totals {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 5px 0 10px;
+  }
+  .history-totals b {
+    display: inline;
+    font-size: 19px;
+  }
+  .history-stats ul {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    padding-block: 12px;
+    margin-bottom: 10px;
+  }
+  .history-stats li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 13px;
+  }
+  .history-stats li div {
+    width: 100%;
+    height: 4px;
+  }
+  .history-stats li small,
+  .open-history p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .open-history h2 {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .history-batch {
+    padding: 11px;
+  }
+  .history-batch li {
+    gap: 8px;
+    padding-inline: 9px;
+  }
+  .history-meta time {
+    order: 1;
+    width: 100%;
+  }
+}

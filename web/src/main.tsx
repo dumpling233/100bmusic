@@ -1,0 +1,355 @@
+import { StrictMode, useEffect, useState, useMemo, lazy, Suspense } from 'react'
+import { Modal } from './Modal'
+import { Albums } from './Albums'
+import { ArtworkAlbums } from './Artwork'
+import { indexRecordingAlbums } from './covers'
+import { getProgress } from './progress'
+import { createRoot } from 'react-dom/client'
+import {
+  BookOpen,
+  LibraryBig,
+  Layers,
+  PackageOpen,
+  Volume2,
+  VolumeX,
+  Disc3,
+  CircleHelp,
+  RefreshCw,
+  HardDrive,
+  Headphones,
+} from 'lucide-react'
+import { Reveal } from './Reveal'
+import { canOpen, Explorer, startOpening } from './Explorer'
+import { SupplyMarket, TrophyPage } from './PlayerPanel'
+import { GalleryNav, GameNav, type Page } from './Navigation'
+import type { RoomTab } from './Room'
+import { Collection, Details } from './Collection'
+import { chime } from './sound'
+import { stopMelody } from './melody'
+import { useSession, recordingIndex, update, startSession, setSound } from './session'
+import type { Recording, Theme } from './library'
+import '@fontsource/space-grotesk/latin-500.css'
+import '@fontsource/space-grotesk/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import './styles.css'
+import './cards.css'
+import './albums.css'
+import './discovery.css'
+import './listening.css'
+import './stock.css'
+import './navigation.css'
+
+const Room = lazy(async () => {
+  try {
+    return { default: (await import('./Room')).Room }
+  } catch {
+    // A stale tab can refer to a chunk removed by a new deployment.
+    return { default: RoomUnavailable }
+  }
+})
+
+function RoomUnavailable() {
+  return (
+    <main className="empty" role="alert">
+      <p>收藏室加载失败。请检查网络后重新加载，已保存的收藏会保留。</p>
+      <button className="secondary" onClick={() => location.reload()}>
+        <RefreshCw size={18} /> 重新加载
+      </button>
+    </main>
+  )
+}
+
+function Help() {
+  return (
+    <div className="help">
+      <h2>怎么玩</h2>
+      <div>
+        <PackageOpen />
+        <p>
+          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划封口。点「打开所有包」会一次拆完所有种类的库存，直接展示本批结果。
+          点主页右上角的宝箱一次领完全部奖励包。底部「市场」每 5 分钟可领 5 包，2 级开放每 15 分钟更新的免费货架。
+        </p>
+      </div>
+      <div>
+        <BookOpen />
+        <p>
+          <b>点亮图鉴</b>
+          开包即保存。多张卡可按顺序自动翻开，随时暂停或全部翻开。库存包的 N 卡是可试听的原创旋律，R
+          及以上优先给真实录音，收齐后仍能收集旋律。「录音专题」每包至多 3 张，只收录未拥有的真实录音。
+        </p>
+      </div>
+      <div>
+        <Disc3 />
+        <p>
+          <b>集齐专辑</b>专辑只计入指定录音。收集满 70% 后，可以自选本专辑缺少的 1
+          张卡。每张专辑仅限一次，机会可保留。
+        </p>
+      </div>
+      <div>
+        <Headphones />
+        <p>
+          <b>试听歌曲</b>翻开后点「试听」，或在录音详情中打开 Apple Music
+          播放器。试听需要网络，可用曲目因地区而异。原创旋律在本地播放。
+        </p>
+      </div>
+      <div>
+        <LibraryBig />
+        <p>
+          <b>定向收集</b>
+          在「图鉴 → 收藏室」按地区、流派和年代组合专题，或从心愿单收集指定版本。拿到首张录音还会解锁该歌手专题。
+        </p>
+      </div>
+      <div>
+        <Layers />
+        <p>
+          <b>收藏报告</b>
+          查看喜欢的录音与旋律，在「收藏成就」中查看勋章进度。集齐当前曲库里某位歌手或某张专辑的全部指定录音，就能看到对应的纪念卡。
+        </p>
+      </div>
+      <div>
+        <HardDrive />
+        <p>
+          <b>本地存档</b>收藏只保存在当前浏览器和网站地址下。清除站点数据前请到「收藏室 →
+          存档管理」导出备份。
+        </p>
+      </div>
+      <footer>100B MUSIC　/　V0.11</footer>
+    </div>
+  )
+}
+
+function Logo() {
+  return (
+    <span className="logo" aria-label="100B Music">
+      <svg viewBox="0 0 44 40" width="41" height="38" aria-hidden="true">
+        <defs>
+          <linearGradient id="brand">
+            <stop stopColor="#9786ff" />
+            <stop offset="1" stopColor="#e7b7ff" />
+          </linearGradient>
+        </defs>
+        <path
+          stroke="url(#brand)"
+          strokeWidth="5.1"
+          strokeLinecap="round"
+          transform="translate(4 0) skewX(-11)"
+          d="M5 18v6m8-14v20m8-26v32m8-23v15m8-11v5"
+        />
+      </svg>
+      <span>
+        100B <em>MUSIC</em>
+      </span>
+    </span>
+  )
+}
+
+function App() {
+  const catalog = useSession(recordingIndex)
+  const { albums, rewards, owned, batch, loadingError, error, sound, busy } = useSession()
+  const [page, setPage] = useState<Page>('packs')
+  const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
+  const [libraryMode, setLibraryMode] = useState(false)
+  const [selectedAlbum, setSelectedAlbum] = useState('')
+  const [help, setHelp] = useState(false)
+  const [detail, setDetail] = useState<Recording | null>(null)
+  useEffect(startSession, [])
+  useEffect(() => {
+    if (!error || loadingError) return
+    const id = window.setTimeout(() => update({ error: '' }), 4500)
+    return () => window.clearTimeout(id)
+  }, [error, loadingError])
+  const items = useMemo(() => new Map(owned?.map((o) => [o.recordingId, o])), [owned])
+  const count = useMemo(
+    () => catalog.reduce((n, c) => n + Number(items.has(c.recordingId)), 0),
+    [catalog, items],
+  )
+  const progress = useMemo(() => getProgress(albums, items, rewards), [albums, items, rewards])
+  const artworkAlbums = useMemo(() => indexRecordingAlbums(albums), [albums])
+  const available = progress.find((p) => p.canChoose)
+  function showAlbum(id: string) {
+    setSelectedAlbum(id)
+    go('albums')
+  }
+  function explore(theme: Theme) {
+    update({ theme, pack: 'theme' })
+    go('packs')
+  }
+  function go(next: Page) {
+    if (useSession.getState().busy) return
+    if (next === 'packs' && page === 'supply' && useSession.getState().pack === 'theme') {
+      update({ pack: 'basic' })
+    }
+    setPage(next)
+    setLibraryMode(false)
+    setDetail(null)
+    if (batch.length) update({ batch: [] })
+    window.scrollTo(0, 0)
+  }
+  const ready = !!catalog.length && owned !== null
+  return (
+    <ArtworkAlbums value={artworkAlbums}>
+      <header>
+        <div className="top-bar">
+          <button className="home" disabled={busy} onClick={() => go('packs')} aria-label="100B Music 主页">
+            <Logo />
+          </button>
+          <div className="utilities">
+            <button
+              disabled={busy}
+              onClick={() => go('collection')}
+              className="progress-badge"
+              aria-label={'已收集 ' + count + ' 张，共 ' + catalog.length + ' 张，查看图鉴'}
+            >
+              <Layers size={18} />
+              <span>
+                {count} <small>/ {catalog.length}</small>
+              </span>
+            </button>
+            <div className="divider" />
+            <button
+              className="icon-btn"
+              aria-label={sound ? '关闭音效' : '开启音效'}
+              title={sound ? '关闭音效' : '开启音效'}
+              onClick={() => {
+                if (!sound) chime('select')
+                setSound(!sound)
+              }}
+            >
+              {sound ? <Volume2 /> : <VolumeX />}
+            </button>
+            <button
+              className="icon-btn"
+              title="玩法说明"
+              aria-label="玩法说明"
+              onClick={() => setHelp(true)}
+            >
+              <CircleHelp />
+            </button>
+          </div>
+        </div>
+      </header>
+      {ready && !loadingError && !batch.length && (
+        <GalleryNav
+          page={page}
+          busy={busy}
+          reward={!!available}
+          go={(next) => next === 'albums' ? showAlbum(available?.album.albumId || selectedAlbum) : go(next)}
+        />
+      )}
+      {loadingError ? (
+        <main className="empty">
+          <h2>{error}</h2>
+          <button className="secondary" onClick={() => location.reload()}>
+            <RefreshCw size={18} />
+            重新加载
+          </button>
+        </main>
+      ) : !ready ? (
+        <div className="empty" role="status">
+          正在打开唱片库…
+        </div>
+      ) : batch.length ? (
+        <Reveal
+          overlayOpen={!!detail || help}
+          again={(quantity) => {
+            if (useSession.getState().pack === 'theme' || !canOpen(quantity)) return
+            stopMelody()
+            go('packs')
+            startOpening(quantity)
+          }}
+          supply={() => go('supply')}
+          inRoom={page === 'room'}
+          home={() => go(page === 'room' ? 'room' : 'packs')}
+          listen={(record) => {
+            stopMelody()
+            setDetail(record)
+          }}
+          library={(melodies) => {
+            go('collection')
+            setLibraryMode(melodies)
+          }}
+          progress={progress}
+          showAlbum={showAlbum}
+        />
+      ) : page === 'albums' ? (
+        <Albums
+          progress={progress}
+          selected={selectedAlbum}
+          select={setSelectedAlbum}
+          explore={explore}
+          show={setDetail}
+        />
+      ) : page === 'collection' ? (
+        <Collection
+          owned={items}
+          show={setDetail}
+          explore={() => go('packs')}
+          melodiesMode={libraryMode}
+          setMode={setLibraryMode}
+        />
+      ) : page === 'trophies' ? (
+        <TrophyPage />
+      ) : page === 'supply' ? (
+        <SupplyMarket close={() => go('packs')} />
+      ) : page === 'packs' ? (
+        <Explorer
+          onMarket={() => go('supply')}
+          viewLibrary={() => go('collection')}
+          viewTopics={() => {
+            setRoomTab('topics')
+            go('room')
+          }}
+        />
+      ) : null}
+      {ready && !loadingError && page === 'room' && (
+        <div hidden={batch.length > 0}>
+          <Suspense
+            fallback={
+              <div className="empty" role="status">
+                正在打开收藏室…
+              </div>
+            }
+          >
+            <Room tab={roomTab} select={setRoomTab} show={setDetail} showAlbum={showAlbum} />
+          </Suspense>
+        </div>
+      )}
+      {ready && !loadingError && (
+        <GameNav page={page} busy={busy} go={go} reward={!!available} />
+      )}
+      {detail && (
+        <Modal title="卡片详情" close={() => setDetail(null)}>
+          <Details
+            record={detail}
+            show={setDetail}
+            owned={items}
+            showAlbum={showAlbum}
+            preview={batch.length > 0}
+            viewWishes={() => {
+              setRoomTab('wishes')
+              go('room')
+            }}
+          />
+        </Modal>
+      )}
+      {help && (
+        <Modal title="玩法说明" close={() => setHelp(false)}>
+          <Help />
+        </Modal>
+      )}
+      {error && !loadingError && (
+        <p className="toast" role="alert">
+          {error}
+        </p>
+      )}
+    </ArtworkAlbums>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <div className="app">
+      <App />
+    </div>
+  </StrictMode>,
+)

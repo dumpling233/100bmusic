@@ -1,0 +1,263 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Heart, Music2, Play, Search, Square, X } from 'lucide-react'
+import { rarities, type Melody, type Rarity } from './game'
+import { describeMelody, playMelody } from './melody'
+import { colors } from './packInfo'
+import { CardFace } from './CardFace'
+import { SaveTrack } from './PlaylistActions'
+import './melodies.css'
+
+function serial(id: number) {
+  return '#' + String(id).padStart(5, '0')
+}
+
+// A printed waveform with an orbital motif. Its paths are stable across redraws.
+export function WaveArt({ seed }: { seed: number }) {
+  const id = useId()
+  const hue = (seed >>> 0) % 360
+  const center = 86 + ((seed >>> 8) % 65)
+  const waves = 2 + ((seed >>> 12) % 4)
+  const tilt = 14 + ((seed >>> 16) % 15)
+  return (
+    <svg className="mel-art" aria-hidden="true" viewBox="0 0 240 182">
+      <defs>
+        <linearGradient id={id} x2=".8" y2="1">
+          <stop stopColor={`hsl(${hue + 35} 70% 15%)`} />
+          <stop offset=".68" stopColor={`hsl(${hue} 64% 52%)`} />
+          <stop offset="1" stopColor={`hsl(${hue - 40} 85% 72%)`} />
+        </linearGradient>
+        <linearGradient id={id + 'moon'} x2=".38" y2="1">
+          <stop stopColor="#ffffed" />
+          <stop offset=".6" stopColor="var(--card-color)" />
+          <stop offset="1" stopColor="var(--card-color)" stopOpacity=".08" />
+        </linearGradient>
+      </defs>
+      <rect width="240" height="182" fill={'url(#' + id + ')'} />
+      {Array.from({ length: 32 }, (_, i) => (
+        <circle
+          key={i}
+          fill="#fff"
+          opacity=".8"
+          r={i % 9 === 0 ? 1.5 : 0.7}
+          cx={(i * i * 29 + center) % 240}
+          cy={(i * 41 + tilt) % 182}
+        />
+      ))}
+      <circle cx={center} cy="73" r="47" fill={'url(#' + id + 'moon)'} />
+      <g stroke="#fff" fill="none" opacity=".8" transform={`rotate(${-tilt} ${center} 73)`}>
+        <ellipse cx={center} cy="73" rx="86" ry="16" />
+        <ellipse cx={center} cy="73" rx="108" ry="22" strokeDasharray="1 4" />
+      </g>
+      <path d={`M${center - 58} 48l2 10 10 2-10 2-2 10-2-10-10-2 10-2z`} fill="white" />
+      <path d="M0 116 Q45 78 102 114 T240 94 V182H0Z" fill="#141129" opacity=".48" />
+      <path d="M0 130 Q54 90 117 122 T240 105 V182H0Z" fill="#141129" opacity=".84" />
+      <path
+        d="M10 24V10H24 M216 10H230V24 M10 158V172H24 M216 172H230V158"
+        fill="none"
+        stroke="white"
+        opacity=".65"
+      />
+      <path d="M16 123H224 M16 171H224" stroke="#fff" strokeDasharray="1 6" opacity=".48" />
+      <g className="mel-wave" stroke="var(--card-color)" strokeWidth="2.5" strokeLinecap="round">
+        {Array.from({ length: 45 }, (_, i) => {
+          const x = i * 4.7 + 16
+          const height = 1 + Math.abs(Math.sin(i * waves * 0.08 + tilt) * Math.sin(i + center)) * 17
+          return <path key={i} d={`M${x} ${147 - height} v${height * 2}`} />
+        })}
+      </g>
+    </svg>
+  )
+}
+
+export function MelodyCard({ melody }: { melody: Melody }) {
+  const { title, style, bpm, key } = describeMelody(melody)
+  return (
+    <CardFace className="mel-card" grade={melody.rarity} color={colors[melody.rarity]}>
+      <div className="mel-tag">
+        <b className="card-rank">{melody.rarity}</b>原创旋律
+      </div>
+      <WaveArt seed={melody.seed} />
+      <div className="mel-title">
+        <strong>{title}</strong>
+        <span>{style}</span>
+      </div>
+      <div className="mel-code">
+        <span>
+          {key} · {bpm} BPM
+        </span>
+        {serial(melody.id)}
+      </div>
+    </CardFace>
+  )
+}
+
+export function PlayMelody({ melody }: { melody: Melody }) {
+  const stop = useRef<(() => void) | undefined>(undefined)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => () => stop.current?.(), [melody.id, melody.seed])
+  function toggle() {
+    if (playing) {
+      stop.current?.()
+      return
+    }
+    setFailed(false)
+    setPlaying(true)
+    stop.current = playMelody(melody, (failed) => {
+      setPlaying(false)
+      setFailed(failed)
+    })
+  }
+  const label = failed ? '播放失败，点击重试' : playing ? '停止' : '试听'
+  return (
+    <button
+      className="mel-play"
+      onClick={toggle}
+      aria-pressed={playing}
+      aria-label={label + ' ' + describeMelody(melody).title + ' ' + serial(melody.id)}
+      title={label}
+    >
+      {playing ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+      {failed ? '重试' : label}
+    </button>
+  )
+}
+
+const pageSize = 20
+type Props = { melodies: Melody[]; onFavorite: (id: number) => void }
+
+export function Melodies({ melodies, onFavorite }: Props) {
+  const [query, setQuery] = useState('')
+  const [grade, setGrade] = useState<Rarity | ''>('')
+  const [liked, setLiked] = useState(false)
+  const [page, setPage] = useState(1)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const search = query.trim().toLowerCase()
+  const results = melodies.filter((m) => {
+    if ((grade && m.rarity !== grade) || (liked && !m.favorite)) return false
+    if (!search) return true
+    const { title, style } = describeMelody(m)
+    return [title, style, serial(m.id)].some((text) => text.includes(search))
+  })
+  const pages = Math.ceil(results.length / pageSize)
+  const current = Math.min(page, pages)
+  const visible = results.slice((current - 1) * pageSize, current * pageSize)
+  function changePage(value: number) {
+    setPage(value)
+    toolbar.current?.scrollIntoView?.({ block: 'start' })
+  }
+  function clear() {
+    setQuery('')
+    setLiked(false)
+    setGrade('')
+    setPage(1)
+  }
+  if (!melodies.length) {
+    return (
+      <div className="mel-empty">
+        <Music2 size={38} />
+        还没有旋律卡，开包后可以在这里试听。
+      </div>
+    )
+  }
+  return (
+    <section aria-label="原创旋律">
+      <div className="mel-tools" ref={toolbar}>
+        <label>
+          <Search size={18} />
+          <input
+            type="search"
+            placeholder="搜索旋律、音色或编号"
+            aria-label="搜索旋律、音色或编号"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPage(1)
+            }}
+          />
+          {query && (
+            <button
+              onClick={() => {
+                setQuery('')
+                setPage(1)
+              }}
+              aria-label="清空搜索"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </label>
+        <select
+          value={grade}
+          aria-label="旋律稀有度"
+          onChange={(e) => {
+            setGrade(e.target.value as Rarity | '')
+            setPage(1)
+          }}
+        >
+          <option value="">全部稀有度</option>
+          {rarities.map((r) => (
+            <option value={r} key={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-pressed={liked}
+          onClick={() => {
+            setLiked(!liked)
+            setPage(1)
+          }}
+        >
+          <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
+          喜欢
+        </button>
+        <span role="status">{results.length} 张</span>
+      </div>
+      {visible.length ? (
+        <div className="mel-grid">
+          {visible.map((m) => (
+            <article key={m.id}>
+              <MelodyCard melody={m} />
+              <div className="mel-actions">
+                <PlayMelody melody={m} />
+                <SaveTrack
+                  item={{ seed: m.seed }}
+                  title={describeMelody(m).title + ' ' + serial(m.id)}
+                  compact
+                />
+                <button
+                  onClick={() => onFavorite(m.id)}
+                  className="mel-love"
+                  aria-pressed={m.favorite}
+                  aria-label={'喜欢 ' + describeMelody(m).title + ' ' + serial(m.id)}
+                >
+                  <Heart size={17} fill={m.favorite ? 'currentColor' : 'none'} />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div className="mel-empty">
+          没有符合条件的旋律
+          <button onClick={clear}>清除筛选</button>
+        </div>
+      )}
+      {pages > 1 && (
+        <div className="mel-pages">
+          <button disabled={current === 1} aria-label="上一页" onClick={() => changePage(current - 1)}>
+            <ChevronLeft size={20} />
+          </button>
+          <span>
+            {current} / {pages}
+          </span>
+          <button disabled={current === pages} aria-label="下一页" onClick={() => changePage(current + 1)}>
+            <ChevronRight size={20} />
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}

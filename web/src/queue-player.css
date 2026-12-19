@@ -1,0 +1,137 @@
+dialog:has(.queue-player) {
+  width: min(94vw, 560px);
+}
+.modal-content:has(.queue-player) {
+  padding: 0;
+}
+.queue-player {
+  --card-color: #e6cbff;
+  padding: 22px 28px;
+  max-height: calc(92svh - 2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: radial-gradient(ellipse at 0 0, #9153d32b, transparent 58%);
+  text-align: left;
+}
+.queue-position,
+.queue-position span,
+.queue-controls,
+.queue-controls button,
+.queue-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.queue-position {
+  font-weight: 600;
+  color: #ddcaff;
+  font-size: 14px;
+  padding-right: 35px;
+}
+.queue-position span {
+  background: #c7abff1a;
+  padding: 2px 10px;
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.queue-track {
+  display: grid;
+  grid-template-columns: min(34%, 144px) minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  margin: 22px 0;
+  overflow-wrap: anywhere;
+}
+.queue-track > .release-art,
+.queue-track > .mel-art {
+  border-radius: 12px;
+  box-shadow:
+    0 10px 20px #06031266,
+    0 0 0 1px #fff2;
+}
+.queue-track > div > span {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--lilac);
+}
+.queue-track h2 {
+  font-weight: 700;
+  font-size: clamp(19px, 5vw, 25px);
+  line-height: 1.25;
+  margin-block: 4px 8px;
+}
+.queue-track p,
+.queue-status,
+.queue-next {
+  color: #beb7d3;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.queue-controls button {
+  flex: 1;
+  justify-content: center;
+  border-radius: 12px;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid #ded0ff36;
+  background: #ffffff09;
+}
+.queue-controls button:disabled {
+  opacity: 0.42;
+}
+.queue-controls .queue-play {
+  color: #241b38;
+  background: linear-gradient(105deg, #b8a7ff, #ecb9ff);
+}
+.queue-controls button:hover:enabled {
+  border-color: #d5bfff;
+  filter: brightness(1.1);
+}
+.queue-player .listening {
+  width: 100%;
+}
+.queue-player .recording-data {
+  margin-block: 18px;
+}
+.queue-status {
+  text-align: center;
+  margin-top: 12px;
+}
+.queue-next {
+  border-top: 1px solid #ffffff1c;
+  padding-top: 15px;
+  margin-top: 18px;
+  white-space: nowrap;
+}
+.queue-next svg {
+  margin-left: 6px;
+  flex-shrink: 0;
+  color: var(--lilac);
+}
+.queue-next span {
+  color: #eee6ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  .queue-player {
+    padding: 18px 13px 16px;
+  }
+  .queue-track {
+    gap: 13px;
+    margin: 18px 0;
+  }
+  .queue-controls,
+  .queue-controls button {
+    gap: 5px;
+  }
+  .queue-controls button,
+  .queue-status,
+  .queue-track p,
+  .queue-next {
+    font-size: 13px;
+  }
+}

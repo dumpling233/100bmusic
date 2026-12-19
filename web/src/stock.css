@@ -1,0 +1,207 @@
+.stock-stage .stage {
+  flex: 1 0 225px;
+  max-height: 640px;
+}
+.stock-stage .pack-picker:empty {
+  display: none;
+}
+.explorer .arrow[hidden] {
+  display: none;
+}
+.stock-stage .tear-hint {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #e2d8ff;
+  border-radius: 24px;
+  padding: 7px 16px;
+  background: #17132a99;
+  border: 1px solid #d7c4ff29;
+}
+.tear-hint svg {
+  color: var(--tint);
+}
+.tear-hint:hover {
+  border-color: var(--tint);
+}
+.stock-stage .shelf-switch {
+  width: min(92%, 910px);
+  margin: 15px auto 10px;
+}
+.opened-count {
+  margin-left: auto;
+  padding-bottom: 6px;
+  color: #b1a9c9;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.stock-stage .pack-picker {
+  margin: 0 auto;
+  width: min(92%, 910px);
+  justify-content: safe center;
+  padding: 7px 9px;
+  overflow-x: auto;
+  border: 1px solid #bdacfc29;
+  border-radius: 19px;
+  background: linear-gradient(110deg, #19172a, #121123);
+  box-shadow: inset 0 1px 8px #06050b73;
+  scrollbar-width: thin;
+  gap: clamp(5px, 1.2vw, 16px);
+}
+.stock-stage .mini {
+  flex: 0 0 108px;
+  flex-direction: column;
+  background: transparent;
+  border-color: transparent;
+  padding: 7px 0;
+  gap: 6px;
+  height: auto;
+  border-radius: 14px;
+  font-size: 13px;
+}
+.stock-stage .mini img {
+  height: clamp(42px, 6.7vh, 66px);
+}
+.stock-badge {
+  position: absolute;
+  border: 1px solid #ffffff26;
+  top: 4px;
+  right: 5px;
+  padding: 1px 6px;
+  color: var(--color);
+  background: #18162af2;
+  border-radius: 16px;
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  width: min(92%, 910px);
+  margin: 21px auto auto;
+}
+.stock-actions strong {
+  margin-right: 14px;
+  font-size: 18px;
+}
+.stock-actions span {
+  font-size: 14px;
+  color: #c4bddc;
+  font-variant-numeric: tabular-nums;
+}
+.stock-actions .cta {
+  width: auto;
+  min-width: 164px;
+  height: 46px;
+  margin: 0;
+  font-size: 16px;
+  padding: 0 23px;
+}
+.empty-pack {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding: 24px;
+  color: #d9caef;
+  min-width: 150px;
+  border-radius: 20px;
+  background: #231c3fbd;
+  border: 1px dashed #9971d9;
+}
+.empty-pack strong {
+  font-size: 20px;
+}
+.empty-pack span {
+  color: #25163e;
+  background: #d8bdff;
+  border-radius: 12px;
+  padding: 8px 20px;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .stock-stage .stage {
+    flex-basis: 205px;
+    max-height: min(520px, 99vw);
+  }
+  .stock-stage .mini {
+    flex-basis: 75px;
+    padding: 7px 0 5px;
+    border-radius: 11px;
+    font-size: clamp(10.5px, 2.8vw, 13px);
+    white-space: nowrap;
+  }
+  .stock-stage .mini img {
+    height: 44px;
+  }
+  .stock-stage .stock-badge {
+    top: 1px;
+    right: 1px;
+    font-size: 10px;
+    padding-inline: 4px;
+  }
+  .stock-stage .tear-hint {
+    font-size: 13px;
+    padding-block: 6px;
+  }
+  .stock-actions {
+    margin-top: 20px;
+  }
+  .stock-actions strong {
+    display: block;
+    font-size: 16px;
+    margin: 0 0 2px;
+  }
+  .stock-actions span {
+    font-size: 12px;
+  }
+  .stock-actions .cta {
+    font-size: 14px;
+    min-width: 125px;
+    height: 43px;
+    padding: 0 12px;
+    gap: 6px;
+  }
+}
+
+.open-stock {
+  position: relative;
+}
+.open-stock b {
+  position: absolute;
+  top: -13px;
+  right: -3px;
+  line-height: 1.5;
+  background: linear-gradient(105deg, #edb8fa, #ffb88b);
+  color: #401e3f;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 20px;
+  border: 1px solid #ffe1cc99;
+  padding: 1px 8px;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .stock-stage .shelf-switch {
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .stock-stage .shelf-switch button { gap: 4px; }
+  .stock-stage .shelf-switch b { font-size: 11px; padding: 1px 5px; }
+  .opened-count { font-size: 12px; }
+  .stock-stage .pack-picker { padding: 5px; }
+  .open-stock b { font-size: 11px; }
+}
+@media (max-width: 385px) {
+  .stock-stage .shelf-switch { gap: 7px; }
+  .stock-stage .shelf-switch button { font-size: 12px; padding-inline: 0; }
+  .stock-stage .shelf-switch button:nth-child(2) b { display: none; }
+}

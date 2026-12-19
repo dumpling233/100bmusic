@@ -1,0 +1,79 @@
+# 架构说明
+
+## 以 100B VTubers 为参考的数据分层
+
+2026-12-18 核对公开页面与站点说明。以下区分直接观察、全站资料和未公开的实现，便于后续维护者判断参考范围。
+
+| 观察面 | 原站公开证据 | 100B Music 的实现 |
+| --- | --- | --- |
+| 公共名录 | 打开 [100B VTubers](https://laplace.live/100bv) 后，浏览器资源列表显示一次 fetch，地址为 [vtuber-roster](https://workers.vrp.moe/laplace/vtuber-roster)。当时图鉴显示 9,899 位真实主播。规则说明真实主播资料与人气会更新，虚构主播按生涯月份记录。 | 曲库独立于进度。常规版用静态 JSON 充当公共名录，支持站内文件或独立静态地址。内置版由构建工具将同一份名录写入 JS。原创旋律使用本地种子。 |
+| 浏览器 | [技术栈](https://laplace.live/about) 列出 React、Next.js、Zustand、Dexie 和 IndexedDB。[隐私说明](https://laplace.live/privacy) 确认该站会在浏览器保存偏好、收藏、列表和部分媒体元数据。没有公开逐项说明这款游戏的表结构和存档同步机制。 | React 和 Zustand 负责界面和会话，Dexie 在本机执行收藏、成长、歌单和存档事务。音效偏好放在 localStorage。 |
+| 服务与中间层 | 页面与名录使用两个域名。独立读取名录时遇到访问验证，未获得可审计的响应结构。全站技术栈包括多种服务和数据库，[官方仓库](https://github.com/orgs/laplace-live/repositories)中未找到可核对的完整游戏实现。域名本身不能证明使用某种 Worker、数据库、CDN 缓存策略或刷新周期。 | 只部署静态文件，可使用静态托管方的 CDN。Go 与 SQLite 仅在整理数据时运行。不依赖原站，也没有在线业务服务、账号或存档上传接口。 |
+
+```text
+维护端    发行版编号、本地 Lookup 或维护端缓存 → Go 批量处理 → 审核录音、专辑、配额、上新和封面引用清单
+发布端    Go 校验与 SQLite 快照 → 静态索引、详情分片、搜索文件与兼容整库 → Vite 静态站点或内置曲库版
+浏览器    曲库校验 → Zustand 会话 ↔ Dexie / IndexedDB 个人进度 ↔ 本机 JSON 备份
+封面      经校验的发行版或发行组 ID → 浏览器按需加载 Cover Art Archive 缩略图 → 失败显示原创封套
+试听      原创旋律 → 本机 Web Audio        真实录音或专辑 → 点击后加载 Apple Music
+```
+
+普通版单独发布曲库。先上传新分片和搜索文件，再发布兼容整库，最后切换索引，保留历史引用的文件。内置版启动时没有单独的曲库请求，曲目调整需重新构建和发布。两种方式的公开曲目均可被浏览器读取。不要把密钥、管理凭据或玩家数据编入名录。
+
+默认交付采用独立静态名录。浏览器每次启动读取可用目录，按录音 ID 关联本机进度，页面运行中不轮询。仅更新标题时原有喜欢和歌单直接显示新标题。暂时下架的录音保留本机记录，相同 ID 恢复后可重新关联。公共目录重新发布无需上传或迁移个人存档。参见 [跨版本会话测试](../../web/src/rosterSession.test.ts)。
+
+## 系统结构
+
+| 层次 | 实现与职责 |
+| --- | --- |
+| [曲库](modules/catalog.md) | `data/recordings.csv`、`data/albums.json` 和 `data/latest.json` 由 Go 1.25 命令行导入器读取。`tools/internal/catalog` 在可重建的 SQLite 中校验、关联专题、地区、流派及 Apple Music 单曲编号并发布版本化 JSON。 |
+| [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。CSS 动画、Tailwind、SVG 与本地字体负责呈现，Zustand 管理会话。`main.tsx` 切换页面，`Navigation.tsx` 与 `navigation.css` 提供底部四项导航和图鉴子导航。 |
+| [概率与成长](modules/discovery.md) | `game.ts` 计算概率、经验、货架和宝箱，`trophies.ts` 计算奖杯，`PlayerPanel.tsx` 展示规则、宝箱领取结果、独立奖杯页和市场，`supply.css` 控制响应式货架，`packInfo.ts` 保存展示信息。 |
+| [收藏室与本地备份](modules/room.md) | `Room.tsx` 按需加载，失败时保留导航并提供重新加载入口。它管理七个栏目，`Playlists.tsx`、`playlistPage.ts`、`PlaylistActions.tsx`、`tracks.ts` 和 `QueuePlayer.tsx` 管理歌单与试听队列，`Showcase.tsx` 按当前录音和目标推导报告与纪念卡，`MedalBook.tsx` 与 `achievements.ts` 计算和展示勋章，`TopicBrowser.tsx` 和开包事务通过 `topics.ts` 共用筛选条件，`Artists.tsx` 展示歌手和心愿，`History.tsx` 查看开包明细，`SaveManager.tsx` 提供导入导出，`backup.ts` 校验和合并文件。 |
+| 本地持久化 | `web/src/library.ts` 通过 Dexie 读写 IndexedDB。浏览器只读取精选目录，不连接 SQLite。 |
+| 需求治理 | `.agent/skills/prd-keeper/`、`docs/prd/` 及三个根入口用于需求与变更追踪。 |
+
+## 数据流与故障边界
+
+1. 可先用 `cmd/ingest` 准备候选。可选 Lookup 缓存仅在维护端使用，`review.json` 提供配额与多版录音统计，`latest.json` 记录新增 ID。审核后在 `tools/` 下运行曲库命令并带 `-latest ../data/latest.json -covers ../data/covers.json -gzip -shard-size 100`，发布可独立缓存的 `catalog-parts/`、`catalog.json`、`catalog.index.json` 和对应 gzip 副本。构建将目录与项目自有图片一起复制到 `web/dist/`。重发数据不会写入玩家存档。
+2. `session.ts` 调用 `catalogLoader.ts` 按[加载顺序](modules/catalog.md)读取内置数据或公开名录，校验录音与专辑清单，调用 `syncRewards` 为旧收藏补发已达标的自选机会和录音数量奖杯，再通过 Dexie `liveQuery` 订阅同一事务内读取的录音、旋律、自选、成长、心愿、歌单和历史。存档和曲库就绪后才允许开包。目录错误或存档不可用时显示原因和重试入口。
+3. `Explorer.tsx` 按实际库存列出卡包，或切换至录音专题。`Reveal.tsx` 的手动再开和舞台共用 `startOpening`，领取和选中卡包不触发开包。整库路径由 `drawPacks` 直接结算。分片路径 `drawIndexedPacks` 若缺详情，先预选，在事务外读取录音，按同一随机序列重新核对库存、心愿和最新收藏。全部开包以点击时库存为准，任一包种数量变化均提示重试。`library.ts` 在同一事务内先扣减计划中的包，保留后续升级赠包，再读取已收藏主键、逐张计算稀有度和经验、逐包发奖杯，批量写入录音和旋律并解锁达标专辑、更新心愿和历史。`achievements.ts` 根据最终录音主键、旋律总数与本批新卡计算本次新点亮的勋章。`Reveal.tsx` 用事务返回的结算单展示本次奖励，其他页面的实时更新不会改变该批奖励。全部开启时仅渲染当前页的正面卡片，每页最多 10 张，翻页不再结算。`Collection.tsx` 以录音 ID 关联曲库与进度，`galleryIndex.ts` 在首次检索后按索引顺序规范化检索文本，收藏变化时重排。筛选、查询和翻页复用已计算的结果，每页渲染 20 条。首页专题进度仅遍历一遍曲库，同录音可为多个专题计数。
+4. `CardFace.tsx` 处理录音和旋律的反光与鼠标反馈。`Card.tsx` 与 `AlbumArt.tsx` 共用 `Artwork.tsx`。`covers.ts` 先按 `coverArt` 拼接固定 HTTPS 缩略图地址。浏览器按需加载，使用 `no-referrer`，加载前显示矢量图案。Vite 在构建时索引 `web/cover-art` 的原创回退资源，`cover-map.json` 可按专辑 ID 或发行信息覆盖本地索引。`ArtworkAlbums` 通过只读映射为归属明确的合作曲目复用同一封套。无匹配的发行版使用矢量底图。图像失败不影响曲库和存档。音效由 Web Audio 合成，设备不支持时仍可操作。`Melodies.tsx` 单独展示原创旋律，`melody.ts` 按种子合成短曲并管理停止和切换。
+5. `progress.ts` 按录音 ID 计算进度，`Albums.tsx` 展示曲序、筛选、进度及自选弹窗。`redeemAlbum` 在一次 IndexedDB 读写事务中检查资格与归属、添加录音、记录机会使用并检查其他专辑是否同步达标。
+6. `Listening.tsx` 从可选 `appleMusic` 字段中提取地区和单曲编号，仅构造固定的 Apple Music 站点和嵌入地址。用户点击试听后才加载第三方 iframe。切换版本随录音主键重建播放器，关闭试听或弹窗会卸载它。翻卡页试听录音前停止本地旋律。`AlbumPreview.tsx` 按已核对的发行版打开官方专辑播放器。平台加载失败不阻塞开包或收藏。
+
+## 分片读取边界
+
+- `session.ts` 保存当前目录快照。分片路径的 `directory.entries` 和整库路径的 `catalog` 由 `recordingIndex` 统一选择。统计、奖励、专辑自选、歌手和组合专题条件、备份归属都基于整份索引，避免把未下载等同于未收录。
+- `catalogShards.ts` 校验分片范围、建立录音 ID 到分片与偏移的映射。按需取回命中的分片，校验 SHA-256、曲序和索引元数据，按调用方的顺序返回完整录音。并发共享相同请求，详情和检索最多并行 4 个任务。内存保留最近使用的 16 个详情分片，检索数据只在搜索后驻留。Cache Storage 中按内容寻址的历史文件受浏览器配额影响。
+- `RecordingData.tsx` 为每个可见列表读取指定录音，失败可原地重试。切换筛选、专辑、歌手和页面后忽略晚到的旧结果。详情与检索不可跨目录静默回退。换版本需刷新页面。加载条件和缓存顺序见[曲库模块](modules/catalog.md)。
+
+## 本地存档升级
+
+数据库 `100b-music` 从版本 1 升为 2 时，保留原 `owned` 表。新增 `albumRewards` 表，以 `albumId` 为主键，保存解锁时间 `unlockedAt`，使用后记录 `claimedRecordingId` 与 `claimedAt`。时间使用毫秒。资格按稳定专辑 ID 保留。浏览器能读取缺少 `albums` 字段的旧曲库，此时只展示空的专辑页，不删除已存记录。
+
+版本 3 沿用上述两张表，录音新增可选字段 `rarity`。新增 `game` 表保存本地进度和库存，`melodies` 表保存旋律编号、种子、稀有度、时间和喜欢标记。旧卡不追补稀有度。卡包、录音、旋律与自选权益在同一事务中提交，任一写入失败都回滚。免费补给、货架和宝箱分别在事务中复核可用状态。 点击宝箱调用 `claimAllChests`，在同一读写事务中处理当前全部宝箱和所得库存。全部开包按原格式分组写入历史，无需迁移存档。
+
+V0.4 继续沿用存档版本 3。所有旧录音和专辑 ID 原样保留，平台单曲编号只随曲库发布，不进入玩家存档。
+
+V0.5 使用版本 4，增加 `wishes(recordingId, addedAt)` 与 `history(id, openedAt)` 两张表，为 `melodies.seed` 增加唯一索引。历史中的旋律按种子引用，导入改变显示编号后仍能关联。旧存档保留成长与累计统计，明细从首次升级后的开包开始。跨页面对同编号旋律执行喜欢操作前需检查种子。
+
+`profile.ts` 定义存档快照、定向类型和历史容量。导出与实时订阅都由 `loadProfile` 以单个只读事务读七张表。文件内部版本独立于 IndexedDB 与曲库版本。导入前通过 `parseBackupFile` 校验，`restoreBackup` 在单一读写事务中读取原快照、按需合并、重建七张表并复核资格，返回导入前的快照供临时下载。具体规则见[收藏室与本地备份](modules/room.md)。
+
+V0.6 保留曲库版本 1、IndexedDB 版本 4 和备份版本 1。流派与地区随曲库发布。组合专题不持久化筛选条件，历史保存当时的专题名称。
+
+V0.7 继续沿用以上版本。勋章由当前收藏推导，临时结算单的 `achievements` 仅用于当次展示。翻卡顺序和暂停状态留在当前页面。
+
+V0.8 将数据库升级为版本 5，新增 `playlists(id,createdAt)` 表，保存歌单名和按顺序排列的曲目引用。每个条目仅包含 `recordingId` 或 `seed`。备份升至 v2，支持 v1。曲库仍是 schemaVersion 1。Cache Storage 只保存经过校验的公开名录，不参与导出和覆盖。存档管理显示名录来源和规模。
+
+V0.9 新增曲库索引 v2，继续发布兼容整库 v1。IndexedDB 仍为 v5、备份仍为 v2，索引、搜索数据和分片均不写入玩家备份。
+
+V0.10 在整库 v1 和索引 v2 同步发布可选的 `latest` 录音 ID 数组。读取时验证去重和归属，浏览器用集合筛选当前上新。只更新清单时不改变详情和搜索文件哈希。数据库与备份格式不变。批量导入、缓存和万条增量验证见[曲库](modules/catalog.md)，验证脚本在 `.temp/` 下独立生成并清理测试快照。
+
+V0.11 增加可选的 `coverArt` 引用，仅随完整录音和专辑目标发布，保留现有 ID、数据库和备份格式。`skyField.ts` 仅在初次显示和尺寸变化时绘制两张星尘位图。`Sky.tsx` 通过 CSS 位移和透明度动画实现漂浮与闪烁，静置时没有持续的脚本帧循环。鼠标移动时按帧合并视差更新，离屏、隐藏、打开弹窗或拆封时暂停循环装饰。歌单用索引与检索列筛选，每页 30 首，播放器另取当前录音详情。
+
+## 权限、部署与扩展边界
+
+免登录，无常驻应用服务。曲库默认读取站内文件，配置独立文件地址时允许访问该地址。显示封面时浏览器直接访问 `coverartarchive.org` 及其跳转的归档站点。仅在打开试听时连接 `embed.music.apple.com` 及其媒体服务，站外跳转使用 `music.apple.com`。第三方播放器访问不需要向本项目提交账户凭据。使用静态 HTTP 服务托管构建目录，资源使用相对路径。仓库内置 `.github/workflows/deploy-pages.yml`，在 `main` 分支变更 `web/**` 或工作流文件及手动触发时，通过 GitHub Actions 构建常规静态版 `web/dist/` 并发布到 GitHub Pages（HTTPS 环境下可直接使用 v2 分片曲库，不同访问地址存档相互隔离）。开发地址固定为 `http://127.0.0.1:5187/`，主机名或端口改变后存档隔离。`preview:lan` 使用 `web/scripts/preview-lan.mjs` 将常规静态构建绑定到单个本机私网 IPv4。HTTP 下无 Web Crypto 时沿用 v1 整库路径，不修改开发服务或防火墙。命令见[项目说明](../../README.md)。
+
+后续扩库沿用稳定的歌曲、专辑与录音 ID。浏览器仍整份读取精选索引，全库文本检索时也需载入整份检索文件。录音详情按需读取，百万级底库应留在离线或服务端，继续向浏览器仅发布精选内容。旋律目前全量加载、前端分页，长期大量积累后应改为按索引分批查询。

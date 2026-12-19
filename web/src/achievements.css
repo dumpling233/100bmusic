@@ -1,0 +1,218 @@
+.medal-entry,
+.medal-preview,
+.medal-link,
+.medal-book h2,
+.medal-filters,
+.medal-title,
+.medal-title span {
+  display: flex;
+  align-items: center;
+}
+.medal-entry {
+  gap: 10px;
+  margin-top: 14px;
+  width: 100%;
+  padding: 13px clamp(16px, 2.8vw, 38px);
+  background: linear-gradient(104deg, #342433, #211b34 38%, #19162a);
+  border: 1px solid #ffdbab29;
+  border-radius: 17px;
+  color: #ffdda5;
+  font-size: 14px;
+}
+.medal-entry:hover {
+  border-color: #ffda8b80;
+}
+.medal-entry strong {
+  font-size: 16px;
+  color: #fff7e9;
+}
+.medal-preview {
+  flex: 1;
+  justify-content: space-evenly;
+  margin: 0 3%;
+}
+.medal-preview span,
+.medal-coin {
+  display: grid;
+  place-items: center;
+  color: #a5a0be;
+  background: #8882ac12;
+  width: 30px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #dbd5ff26;
+}
+.medal-preview [data-lit='true'],
+.medal-list [data-lit='true'] .medal-coin {
+  color: #663516;
+  background: linear-gradient(145deg, #e5a555, #fff3c7 43%, #eeb35f 78%, #ffdd9b);
+  border-color: #ffebba;
+  box-shadow:
+    inset 0 0 0 2px #b3693859,
+    0 0 16px #ffb14c2e;
+}
+.medal-link {
+  margin-left: auto;
+  gap: 4px;
+}
+dialog:has(.medal-book) {
+  width: min(94vw, 760px);
+}
+.modal-content:has(.medal-book) {
+  padding: 0;
+}
+.medal-book {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(92svh - 2px);
+  padding: 26px;
+  overflow-y: auto;
+  background: radial-gradient(ellipse at top left, #4a302f9c, transparent 52%);
+}
+.medal-book h2 {
+  gap: 9px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.medal-book h2 svg,
+.medal-book h2 span {
+  color: #ffdda5;
+}
+.medal-book h2 span {
+  font-size: 15px;
+}
+.medal-book > p {
+  color: #c4bbd3;
+  font-size: 13px;
+  margin-top: 7px;
+  line-height: 1.6;
+}
+.medal-filters {
+  gap: 5px;
+  margin: 17px 0;
+}
+.medal-filters button {
+  color: #d1ccdf;
+  border-radius: 10px;
+  font-size: 14px;
+  padding: 8px 17px;
+}
+.medal-filters button:hover {
+  background: #ffffff0f;
+}
+.medal-filters button[aria-pressed='true'] {
+  color: #241830;
+  font-weight: 700;
+  background: #ddc8ff;
+}
+.medal-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  min-height: 110px;
+}
+.medal-list li {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 17px;
+  align-items: center;
+  padding: 18px;
+  border-radius: 15px;
+  border: 1px solid #d8bdff1c;
+  background: #100d224d;
+}
+.medal-coin {
+  width: 100%;
+  outline: 1px dashed #dfd3ff42;
+  outline-offset: 3px;
+}
+.medal-title {
+  justify-content: space-between;
+  gap: 6px;
+}
+.medal-title h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.medal-title span {
+  font-size: 13px;
+  gap: 3px;
+  color: var(--lilac);
+}
+.medal-list p {
+  margin: 4px 0 10px;
+  color: #c4bbd3;
+  font-size: 13px;
+}
+.medal-list progress {
+  display: block;
+  width: 100%;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  background: #ffffff14;
+  border-radius: 4px;
+  overflow: hidden;
+  color: #ba9af7;
+}
+.medal-list progress::-webkit-progress-bar {
+  background: transparent;
+}
+.medal-list progress::-webkit-progress-value {
+  background: currentColor;
+}
+.medal-list progress::-moz-progress-bar {
+  background: currentColor;
+}
+.medal-list [data-lit='true'] {
+  background: linear-gradient(120deg, #f1bc6526, transparent 80%), #211a2a;
+  border-color: #efc87f52;
+}
+.medal-list [data-lit='true'] .medal-coin {
+  outline-style: solid;
+  outline-color: #f4ca825e;
+}
+.medal-list [data-lit='true'] .medal-title span,
+.medal-list [data-lit='true'] progress {
+  color: #ffda8b;
+}
+.medal-empty {
+  padding: 40px 20px;
+  border: 1px dashed #ead0ff42;
+  border-radius: 16px;
+  text-align: center;
+}
+@media (max-width: 840px) {
+  .medal-preview {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .medal-entry {
+    gap: 7px;
+    margin-top: 12px;
+  }
+  .medal-book {
+    padding: 19px 15px 15px;
+  }
+  .medal-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .medal-list li {
+    grid-template-columns: 40px 1fr;
+    padding: 14px;
+    gap: 14px;
+  }
+  .medal-filters button {
+    flex: 1;
+    padding-inline: 5px;
+  }
+}
+@media (max-height: 380px) {
+  .medal-list {
+    overflow-y: visible;
+  }
+}

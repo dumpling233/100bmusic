@@ -1,0 +1,114 @@
+.record-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.detail-info .record-actions :is(.heart, .add-song) {
+  min-width: 0;
+  height: 44px;
+  border-radius: 12px;
+  flex: 1 0 105px;
+  gap: 5px;
+  padding-inline: 5px;
+  letter-spacing: 0;
+  font-size: 14px;
+}
+.mel-actions :is(.mel-love, .add-to-mix) {
+  flex-shrink: 0;
+}
+.mel-actions .mel-play {
+  padding-inline: 4px;
+}
+.mel-actions {
+  gap: 4px;
+}
+@media (max-width: 370px) {
+  .mel-actions .mel-play svg {
+    display: none;
+  }
+  .mel-actions :is(.mel-love, .add-to-mix) {
+    width: 30px;
+  }
+}
+.modal-content:has(> .mix-dialog) {
+  padding: 26px;
+}
+.mix-dialog {
+  width: min(400px, calc(94vw - 56px));
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.mix-dialog h2 {
+  font-size: 21px;
+  font-weight: 700;
+  padding-right: 40px;
+}
+.mix-dialog p,
+.mix-dialog label {
+  color: var(--sub);
+}
+.mix-dialog form,
+.mix-dialog label {
+  display: grid;
+  gap: 12px;
+}
+.mix-dialog input:not([type='checkbox']) {
+  border: 1px solid #cdc3fc40;
+  background: #120f22;
+  border-radius: 11px;
+  padding: 11px 14px;
+  min-width: 0;
+  color: white;
+  width: 100%;
+}
+.mix-destinations {
+  display: grid;
+  gap: 5px;
+  max-height: 34svh;
+  overflow: auto;
+}
+.mix-destinations button,
+.mix-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #cec6ff0c;
+  border: 1px solid #cdb8ff2b;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 9px 14px;
+  min-height: 40px;
+  color: #e9e3ff;
+}
+.mix-destinations button span {
+  flex: 1;
+  text-align: left;
+}
+.mix-btn.primary {
+  background: linear-gradient(110deg, #bea8ff, #f2c3ff);
+  color: #211537;
+}
+.mix-btn.danger,
+.mix-error,
+.mix-dialog .mix-error {
+  color: #ffb6c7;
+  background: #ff719622;
+}
+.mix-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.mix-btn:disabled,
+.mix-destinations button:disabled {
+  opacity: 0.52;
+}
+.mix-btn:hover:enabled,
+.mix-destinations button:hover:enabled {
+  border-color: var(--lilac);
+  filter: brightness(1.1);
+}

@@ -1,0 +1,884 @@
+[
+  {
+    "artist": "周杰伦",
+    "album": "叶惠美",
+    "year": 2003,
+    "coverArt": "release/faf326c3-22aa-4f5f-baf7-121d37a9fa66"
+  },
+  {
+    "artist": "周杰伦",
+    "album": "2004无与伦比演唱会",
+    "year": 2004,
+    "coverArt": "release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1"
+  },
+  {
+    "artist": "王菲",
+    "album": "唱游",
+    "year": 1998,
+    "coverArt": "release/800a08fd-8e63-4007-8c77-1956f3bd7779"
+  },
+  {
+    "artist": "The Beatles",
+    "album": "Abbey Road",
+    "year": 1969,
+    "coverArt": "release/ffd6ebf5-10c1-3cca-915e-04c0aba926f3"
+  },
+  {
+    "artist": "Michael Jackson",
+    "album": "Thriller",
+    "year": 1982,
+    "coverArt": "release/d57c1641-f9e7-4a40-b6d9-e156e3230137"
+  },
+  {
+    "artist": "Queen",
+    "album": "A Night at the Opera",
+    "year": 1975,
+    "coverArt": "release/1e14b2d6-8652-3dcc-b60b-4fb5fe79e024"
+  },
+  {
+    "artist": "Coldplay",
+    "album": "Parachutes",
+    "year": 2000,
+    "coverArt": "release/c120169a-3b0f-4951-85aa-94ba64678bcb"
+  },
+  {
+    "artist": "Taylor Swift",
+    "album": "1989",
+    "year": 2014,
+    "coverArt": "release/68c45fc5-db7f-4b25-8863-79deffc41e6c"
+  },
+  {
+    "artist": "Daft Punk",
+    "album": "Discovery",
+    "year": 2001,
+    "coverArt": "release/098060d4-ba3c-469d-88b0-08642261c7ab"
+  },
+  {
+    "artist": "Adele",
+    "album": "21",
+    "year": 2011,
+    "coverArt": "release/57440dfc-191c-32bd-ada0-14ac366c2a12"
+  },
+  {
+    "artist": "Fleetwood Mac",
+    "album": "Rumours",
+    "year": 1977,
+    "coverArt": "release/081ea37e-db59-4332-8cd2-ad020cb93af6"
+  },
+  {
+    "artist": "IU",
+    "album": "Palette",
+    "year": 2017,
+    "coverArt": "release/aff45e25-c258-45a1-bd01-fcebff8f2987"
+  },
+  {
+    "artist": "NewJeans",
+    "album": "OMG",
+    "year": 2023,
+    "coverArt": "release/5c9de548-68ef-424d-915d-a7973024d839"
+  },
+  {
+    "artist": "BTS",
+    "album": "BE",
+    "year": 2020,
+    "coverArt": "release/75622cd1-7bf0-497d-a2ad-76a1dcb5d578"
+  },
+  {
+    "artist": "宇多田ヒカル",
+    "album": "First Love",
+    "year": 1999,
+    "coverArt": "release/4202c672-402d-3629-8078-e51bdaf1b77a"
+  },
+  {
+    "artist": "YOASOBI",
+    "album": "THE BOOK",
+    "year": 2021,
+    "coverArt": "release/450414d2-94f7-411d-bad5-e0b89055024b"
+  },
+  {
+    "artist": "米津玄師",
+    "album": "STRAY SHEEP",
+    "year": 2020,
+    "coverArt": "release/8b6206c8-2a76-4e84-acbe-6588935d6316"
+  },
+  {
+    "artist": "久石譲",
+    "album": "Spirited Away Soundtrack",
+    "year": 2001,
+    "coverArt": "release/300c5b5e-f2ec-42b9-be93-d87d84a546eb"
+  },
+  {
+    "artist": "Hans Zimmer",
+    "album": "Inception",
+    "year": 2010,
+    "coverArt": "release/4b925986-3704-4138-9947-ea777c50c401"
+  },
+  {
+    "artist": "Hans Zimmer",
+    "album": "Interstellar",
+    "year": 2014,
+    "coverArt": "release/480c236e-2fee-4d1b-b760-c7c82296ed31"
+  },
+  {
+    "artist": "C418",
+    "album": "Minecraft – Volume Alpha",
+    "year": 2011,
+    "coverArt": "release/f9dd7e1c-7e8a-4379-88b5-09bfecdfa45e"
+  },
+  {
+    "artist": "Lena Raine",
+    "album": "Celeste: Original Soundtrack",
+    "year": 2018,
+    "coverArt": "release/4b80b61a-3a53-4a7f-8a40-2971ea81a171"
+  },
+  {
+    "artist": "植松伸夫",
+    "album": "FINAL FANTASY VII: Original Soundtrack",
+    "year": 1997,
+    "coverArt": "release/fef00efe-6bed-481c-badf-b67ab1c1e02b"
+  },
+  {
+    "artist": "Christopher Larkin",
+    "album": "Hollow Knight: Original Soundtrack",
+    "year": 2017,
+    "coverArt": "release/96695b41-4f84-4a5a-ba11-0de31016ee9a"
+  },
+  {
+    "artist": "周杰伦",
+    "album": "范特西",
+    "year": 2001,
+    "coverArt": "release-group/732b78cb-9f7d-383d-86cc-5cf7e43c9658"
+  },
+  {
+    "artist": "孙燕姿",
+    "album": "风筝",
+    "year": 2001,
+    "coverArt": "release-group/9e7f7a58-7fdd-3dc6-8bab-e418e3fc8580"
+  },
+  {
+    "artist": "五月天",
+    "album": "自传",
+    "year": 2016,
+    "coverArt": "release-group/530bf0c2-1a4d-4743-b61b-87f7643f9bcb"
+  },
+  {
+    "artist": "陈奕迅",
+    "album": "黑·白·灰",
+    "year": 2003,
+    "coverArt": "release-group/1f7f516f-1935-3b7d-a4fa-ec290ce1b43d"
+  },
+  {
+    "artist": "蔡依林",
+    "album": "舞娘",
+    "year": 2006,
+    "coverArt": "release-group/789c8919-ee95-36a6-a8ca-956dfa777f2a"
+  },
+  {
+    "artist": "陶喆",
+    "album": "太平盛世",
+    "year": 2005,
+    "coverArt": "release-group/50e835ee-3c0b-3fba-a888-5e8f5d441c34"
+  },
+  {
+    "artist": "邓紫棋",
+    "album": "新的心跳",
+    "year": 2015,
+    "coverArt": "release-group/a511203b-848b-4a7b-a983-7df04645ecbd"
+  },
+  {
+    "artist": "梁静茹",
+    "album": "勇气",
+    "year": 2000,
+    "coverArt": "release-group/0cbf8a67-2632-307a-adfd-6e8b693bdf8c"
+  },
+  {
+    "artist": "张学友",
+    "album": "吻别",
+    "year": 1993,
+    "coverArt": "release-group/9eac2cee-755f-358a-b9c4-dea346cb8887"
+  },
+  {
+    "artist": "Bruno Mars",
+    "album": "24K Magic",
+    "year": 2016,
+    "coverArt": "release-group/80ea43b7-2c32-4a79-9fb0-8ff1761ebe09"
+  },
+  {
+    "artist": "Radiohead",
+    "album": "In Rainbows",
+    "year": 2007,
+    "coverArt": "release-group/6e335887-60ba-38f0-95af-fae7774336bf"
+  },
+  {
+    "artist": "Norah Jones",
+    "album": "Come Away with Me",
+    "year": 2002,
+    "coverArt": "release-group/6ccac9d2-22ed-33de-bd5d-f2aadcacf7f8"
+  },
+  {
+    "artist": "Billie Eilish",
+    "album": "HIT ME HARD AND SOFT",
+    "year": 2024,
+    "coverArt": "release-group/02a544b3-0459-42c7-bd9c-047162e7b67a"
+  },
+  {
+    "artist": "TWICE",
+    "album": "Formula of Love: O+T=<3",
+    "year": 2021,
+    "coverArt": "release-group/378fe5ec-3270-48d1-a91c-2cb58ba656c4"
+  },
+  {
+    "artist": "BLACKPINK",
+    "album": "THE ALBUM",
+    "year": 2020,
+    "coverArt": "release-group/8240b45e-5e5c-4c47-a96c-0a0d2c556c08"
+  },
+  {
+    "artist": "藤井風",
+    "album": "HELP EVER HURT NEVER",
+    "year": 2020,
+    "coverArt": "release-group/77b3bbd2-a07e-4580-b6c9-ac90c91078cc"
+  },
+  {
+    "artist": "Aimer",
+    "album": "daydream",
+    "year": 2016,
+    "coverArt": "release-group/cee67d05-d884-4adf-827c-0b7e36dab147"
+  },
+  {
+    "artist": "Red Velvet",
+    "album": "Perfect Velvet",
+    "year": 2017,
+    "coverArt": "release-group/631a2966-25f3-4bd5-b250-2e09b3c45d42"
+  },
+  {
+    "artist": "a-ha",
+    "album": "Hunting High and Low",
+    "year": 1985,
+    "coverArt": "release-group/af7347df-ef5a-3c41-826d-d884f8916c17"
+  },
+  {
+    "artist": "周杰伦",
+    "album": "11月的萧邦",
+    "year": 2005,
+    "coverArt": "release-group/463ffb62-7116-399e-9721-9b46ae412b88"
+  },
+  {
+    "artist": "周杰伦",
+    "album": "七里香",
+    "year": 2004,
+    "coverArt": "release-group/f13d05fa-0e8d-3731-be94-2ca5cfaf5dc0"
+  },
+  {
+    "artist": "王力宏",
+    "album": "盖世英雄",
+    "year": 2005,
+    "coverArt": "release-group/114e4b57-4d75-347b-aa6c-9262b8a5fcb8"
+  },
+  {
+    "artist": "李荣浩",
+    "album": "李荣浩",
+    "year": 2014,
+    "coverArt": "release-group/f21e8c01-8371-4584-bac3-95f7439e251d"
+  },
+  {
+    "artist": "林俊杰",
+    "album": "伟大的渺小",
+    "year": 2017,
+    "coverArt": "release-group/1c040b01-6e4b-41d3-9a0a-b2ae745f0887"
+  },
+  {
+    "artist": "徐佳莹",
+    "album": "寻人启事",
+    "year": 2014,
+    "coverArt": "release-group/aaf9890c-d7ee-4fe6-9bcc-7cafbedd0028"
+  },
+  {
+    "artist": "苏打绿",
+    "album": "你在烦恼什么",
+    "year": 2011,
+    "coverArt": "release-group/44f1fdcc-0fb7-44d1-a9ba-537715514953"
+  },
+  {
+    "artist": "陶喆",
+    "album": "黑色柳丁",
+    "year": 2002,
+    "coverArt": "release-group/ada64ee0-8bd4-3f23-acc0-a3e937431bf0"
+  },
+  {
+    "artist": "Tank",
+    "album": "延长比赛",
+    "year": 2007,
+    "coverArt": "release-group/9a232055-f9a8-37c8-8140-754c89b31d07"
+  },
+  {
+    "artist": "蔡依林",
+    "album": "看我72变",
+    "year": 2003,
+    "coverArt": "release-group/075d6e0a-d987-35bb-b881-d97741893c9a"
+  },
+  {
+    "artist": "飞儿乐团",
+    "album": "飞儿乐团",
+    "year": 2004,
+    "coverArt": "release-group/76b1c5dc-14e3-35a8-a2ea-c31ed86de5b6"
+  },
+  {
+    "artist": "林宥嘉",
+    "album": "神秘嘉宾",
+    "year": 2008,
+    "coverArt": "release-group/73205915-0c5e-3a30-8d10-3d8a178f0732"
+  },
+  {
+    "artist": "潘玮柏",
+    "album": "我的麦克风",
+    "year": 2003,
+    "coverArt": "release-group/09dfde55-e424-3fb9-8630-2f26e3be21df"
+  },
+  {
+    "artist": "邓紫棋",
+    "album": "摩天动物园",
+    "year": 2019,
+    "coverArt": "release-group/6bec7fde-95b7-45f9-92af-c272426b5213"
+  },
+  {
+    "artist": "方大同",
+    "album": "橙月",
+    "year": 2008,
+    "coverArt": "release-group/d2809a5e-7f44-43ca-815a-2b0fa4d0dbdf"
+  },
+  {
+    "artist": "梁静茹",
+    "album": "燕尾蝶<下定爱的决心>",
+    "year": 2004,
+    "coverArt": "release-group/b7ee0a10-18be-3b52-adfd-0ab272927814"
+  },
+  {
+    "artist": "田馥甄",
+    "album": "My Love",
+    "year": 2011,
+    "coverArt": "release-group/6e84be73-fefa-4dda-a8f0-1cb2c38a757d"
+  },
+  {
+    "artist": "信乐团",
+    "album": "海阔天空",
+    "year": 2004,
+    "coverArt": "release-group/4bab5567-df44-3c2a-b575-11d62bcdcf87"
+  },
+  {
+    "artist": "五月天",
+    "album": "后 青春期的诗",
+    "year": 2008,
+    "coverArt": "release-group/b7be58ce-dd58-36bb-815a-7de0988dac9a"
+  },
+  {
+    "artist": "陈奕迅",
+    "album": "U 87",
+    "year": 2005,
+    "coverArt": "release-group/8905581d-9785-39d6-8470-e4888b102f1f"
+  },
+  {
+    "artist": "张学友",
+    "album": "饿狼传说",
+    "year": 1994,
+    "coverArt": "release-group/3b3baa43-64b1-3517-8b8a-22a2c2dfadc1"
+  },
+  {
+    "artist": "薛之谦",
+    "album": "意外",
+    "year": 2013,
+    "coverArt": "release-group/4a3854fd-965b-4b59-94c4-166b5f9500ca"
+  },
+  {
+    "artist": "Coldplay",
+    "album": "A Rush of Blood to the Head",
+    "year": 2002,
+    "coverArt": "release-group/120c786d-a3b2-3c19-b4ff-2b7b3b4435bf"
+  },
+  {
+    "artist": "Daft Punk",
+    "album": "Random Access Memories",
+    "year": 2013,
+    "coverArt": "release-group/aa997ea0-2936-40bd-884d-3af8a0e064dc"
+  },
+  {
+    "artist": "Arcade Fire",
+    "album": "Funeral",
+    "year": 2004,
+    "coverArt": "release-group/05affa96-5959-32da-8d75-1c9eb985ca59"
+  },
+  {
+    "artist": "The Smiths",
+    "album": "The Queen Is Dead",
+    "year": 1986,
+    "coverArt": "release-group/d8dde278-482c-3cc8-a530-fea70476f3a5"
+  },
+  {
+    "artist": "Sarah McLachlan",
+    "album": "Surfacing",
+    "year": 1997,
+    "coverArt": "release-group/3d453820-9c19-3f21-a310-26657ac55e73"
+  },
+  {
+    "artist": "Taylor Swift",
+    "album": "folklore",
+    "year": 2020,
+    "coverArt": "release-group/f1d08326-c23b-4b43-be3b-20b33ab10bf6"
+  },
+  {
+    "artist": "Pink Floyd",
+    "album": "Wish You Were Here",
+    "year": 1975,
+    "coverArt": "release-group/1a272023-10d3-38ee-bab3-317b55fcc21d"
+  },
+  {
+    "artist": "Coldplay",
+    "album": "Viva La Vida or Death and All His Friends",
+    "year": 2008,
+    "coverArt": "release-group/a1084754-8bb5-3ebc-bbd2-6a27d48e798a"
+  },
+  {
+    "artist": "R.E.M.",
+    "album": "Around the Sun",
+    "year": 2004,
+    "coverArt": "release-group/13cf95c5-cc88-395c-9f49-37c4e3fc73bd"
+  },
+  {
+    "artist": "Arcade Fire",
+    "album": "The Suburbs",
+    "year": 2010,
+    "coverArt": "release-group/bf306022-c851-449d-a619-7864caddf5c7"
+  },
+  {
+    "artist": "Ed Sheeran",
+    "album": "÷ (Deluxe)",
+    "year": 2017,
+    "coverArt": "release-group/e05f9927-e24b-41c5-928d-d0e008a12444"
+  },
+  {
+    "artist": "Pharrell Williams",
+    "album": "G I R L",
+    "year": 2014,
+    "coverArt": "release-group/b98397c3-76c8-4d00-8274-fbbc418bb99f"
+  },
+  {
+    "artist": "Jason Derulo",
+    "album": "Everything Is 4",
+    "year": 2015,
+    "coverArt": "release-group/74ab9e2d-93dd-47df-b168-1d93ff382097"
+  },
+  {
+    "artist": "Portishead",
+    "album": "Dummy",
+    "year": 1994,
+    "coverArt": "release-group/48140466-cff6-3222-bd55-63c27e43190d"
+  },
+  {
+    "artist": "Beck",
+    "album": "Sea Change",
+    "year": 2002,
+    "coverArt": "release-group/5f84e8b9-b8e5-3fbf-b514-0192a62d88b6"
+  },
+  {
+    "artist": "Jack Johnson",
+    "album": "On and On",
+    "year": 2003,
+    "coverArt": "release-group/d91ffce6-1c11-34cd-9282-049d85fda780"
+  },
+  {
+    "artist": "Colbie Caillat",
+    "album": "Coco",
+    "year": 2007,
+    "coverArt": "release-group/01ceb4b8-43bb-3cb6-93ae-f1f51c8e8cb5"
+  },
+  {
+    "artist": "The Marías",
+    "album": "Submarine",
+    "year": 2024,
+    "coverArt": "release-group/217f8621-5905-48eb-a837-000aeb7b7500"
+  },
+  {
+    "artist": "Cutting Crew",
+    "album": "Broadcast",
+    "year": 1986,
+    "coverArt": "release-group/fc218e4c-8cee-36d7-b8ee-595879839b24"
+  },
+  {
+    "artist": "Beyoncé",
+    "album": "Dangerously in Love",
+    "year": 2003,
+    "coverArt": "release-group/f639ba46-b371-3262-b494-5f2dbee36f5c"
+  },
+  {
+    "artist": "Imagine Dragons",
+    "album": "Evolve",
+    "year": 2017,
+    "coverArt": "release-group/8341c952-694d-4866-870e-df48c9e10f17"
+  },
+  {
+    "artist": "Linkin Park",
+    "album": "Meteora (Deluxe Edition)",
+    "year": 2003,
+    "coverArt": "release-group/09474d62-17dd-3a4f-98fb-04c65f38a479"
+  },
+  {
+    "artist": "Official髭男dism",
+    "album": "Editorial",
+    "year": 2021,
+    "coverArt": "release-group/dc593316-6b5b-4133-940e-f3b0258311e4"
+  },
+  {
+    "artist": "King Gnu",
+    "album": "Tokyo Rendez-Vous",
+    "year": 2017,
+    "coverArt": "release-group/4bb83026-30ed-4526-bab0-672c1e90ed7c"
+  },
+  {
+    "artist": "Aimer",
+    "album": "Walpurgis",
+    "year": 2021,
+    "coverArt": "release-group/9a1a0031-e552-4386-b67a-c46ebb7f666d"
+  },
+  {
+    "artist": "f(x)",
+    "album": "Red Light",
+    "year": 2014,
+    "coverArt": "release-group/1272d44e-9483-4e65-bf4c-57aa63d14d0a"
+  },
+  {
+    "artist": "IU",
+    "album": "LILAC",
+    "year": 2021,
+    "coverArt": "release-group/bdeb7a5c-c628-4346-b886-842fc86d7250"
+  },
+  {
+    "artist": "Red Velvet",
+    "album": "Chill Kill",
+    "year": 2023,
+    "coverArt": "release-group/aa1822c8-9756-4424-a247-f7e314013e04"
+  },
+  {
+    "artist": "IRENE",
+    "album": "Like A Flower",
+    "year": 2024,
+    "coverArt": "release-group/199f110c-93d4-43f6-9595-040dbb30afc9"
+  },
+  {
+    "artist": "米津玄師",
+    "album": "LOST CORNER",
+    "year": 2024,
+    "coverArt": "release-group/3d764b39-b548-4157-9129-5770d4b5ed40"
+  },
+  {
+    "artist": "藤井風",
+    "album": "LOVE ALL SERVE ALL",
+    "year": 2022,
+    "coverArt": "release-group/479b7088-d5d6-4dd1-866b-ce30e738abce"
+  },
+  {
+    "artist": "SawanoHiroyuki[nZk]",
+    "album": "o1",
+    "year": 2015,
+    "coverArt": "release-group/c703c5a7-cad3-4932-ac20-2b30245bfd9d"
+  },
+  {
+    "artist": "EGOIST",
+    "album": "Extra terrestrial Biological Entities",
+    "year": 2012,
+    "coverArt": "release-group/67e74956-47b9-40dc-840c-f0b934b9be22"
+  },
+  {
+    "artist": "supercell",
+    "album": "ZIGAEXPERIENTIA",
+    "year": 2013,
+    "coverArt": "release-group/35d4337e-4420-4ddc-a28c-e125e1cd8471"
+  },
+  {
+    "artist": "Sayuri",
+    "album": "ミカヅキの航海",
+    "year": 2017,
+    "coverArt": "release-group/673ec982-6d0c-4968-8506-d2b151e3893b"
+  },
+  {
+    "artist": "Suchmos",
+    "album": "THE ANYMAL",
+    "year": 2019,
+    "coverArt": "release-group/1ac5d4aa-d486-4275-be58-69973abd19c4"
+  },
+  {
+    "artist": "SIRUP",
+    "album": "cure",
+    "year": 2021,
+    "coverArt": "release-group/0f09ee48-956f-4bb6-b43b-5a3e1566b390"
+  },
+  {
+    "artist": "TAEYEON",
+    "album": "Something New",
+    "year": 2018,
+    "coverArt": "release-group/bbc188c5-7bd3-4914-b1d4-e61d98ff7e43"
+  },
+  {
+    "artist": "少女时代",
+    "album": "Mr.Mr.",
+    "year": 2014,
+    "coverArt": "release-group/e3e80897-6e60-404b-914b-bd52b3219c2a"
+  },
+  {
+    "artist": "WENDY",
+    "album": "Like Water",
+    "year": 2021,
+    "coverArt": "release-group/be26f547-fa21-4b01-8a34-f1168798b869"
+  },
+  {
+    "artist": "SUNMI",
+    "album": "WARNING",
+    "year": 2018,
+    "coverArt": "release-group/87a6e8de-1604-4158-824d-9a4acaa0ec93"
+  },
+  {
+    "artist": "NewJeans",
+    "album": "Get Up",
+    "year": 2023,
+    "coverArt": "release-group/d2b0e110-fe62-4c91-9504-5dbfbedf1374"
+  },
+  {
+    "artist": "NewJeans",
+    "album": "New Jeans",
+    "year": 2022,
+    "coverArt": "release-group/cad0949d-e2cc-4794-b4f0-1439907c1cbe"
+  },
+  {
+    "artist": "BTS",
+    "album": "MAP OF THE SOUL : 7",
+    "year": 2020,
+    "coverArt": "release-group/728f288b-eb1c-4ce1-98a1-d4124c897aaf"
+  },
+  {
+    "artist": "Ludwig Göransson",
+    "album": "Oppenheimer",
+    "year": 2023,
+    "coverArt": "release-group/81246011-8a76-419d-a570-26e3dc2b44e7"
+  },
+  {
+    "artist": "Thomas Newman",
+    "album": "1917",
+    "year": 2019,
+    "coverArt": "release-group/1f581a5c-d1d4-4a5b-92d8-f3a3495c0b46"
+  },
+  {
+    "artist": "Gareth Coker",
+    "album": "Ori and the Blind Forest",
+    "year": 2015,
+    "coverArt": "release-group/36009069-d3e9-4d57-9540-dd105ff4d76c"
+  },
+  {
+    "artist": "Thomas Newman",
+    "album": "The Shawshank Redemption",
+    "year": 1994,
+    "coverArt": "release-group/18ab56e0-7068-341e-ba17-7fe8eea1a829"
+  },
+  {
+    "artist": "John Williams",
+    "album": "Home Alone",
+    "year": 1990,
+    "coverArt": "release-group/07b9be62-f3a2-301b-b877-c39029484938"
+  },
+  {
+    "artist": "Austin Wintory",
+    "album": "Abzu",
+    "year": 2016,
+    "coverArt": "release-group/c0c72c43-c4b7-46e0-9b18-90eec38c465b"
+  },
+  {
+    "artist": "Austin Wintory",
+    "album": "Journey",
+    "year": 2012,
+    "coverArt": "release-group/d1850227-c7c7-42c8-b469-6e99023412de"
+  },
+  {
+    "artist": "Ramin Djawadi",
+    "album": "Game of Thrones: Season 7",
+    "year": 2017,
+    "coverArt": "release-group/cfd958a0-9e94-4af3-8c55-f103e4382e2d"
+  },
+  {
+    "artist": "Howard Shore",
+    "album": "The Lord of the Rings: The Fellowship of the Ring",
+    "year": 2001,
+    "coverArt": "release-group/355b15b8-6074-3e18-8e26-8bd6894a5899"
+  },
+  {
+    "artist": "久石譲",
+    "album": "幽灵公主 动画电影原声带",
+    "year": 1997,
+    "coverArt": "release-group/f2fb9668-c182-3171-9ef8-cf3721f35e1f"
+  },
+  {
+    "artist": "下村陽子",
+    "album": "Piano Collections FINAL FANTASY XV",
+    "year": 2017,
+    "coverArt": "release-group/48002b3f-8689-4fca-b10a-e8a2eddd5ee6"
+  },
+  {
+    "artist": "Gustavo Santaolalla",
+    "album": "The Last of Us",
+    "year": 2013,
+    "coverArt": "release-group/89d11273-7aad-43a0-8ec7-ad5be83286d8"
+  },
+  {
+    "artist": "Justin Hurwitz",
+    "album": "La La Land (Original Motion Picture Score)",
+    "year": 2016,
+    "coverArt": "release-group/edb38144-d429-4582-9176-e972e7807525"
+  },
+  {
+    "artist": "Hans Zimmer",
+    "album": "Dune",
+    "year": 2021,
+    "coverArt": "release-group/6790ad81-5b9c-4362-87c0-6c8e8d3d4100"
+  },
+  {
+    "artist": "周杰伦",
+    "album": "八度空间",
+    "year": 2002,
+    "coverArt": "release-group/796a921e-9370-3441-a755-f6d9adb2e8dc"
+  },
+  {
+    "artist": "Adele",
+    "album": "25",
+    "year": 2015,
+    "coverArt": "release-group/5537624c-3d2f-4f5c-8099-df916082c85c"
+  },
+  {
+    "artist": "YOASOBI",
+    "album": "THE BOOK 2",
+    "year": 2021,
+    "coverArt": "release-group/96f4ba04-a052-4a04-ad39-121be2c896fd"
+  },
+  {
+    "artist": "Klaus Badelt",
+    "album": "Pirates of the Caribbean: The Curse of the Black Pearl",
+    "year": 2003,
+    "coverArt": "release-group/d0035906-9765-334b-9543-d334befc134c"
+  },
+  {
+    "artist": "告五人",
+    "album": "我肯定在几百年前就说过爱你",
+    "year": 2019,
+    "coverArt": "release-group/62c4b1f2-f4a2-45ca-9370-97b3bdc03e19"
+  },
+  {
+    "artist": "孙燕姿",
+    "album": "逆光",
+    "year": 2007,
+    "coverArt": "release-group/28d64a92-67cd-3c9f-8338-695f50f04a07"
+  },
+  {
+    "artist": "Paramore",
+    "album": "After Laughter",
+    "year": 2017,
+    "coverArt": "release-group/359726a0-3d49-4a9a-8fba-4a92e1bfe38d"
+  },
+  {
+    "artist": "RADWIMPS",
+    "album": "Human Bloom",
+    "year": 2016,
+    "coverArt": "release-group/237daf01-59de-4926-b9ce-55d3cce2d1b1"
+  },
+  {
+    "artist": "IVE",
+    "album": "I've IVE",
+    "year": 2023,
+    "coverArt": "release-group/4b721f14-89f3-42b1-a1cc-9662a601914e"
+  },
+  {
+    "artist": "久石譲",
+    "album": "My Neighbor Totoro (Original Soundtrack)",
+    "year": 1988,
+    "coverArt": "release-group/56b3e32b-3383-3090-85dd-1815b0d925f9"
+  },
+  {
+    "artist": "李健",
+    "album": "依然",
+    "year": 2011,
+    "coverArt": "release-group/0e6abed8-63fb-4416-a7d0-0d5639582db0"
+  },
+  {
+    "artist": "Avril Lavigne",
+    "album": "Let Go",
+    "year": 2002,
+    "coverArt": "release-group/0837aca2-319e-3f2f-a2d3-c525802068d6"
+  },
+  {
+    "artist": "LE SSERAFIM",
+    "album": "UNFORGIVEN",
+    "year": 2023,
+    "coverArt": "release-group/be1d9f08-297f-4832-99cc-015003e051ae"
+  },
+  {
+    "artist": "Michael Giacchino",
+    "album": "The Incredibles (Music from the Motion Picture)",
+    "year": 2004,
+    "coverArt": "release-group/b30bc53f-ff56-3579-ba42-97380c537cf9"
+  },
+  {
+    "artist": "光良",
+    "album": "童话",
+    "year": 2005,
+    "coverArt": "release-group/7a3c67f1-da01-3fac-9aab-89fa355db0f9"
+  },
+  {
+    "artist": "周深",
+    "album": "深的深",
+    "year": 2017,
+    "coverArt": "release-group/6af47a01-75bb-46ef-8c40-62f50482c059"
+  },
+  {
+    "artist": "S.H.E",
+    "album": "Super Star",
+    "year": 2003,
+    "coverArt": "release-group/4ec435f1-b9cd-3ce0-a008-92d1eb7864d9"
+  },
+  {
+    "artist": "Owl City",
+    "album": "Ocean Eyes",
+    "year": 2009,
+    "coverArt": "release-group/6fa35df1-a08e-42f5-aeb2-ae590ba9fd6b"
+  },
+  {
+    "artist": "Westlife",
+    "album": "Coast to Coast (Expanded Edition)",
+    "year": 2000,
+    "coverArt": "release-group/d788073a-e331-3845-a29b-c651246c6fff"
+  },
+  {
+    "artist": "ABBA",
+    "album": "Arrival (Bonus Track Version)",
+    "year": 1976,
+    "coverArt": "release-group/e464e167-83ab-3b59-88bd-262cf552056e"
+  },
+  {
+    "artist": "Younha",
+    "album": "YOUNHA 6th Album 'END THEORY'",
+    "year": 2021,
+    "coverArt": "release-group/3b3c7761-9dba-4dc1-9410-1eedfaed9552"
+  },
+  {
+    "artist": "ONE OK ROCK",
+    "album": "Ambitions",
+    "year": 2017,
+    "coverArt": "release-group/3d4c3cff-8abe-4425-ae08-a81fa2f7da22"
+  },
+  {
+    "artist": "Alan Silvestri",
+    "album": "Forrest Gump (Original Motion Picture Score)",
+    "year": 1994,
+    "coverArt": "release-group/ff29c859-9503-3a01-86ab-1cfff9233cc0"
+  },
+  {
+    "artist": "John Powell",
+    "album": "How To Train Your Dragon (Music From the Motion Picture)",
+    "year": 2010,
+    "coverArt": "release-group/bb0b5c4b-7e84-4d17-ae7d-e9a79b070cb0"
+  }
+]

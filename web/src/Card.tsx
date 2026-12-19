@@ -1,0 +1,67 @@
+import { Artwork } from './Artwork'
+import { CardFace } from './CardFace'
+import { Heart, LockKeyhole, Disc3 } from 'lucide-react'
+import { packs } from './themes'
+import type { Recording } from './library'
+import type { Rarity } from './game'
+import { colors } from './packInfo'
+
+export function Card({
+  record,
+  favorite,
+  locked,
+  rarity: earnedRarity,
+}: {
+  record: Recording
+  favorite?: boolean
+  locked?: boolean
+  rarity?: Rarity
+}) {
+  const rarity = locked ? undefined : earnedRarity
+  const color = rarity ? colors[rarity] : packs.find((p) => p.id === record.themes[0])!.tint
+  return (
+    <CardFace className={'music-card' + (locked ? ' locked' : '')} grade={rarity} color={color}>
+      <div className="card-meta">
+        <span>
+          {rarity ? <b className="card-rank">{rarity}</b> : <Disc3 />}
+          {record.version}
+        </span>
+        {locked ? (
+          <LockKeyhole />
+        ) : favorite ? (
+          <Heart fill="#f59dc9" color="#f59dc9" />
+        ) : (
+          <span>{record.year}</span>
+        )}
+      </div>
+      <div className="sleeve-box">
+        <div className="vinyl" />
+        <Artwork release={record} />
+      </div>
+      <div className="card-text">
+        <strong title={record.title} className={record.title.length > 15 ? 'long' : ''}>
+          {record.title}
+        </strong>
+        <span title={record.artist}>{record.artist}</span>
+      </div>
+      <div className="card-foot">
+        <span title={record.album}>
+          #{String(record.track).padStart(2, '0')} · {record.album}
+        </span>
+        <i />
+      </div>
+    </CardFace>
+  )
+}
+
+export function CardBack({ index }: { index: number }) {
+  return (
+    <div className="card-back">
+      <div className="card-back-frame">
+        <b>100B MUSIC</b>
+        <div className="vinyl" />
+        <span>点击翻开 · {String(index + 1).padStart(2, '0')}</span>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,39 @@
+{
+  "name": "100b-music",
+  "version": "0.11.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5187 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "build:embedded": "tsc --noEmit && vite build --mode embedded",
+    "test": "vitest run",
+    "verify:scale": "vitest run --mode scale qa/scale.test.ts",
+    "preview": "vite preview",
+    "preview:lan": "npm run build && node scripts/preview-lan.mjs",
+    "check:covers": "cd ../tools && go run ./cmd/checkcovers -in ../data/covers.json",
+    "catalog": "cd ../tools && go run ./cmd/catalog -in ../data/recordings.csv -latest ../data/latest.json -covers ../data/covers.json -db ../.temp/catalog.db -out ../web/public/catalog.json -gzip -shard-size 100",
+    "ingest": "cd ../tools && go run ./cmd/ingest"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.2.5",
+    "@fontsource/space-grotesk": "^5.2.5",
+    "dexie": "^4.0.11",
+    "lucide-react": "^0.545.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.4",
+    "fake-indexeddb": "^6.2.3",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.13",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.6"
+  }
+}

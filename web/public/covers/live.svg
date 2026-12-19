@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <radialGradient id="stage" cx="50%" cy="75%" r="74%">
+      <stop stop-color="#ff97b8"/><stop offset=".45" stop-color="#6637c8"/><stop offset="1" stop-color="#151042"/>
+    </radialGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#fff9ea"/><stop offset="1" stop-color="#aba6ff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="crowd" width="32" height="23" patternUnits="userSpaceOnUse">
+      <path d="M5 10l2 6m16-3-2 4" stroke="#be82ff" stroke-width="2"/>
+      <path d="M12 2l-1 3m19-3 1 6" stroke="#fdd9a7" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <path fill="url(#stage)" d="M0 0h240v240H0z"/>
+  <g fill="url(#light)" opacity=".63">
+    <path d="M19 30 162 214H34zM218 30 86 214h113z"/>
+    <path d="M73 56 120 192 15 182zM167 56 225 182 120 192z"/>
+  </g>
+  <g fill="none" stroke="#ffd6f2">
+    <circle cx="120" cy="143" r="83" stroke-dasharray="1 5"/>
+    <circle cx="120" cy="143" r="75" opacity=".5"/>
+    <ellipse cx="120" cy="143" rx="110" ry="18" transform="rotate(-22 120 143)"/>
+  </g>
+  <g fill="#fff7ee" font-family="sans-serif" font-weight="900" text-anchor="middle">
+    <text x="120" y="24" font-size="10" letter-spacing="3">100B MUSIC</text>
+    <text x="120" y="146" font-size="62" font-style="italic" letter-spacing="-3">LIVE</text>
+  </g>
+  <path id="floor" fill="#251548" d="M0 173Q121 196 240 173V240H0z"/>
+  <path fill="url(#crowd)" d="M0 174Q121 197 240 174V240H0z"/>
+</svg>

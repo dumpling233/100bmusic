@@ -1,0 +1,184 @@
+.reveal-heading {
+  min-width: 0;
+  max-width: 100%;
+}
+.reveal .flip-count {
+  margin-left: 7px;
+  padding: 2px 10px;
+  border-radius: 24px;
+  border: 1px solid #c9b2ff38;
+  color: #e7dafa;
+  background: #c29bfa0e;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.reveal .dealt-slot {
+  animation: deal-card 400ms var(--deal-delay) cubic-bezier(0.17, 0.7, 0.22, 1) backwards;
+}
+@keyframes deal-card {
+  from {
+    transform: translateY(55px) rotate(var(--deal-angle)) scale(0.84);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.reveal .turn {
+  transition: transform 500ms cubic-bezier(0.22, 0.68, 0.19, 1);
+}
+.reveal .turn[data-front='true'] {
+  transform: rotateY(180deg);
+}
+.reveal .turn[data-front='true'] .back,
+.reveal .turn[data-front='false'] .face {
+  pointer-events: none;
+}
+.reveal .card-back {
+  border: 1px solid transparent;
+  background:
+    radial-gradient(ellipse at 85% 28%, #edc1ff24, transparent 52%) padding-box,
+    repeating-radial-gradient(ellipse at 35% 55%, #a58aff29 0 0.4cqi, transparent 0.52cqi 2.2cqi)
+      padding-box,
+    linear-gradient(135deg, #59388b, #21183d 38%, #281752 76%, #72459d) padding-box,
+    linear-gradient(146deg, #fdfaff, #a89dee 26%, #ffd5ff, #736bc2 71%, #d39fff) border-box;
+  box-shadow:
+    inset 0 0 0 2cqi #1b123173,
+    0 12px 32px #06011869;
+}
+.reveal .card-back-frame {
+  inset: 3.8% 5%;
+  border-color: #cfbdfa87;
+  background: radial-gradient(ellipse at center, #130a21a3 24%, transparent 65%);
+  color: #efe7ff;
+}
+.reveal .card-back-frame::before,
+.reveal .card-back-frame::after {
+  content: '';
+  position: absolute;
+  width: 86%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #dec0ffa3, transparent);
+  top: 21%;
+}
+.reveal .card-back-frame::after {
+  top: 79%;
+}
+.reveal .card-back b {
+  letter-spacing: 0.035em;
+  color: #eadcff;
+  text-shadow: 0 1px 7px #af7aefb5;
+}
+.reveal .card-back .vinyl {
+  width: 68%;
+  outline: 1px solid #f6c3ff87;
+  outline-offset: 3cqi;
+  box-shadow:
+    0 2cqi 8cqi #070315b8,
+    0 0 0 6cqi #d9adff1c,
+    inset 0 0 0 1px #e9dfff66;
+  transition: transform 700ms ease-out;
+}
+@media (hover: hover) {
+  .reveal .back:hover .vinyl {
+    transform: rotate(55deg);
+  }
+}
+.reveal .batch-summary {
+  color: #cfc3e7;
+}
+.reveal .new-medal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 1px solid #70ebda3a;
+  color: #96eddb;
+  background: #59f1d510;
+  animation: medal-in 0.35s 0.18s ease-out backwards;
+}
+@keyframes medal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.reveal .play-order {
+  background: #2e2449;
+  border: 1px solid #ddc8ff4f;
+}
+.reveal .play-order:hover {
+  background: #392d59;
+}
+.reveal.many-cards:has(.face[aria-hidden='true']) .actions {
+  padding: 7px;
+  background: #0c091be6;
+  border-radius: 20px;
+  box-shadow: 0 6px 20px #0806165c;
+}
+@media (max-width: 400px) {
+  .reveal .actions button {
+    padding-inline: 12px;
+    gap: 6px;
+  }
+  .reveal .eyebrow {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .reveal .flip-count {
+    white-space: nowrap;
+    margin-left: 2px;
+    padding-inline: 7px;
+  }
+}
+/* Keep the two rows and controls separate on landscape laptops. */
+@media (min-width: 761px) {
+  .reveal.two-rows {
+    justify-content: center;
+    padding-block: 14px;
+  }
+  .reveal.two-rows .reveal-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 20px;
+  }
+  .reveal.two-rows .reveal-heading > * {
+    margin: 0;
+  }
+  .reveal.two-rows .reveal-heading h1 {
+    font-size: clamp(21px, 3svh, 28px);
+  }
+  .reveal.two-rows .reveal-heading p {
+    font-size: 13px;
+  }
+  .reveal.two-rows .dealt {
+    width: min(93vw, clamp(716px, calc(174svh - 500px), 1080px));
+    gap: 10px 16px;
+    margin-block: 12px;
+  }
+  .reveal.two-rows .card-receipt {
+    min-height: 28px;
+    margin-top: 5px;
+    font-size: 12px;
+  }
+  .reveal.two-rows .card-receipt .mel-play {
+    padding: 0 6px;
+    height: 28px;
+  }
+  .reveal.two-rows .earned {
+    margin-bottom: 10px;
+  }
+  .reveal.two-rows .saved {
+    margin-top: 8px;
+  }
+  .reveal.two-rows:has(.face[aria-hidden='true']) .actions {
+    position: static;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+}

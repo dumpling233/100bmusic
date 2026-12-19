@@ -1,0 +1,266 @@
+import { useRef, useState } from 'react'
+import { AlertTriangle, Download, FileCheck2, FileUp, HardDrive, Merge, Replace, X } from 'lucide-react'
+import { Modal } from './Modal'
+import { parseBackupFile, serializeBackup } from './backup'
+import { level } from './game'
+import { loadProfile, restoreBackup, type RestoreMode } from './library'
+import type { Snapshot } from './profile'
+import { recordingIndex, update, useSession } from './session'
+
+type Preview = ReturnType<typeof parseBackupFile> & { json: string; name: string }
+
+function download(snapshot: Snapshot, previous = false) {
+  const url = URL.createObjectURL(new Blob([serializeBackup(snapshot)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  const date = new Date().toISOString().slice(0, 19).replaceAll(':', '-')
+  link.download = '100b-music-' + (previous ? 'before-import-' : '') + date + '.json'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
+function Totals({ data }: { data: Pick<Snapshot, 'owned' | 'melodies' | 'game' | 'wishes'> }) {
+  return (
+    <dl className="save-totals">
+      {[
+        ['录音', data.owned.length],
+        ['旋律', data.melodies.length],
+        ['心愿', data.wishes.length],
+        ['开包', data.game.opened],
+      ].map(([label, count]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{count}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function SaveManager() {
+  const catalog = useSession(recordingIndex)
+  const { directory, albums, game, owned, wishes, melodies, playlists, busy, catalogSource } = useSession()
+  const picker = useRef<HTMLInputElement>(null)
+  const [preview, setPreview] = useState<Preview>()
+  const [previous, setPrevious] = useState<Snapshot>()
+  const [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function run(action: () => Promise<void>) {
+    if (useSession.getState().busy) return
+    update({ busy: true })
+    setError('')
+    setNotice('')
+    try {
+      await action()
+    } catch (e) {
+      setError(
+        e instanceof Error && e.name === 'Error' ? e.message : '存档操作失败，请检查文件或浏览器存储空间。',
+      )
+    } finally {
+      update({ busy: false })
+    }
+  }
+
+  function exportLocal() {
+    void run(async () => {
+      download(await loadProfile())
+      setNotice('已生成 JSON 备份，请在浏览器下载列表中确认。')
+    })
+  }
+
+  function read(file: File) {
+    setPreview(undefined)
+    void run(async () => {
+      const json = await file.text()
+      setPreview({ name: file.name, json, ...parseBackupFile(json, catalog, albums) })
+    })
+  }
+
+  function restore(mode: RestoreMode) {
+    if (!preview) return
+    setConfirm(false)
+    void run(async () => {
+      const saved = await restoreBackup(preview.json, mode, catalog, albums)
+      setPrevious(saved)
+      setPreview(undefined)
+      setNotice(mode === 'merge' ? '已合并收藏。' : '已用文件中的进度覆盖本机存档。')
+    })
+  }
+
+  return (
+    <section className="save-manager" aria-label="存档管理">
+      <div className="save-box save-local">
+        <h2>
+          <HardDrive />
+          本机存档
+        </h2>
+        <div className="save-level">
+          Lv. {level(game)}{' '}
+          <span>
+            {game.xp} XP · {game.trophies.length} 枚奖杯
+          </span>
+        </div>
+        <Totals data={{ owned: owned ?? [], melodies, game, wishes }} />
+        <p>
+          当前曲库来自
+          {
+            {
+              shards: '站内分片索引',
+              embedded: '前端内置',
+              remote: '独立曲库文件',
+              cache: '本机缓存',
+              static: '站内文件',
+            }[catalogSource]
+          }
+          ，共 {catalog.length} 条录音、{albums.length} 张完整专辑。
+          {directory && (
+            <>
+              <br />
+              详情按需读取，共 {directory.shardCount} 个分片。备份只包含个人进度。
+            </>
+          )}
+        </p>
+        <p>
+          收藏和 {playlists.length} 个歌单保存在当前浏览器和网站地址下。
+          换设备或清除站点数据前，请先下载备份。
+        </p>
+        <button className="cta" disabled={busy} onClick={exportLocal}>
+          <Download size={18} />
+          导出存档
+        </button>
+      </div>
+      <div className="save-box">
+        <h2>
+          <FileUp />
+          导入存档
+        </h2>
+        <input
+          hidden
+          type="file"
+          ref={picker}
+          accept=".json,application/json"
+          aria-label="选择存档文件"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0]
+            e.currentTarget.value = ''
+            if (file) read(file)
+          }}
+        />
+        {!preview ? (
+          <>
+            <button className="save-pick" disabled={busy} onClick={() => picker.current?.click()}>
+              <FileUp size={30} />
+              <strong>选择 JSON 文件</strong>
+              <span>仅在本机校验，预览后再导入</span>
+            </button>
+            <p>备份含歌单、收藏、喜欢、心愿、专辑自选、开包记录、库存与成长。音效偏好留在本机。</p>
+          </>
+        ) : (
+          <>
+            <div className="save-file">
+              <FileCheck2 size={19} />
+              <div>
+                <b>{preview.name}</b>
+                <span>
+                  {new Date(preview.exportedAt).toLocaleString('zh-CN')} · {preview.snapshot.game.xp} XP
+                </span>
+              </div>
+              <button
+                disabled={busy}
+                className="icon-btn"
+                aria-label="取消导入"
+                onClick={() => setPreview(undefined)}
+              >
+                <X />
+              </button>
+            </div>
+            <Totals data={preview.snapshot} />
+            <p>
+              文件含 {preview.snapshot.playlists.length} 个歌单。
+              {preview.snapshot.playlists.length
+                ? '合并同一歌单时保留本机名称和顺序，追加缺少的曲目。同名的不同歌单各自保留。'
+                : '合并会保留本机歌单，覆盖会清空本机歌单。'}
+            </p>
+            <p>
+              合并会保留双方收藏和喜欢，已用自选保持已用。经验、开包统计和库存沿用
+              {preview.snapshot.game.xp > game.xp ? '文件' : '本机'}进度，取经验较高的一份，同分优先本机。
+            </p>
+            <div className="save-choices">
+              <button className="cta" disabled={busy} onClick={() => restore('merge')}>
+                <Merge size={17} />
+                合并收藏
+              </button>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setNotice('')
+                  setError('')
+                  setConfirm(true)
+                }}
+              >
+                <Replace size={17} />
+                覆盖本机
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      {error && !confirm && (
+        <p className="save-error" role="alert">
+          {error} 本机进度未改变。
+        </p>
+      )}
+      {notice && !confirm && (
+        <p className="save-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {previous && (
+        <div className="save-previous">
+          <button onClick={() => download(previous, true)}>
+            <Download size={17} />
+            下载导入前的存档
+          </button>
+          <span>仅保留到离开此页或再次导入。</span>
+        </div>
+      )}
+      {confirm && preview && (
+        <Modal title="确认覆盖存档" close={() => setConfirm(false)}>
+          <div className="save-confirm">
+            <h2>
+              <AlertTriangle />
+              确认覆盖本机存档？
+            </h2>
+            <p>
+              本机的 {owned?.length} 张录音和 {melodies.length} 张旋律将替换为文件中的{' '}
+              {preview.snapshot.owned.length} 张录音和 {preview.snapshot.melodies.length} 张旋律。
+            </p>
+            <p>
+              {preview.snapshot.playlists.length
+                ? `本机的 ${playlists.length} 个歌单将替换为文件中的 ${preview.snapshot.playlists.length} 个歌单。`
+                : '文件没有歌单，覆盖会清空本机歌单。'}
+              文件中没有的收藏、心愿、库存与成长将丢失。
+            </p>
+            <button className="secondary" disabled={busy} onClick={exportLocal}>
+              <Download size={17} />
+              先下载本机存档
+            </button>
+            {notice && <p role="status">{notice}</p>}
+            {error && <p role="alert">{error}</p>}
+            <div className="save-choices">
+              <button className="secondary" onClick={() => setConfirm(false)}>
+                取消
+              </button>
+              <button className="secondary" disabled={busy} onClick={() => restore('overwrite')}>
+                确认覆盖
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}

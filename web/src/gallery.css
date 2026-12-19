@@ -1,0 +1,176 @@
+.art-source {
+  color: #cbbbff;
+  text-underline-offset: 3px;
+}
+.collection .lib-switch:has(.arrivals) {
+  max-width: 100%;
+  gap: clamp(10px, 3vw, 21px);
+  flex-wrap: wrap;
+}
+.lib-switch .arrivals b {
+  color: #9df2d4;
+  background: #5bffb81a;
+}
+@media (max-width: 430px) {
+  .collection .lib-switch:has(.arrivals) button {
+    padding-inline: 0;
+    font-size: 13px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .collection .lib-switch:has(.arrivals) b {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}
+.collection .collection-bar {
+  margin-bottom: 12px;
+}
+.record-range,
+.record-pages,
+.record-pages button,
+.record-jump {
+  display: flex;
+  align-items: center;
+}
+.record-range,
+.record-pages {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.record-range {
+  justify-content: space-between;
+  gap: 8px;
+  scroll-margin-top: 16px;
+  margin: 0 0 16px;
+}
+.record-range:focus-visible {
+  outline: 2px solid #d8ceff;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.record-range b {
+  color: #e7deff;
+  margin-right: 10px;
+}
+.record-jump {
+  color: #d5c5ff;
+  position: relative;
+}
+.record-jump select {
+  appearance: none;
+  background: transparent;
+  padding: 0 23px 0 8px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: inherit;
+  font-weight: 600;
+}
+.record-jump svg {
+  position: absolute;
+  right: 3px;
+  pointer-events: none;
+}
+.record-jump option {
+  background: #221e33;
+}
+.record-pages {
+  margin-top: 30px;
+  gap: 18px;
+  justify-content: center;
+}
+.record-pages button {
+  height: 40px;
+  padding: 0 14px;
+  gap: 5px;
+  border-radius: 12px;
+  background: #c2a5ff0b;
+  border: 1px solid #c2a5ff3b;
+  color: #e0d6ff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.catalog-item {
+  position: relative;
+}
+.wish-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: #2b2132;
+  border-radius: 50%;
+  border: 1px solid #ffda8b42;
+  color: #ffda8b;
+}
+.detail-info .heart.wish-action[aria-pressed='true'] {
+  color: #ffda8b;
+  background: #ffda8b15;
+  border-color: #ffda8b40;
+}
+.detail-info .unowned,
+.detail-info .wishes-link {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.record-pages button:disabled {
+  opacity: 0.4;
+}
+.record-pages button:enabled:hover {
+  border-color: #ad95faab;
+}
+.record-jump select:hover {
+  background: #c2a5ff12;
+}
+@media (max-width: 760px) {
+  .collection .collection-bar {
+    margin-bottom: 6px;
+  }
+  .record-range {
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  .record-range b {
+    margin-right: 6px;
+  }
+  .record-pages {
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .record-pages button {
+    padding: 0 10px;
+  }
+}
+.record-jump-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.record-jump-form input,
+.record-jump-form button {
+  min-height: 36px;
+  background: #c2a5ff13;
+  color: #e7ddff;
+  border: 1px solid #dac7ff32;
+  border-radius: 9px;
+  padding: 0 10px;
+}
+.record-jump-form input {
+  width: 8ch;
+  padding: 0 4px;
+  text-align: center;
+}
+.record-jump-form button:hover {
+  background: #c2a5ff32;
+}
+.record-range:has(.record-jump-form) {
+  flex-wrap: wrap;
+  gap: 8px;
+}

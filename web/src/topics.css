@@ -1,0 +1,320 @@
+.topic-panel {
+  padding: clamp(18px, 2.5vw, 30px);
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(110deg, #2b2341 0%, #191627 80%);
+  border: 1px solid #c2a5ff38;
+  border-radius: 22px;
+}
+.topic-panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: 580px;
+  aspect-ratio: 1;
+  top: -225px;
+  right: -60px;
+  border-radius: 50%;
+  opacity: 0.5;
+  background:
+    radial-gradient(circle, transparent 32%, #2d224690 32.5% 34%, transparent 34.5%),
+    repeating-radial-gradient(circle, transparent 0 4px, #b8a5ff21 5px 6px),
+    conic-gradient(from -64deg, transparent, #ae92ff57, transparent 25% 40%, #9497ff5c, transparent 77%);
+}
+.topic-title,
+.topic-title div,
+.topic-title button,
+.topic-fields label span,
+.topic-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topic-title,
+.topic-stats {
+  justify-content: space-between;
+  gap: 16px;
+}
+.topic-title h2 {
+  color: #f7f5ff;
+  font-weight: 700;
+  font-size: clamp(23px, 2.4vw, 30px);
+  line-height: 1.32;
+  overflow-wrap: anywhere;
+}
+.topic-title div {
+  flex: none;
+}
+.topic-title button {
+  color: #e1d5ff;
+  background: #151225ab;
+  padding: 8px 13px;
+  border: 1px solid #cebdff30;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.topic-title button:hover:enabled,
+.topic-fields label:focus-within,
+.topic-fields label:hover {
+  border-color: #baa0ff94;
+  background: #211c35;
+}
+.topic-title button:disabled {
+  opacity: 0.55;
+}
+.topic-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 22px 0;
+}
+.topic-fields label {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #cabaff2e;
+  border-radius: 14px;
+  background: #120f20d9;
+}
+.topic-fields label span {
+  position: absolute;
+  left: 16px;
+  top: 10px;
+  pointer-events: none;
+  color: #c9afff;
+  font-size: 13px;
+  line-height: 18px;
+}
+.topic-fields select {
+  width: 100%;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  appearance: none;
+  padding: 33px 34px 11px 16px;
+  font-weight: 600;
+  outline-offset: -3px;
+  border-radius: inherit;
+}
+.topic-fields label > svg {
+  position: absolute;
+  right: 15px;
+  bottom: 16px;
+  color: #ada2c7;
+  pointer-events: none;
+}
+.topic-fields option {
+  background: #1e1a30;
+}
+.topic-stats > div {
+  width: min(100%, 560px);
+}
+.topic-stats p {
+  font-size: 14px;
+  color: #d0c8e5;
+}
+.topic-stats p span {
+  margin-inline: 5px;
+}
+.topic-stats b {
+  color: #fff;
+}
+.topic-stats progress {
+  margin: 10px 0;
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #cdbaff29;
+}
+.topic-stats progress::-webkit-progress-bar {
+  background: transparent;
+}
+.topic-stats progress::-webkit-progress-value {
+  background: linear-gradient(to right, #9b85ff, #9aeadd);
+}
+.topic-stats progress::-moz-progress-bar {
+  background: linear-gradient(to right, #9b85ff, #9aeadd);
+}
+.topic-stats .cta {
+  min-width: 190px;
+  flex: none;
+  padding: 0 18px;
+  height: 46px;
+  font-size: 15px;
+  letter-spacing: 0;
+  border-radius: 13px;
+}
+.topic-stats .cta:disabled {
+  transform: none;
+  filter: none;
+  box-shadow: none;
+  background: #2c2741;
+  color: #b7afce;
+  border-color: #c4afff29;
+}
+.topic-results {
+  margin-top: 26px;
+  scroll-margin-top: 18px;
+}
+.topic-results h3 {
+  font-size: 19px;
+  font-weight: 700;
+}
+.topic-results .record-range {
+  margin: -5px 0 4px;
+}
+.topic-tracks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(18px, 3vw, 42px);
+}
+.topic-tracks li {
+  border-bottom: 1px solid #d3c3ff1a;
+}
+.topic-tracks button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  text-align: left;
+  padding: 13px 6px;
+  color: #ada7c8;
+}
+.topic-tracks button:hover {
+  background: #ae95ff0e;
+}
+.topic-art {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.topic-info {
+  flex: 1;
+  min-width: 0;
+}
+.topic-meta {
+  text-align: right;
+  max-width: 35%;
+}
+.topic-tracks strong,
+.topic-tracks small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.topic-tracks small {
+  font-size: 13px;
+  margin-top: 2px;
+}
+.topic-tracks strong {
+  color: #f4efff;
+  font-size: 16px;
+}
+.topic-meta b {
+  color: #d4c8f3;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.topic-owned {
+  color: #82e5ca;
+}
+.topic-empty {
+  text-align: center;
+  color: var(--sub);
+  padding: 36px 0;
+}
+.topic-empty button {
+  display: block;
+  margin: 12px auto 0;
+  color: var(--lilac);
+}
+@media (max-width: 880px) {
+  .topic-tracks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .topic-fields {
+    gap: 10px;
+  }
+}
+@media (max-width: 640px) {
+  .topic-title {
+    align-items: start;
+    flex-direction: column-reverse;
+    gap: 12px;
+  }
+  .topic-title button {
+    font-size: 13px;
+    padding: 7px 10px;
+    gap: 5px;
+  }
+  .topic-fields {
+    gap: 7px;
+    margin: 16px 0;
+  }
+  .topic-fields label {
+    border-radius: 10px;
+  }
+  .topic-fields label span {
+    left: 9px;
+    top: 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .topic-fields label > svg {
+    right: 6px;
+    bottom: auto;
+    top: 10px;
+    width: 13px;
+  }
+  .topic-fields select {
+    padding: 31px 5px 9px 9px;
+    font-size: 14px;
+  }
+  .topic-stats {
+    flex-direction: column;
+  }
+  .topic-stats p {
+    font-size: 13px;
+  }
+  .topic-stats .cta {
+    width: 100%;
+  }
+  .topic-tracks button {
+    gap: 9px;
+    padding: 12px 0;
+  }
+  .topic-art {
+    width: 40px;
+    height: 40px;
+  }
+  .topic-tracks strong {
+    font-size: 15px;
+  }
+  .topic-tracks small {
+    font-size: 12px;
+  }
+  .topic-results {
+    margin-top: 18px;
+  }
+}
+@media (max-width: 390px) {
+  .topic-panel {
+    padding: 14px;
+  }
+  .topic-fields select {
+    font-size: 13px;
+    padding-left: 7px;
+  }
+  .topic-meta {
+    max-width: 32%;
+  }
+  .topic-fields label span svg {
+    display: none;
+  }
+}

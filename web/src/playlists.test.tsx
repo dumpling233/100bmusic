@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import data from '../public/catalog.json'
+import { parseCatalog, addPlaylistItems, deletePlaylist } from './library'
+import { useSession, update } from './session'
+import { filterTracks, libraryTracks, shuffleTracks } from './tracks'
+import { Playlists } from './Playlists'
+import { itemKey } from './playlist'
+
+vi.mock('./library', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./library')>()),
+  addPlaylistItems: vi.fn(async () => {}),
+  deletePlaylist: vi.fn(async () => {}),
+}))
+const catalog = parseCatalog(data)
+const studio = { recordingId: 'jay-sunny-day-studio' }
+const live = { recordingId: 'jay-sunny-day-live-2004' }
+const melody = { seed: 12 }
+const list = { name: '通勤', id: 'a'.repeat(32), createdAt: 10, items: [studio] }
+const owned = [
+  { ...studio, collectedAt: 2, favorite: false },
+  { ...live, collectedAt: 1, favorite: true },
+]
+const melodies = [{ id: 7, ...melody, collectedAt: 3, favorite: true, rarity: 'N' as const }]
+const host = document.createElement('div')
+const proto = HTMLDialogElement.prototype
+const original = { showModal: proto.showModal, close: proto.close }
+let root: Root
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  proto.showModal = vi.fn()
+  proto.close = vi.fn()
+  document.body.append(host)
+  root = createRoot(host)
+  update({ catalog, owned, melodies, playlists: [list] })
+  act(() => root.render(<Playlists />))
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  Object.assign(proto, original)
+  update(useSession.getInitialState())
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
+const btn = (s: string, scope: ParentNode = host) =>
+  Array.from(scope.querySelectorAll('button')).find(
+    (b) => b.textContent?.includes(s) || b.getAttribute('aria-label') === s,
+  )!
+function click(s: string, scope?: ParentNode) {
+  act(() => btn(s, scope).click())
+}
+const rows = () => Array.from(host.querySelectorAll('.mix-track')).map((r) => r.textContent)
+
+it('按收藏时间生成队列，跨字段搜索，随机顺序保留稳定身份且不改原数组', () => {
+  const { tracks } = libraryTracks(catalog, owned, melodies)
+  const keys = tracks.map((t) => itemKey(t.item))
+  expect(keys).toEqual([melody, studio, live].map(itemKey))
+  expect(filterTracks(tracks, '  周杰伦   晴天  ', '喜欢').map((t) => t.item)).toEqual([live])
+  expect(filterTracks(tracks, '#00007', '原创旋律').map((t) => t.item)).toEqual([melody])
+  expect(
+    shuffleTracks(tracks)
+      .map((t) => itemKey(t.item))
+      .sort(),
+  ).toEqual([...keys].sort())
+  expect(tracks.map((t) => itemKey(t.item))).toEqual(keys)
+})
+it('我的喜欢随收藏变化，录音过滤后的试听队列不多播也不提前联网', () => {
+  click('我的喜欢')
+  expect(rows()).toHaveLength(2)
+  click('真实录音')
+  expect(rows()).toHaveLength(1)
+  expect(host.querySelector('iframe')).toBeNull()
+  click('顺序试听')
+  expect(host.querySelector('iframe')?.src).toContain('535913714')
+  expect(btn('下一首').disabled).toBe(true)
+  click('关闭')
+  expect(host.querySelector('iframe')).toBeNull()
+  act(() => update({ owned: [owned[0]] }))
+  expect(rows()).toHaveLength(0)
+})
+it('批量添加排除已有条目，跨分类按勾选顺序提交，保留同歌不同版本', async () => {
+  click('通勤')
+  click('添加曲目')
+  const dialog = host.querySelector('dialog')!
+  expect(dialog.querySelectorAll('.pick-track')).toHaveLength(2)
+  click('真实录音', dialog)
+  click('晴天', dialog)
+  click('原创旋律', dialog)
+  click('#00007', dialog)
+  await act(async () => btn('添加所选 · 2 首', dialog).click())
+  expect(addPlaylistItems).toHaveBeenCalledWith(list.id, [live, melody])
+  expect(host.querySelector('dialog')).toBeNull()
+})
+it('在另一个页面移除曲库条目后仍可清理失效引用，取消删除歌单不改收藏', () => {
+  click('通勤')
+  act(() => update({ catalog: catalog.filter((r) => r.recordingId !== studio.recordingId) }))
+  expect(host.querySelector('.mix-missing')?.textContent).toContain(studio.recordingId)
+  expect(btn('顺序试听').disabled).toBe(true)
+  click('删除歌单')
+  expect(deletePlaylist).not.toHaveBeenCalled()
+  click('关闭')
+  expect(deletePlaylist).not.toHaveBeenCalled()
+  expect(useSession.getState().owned).toEqual(owned)
+})

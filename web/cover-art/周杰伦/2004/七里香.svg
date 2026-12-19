@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-label="七里香 · 夏日梯田原创封套">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#74b4bb"/>
+      <stop offset=".56" stop-color="#ffe8b4"/>
+    </linearGradient>
+    <linearGradient id="grass" x2="0" y2="1">
+      <stop stop-color="#8ab18d"/>
+      <stop offset="1" stop-color="#144648"/>
+    </linearGradient>
+    <path id="row" d="M-20 316 Q80 236 213 290 T520 290"/>
+  </defs>
+  <rect width="480" height="480" fill="url(#sky)"/>
+  <circle cx="363" cy="143" r="66" fill="#fff2b6"/>
+  <g fill="#fff8d2" opacity=".8">
+    <path d="M280 113q17-15 37-14 30-29 58-10l62 0 30 24z"/>
+    <path d="M0 197q48-12 81-10 20-14 52-1l48 11z"/>
+  </g>
+  <path fill="#81acac" d="M0 231Q77 174 161 216T316 202Q417 174 480 196V480H0Z"/>
+  <path fill="#427c78" d="M0 246Q153 175 310 249Q410 202 480 210V480H0Z"/>
+  <path fill="#ecbd66" d="M0 280Q135 203 284 280Q363 220 480 247V480H0Z"/>
+  <path fill="url(#grass)" d="M0 297Q99 241 213 290T480 290V480H0Z"/>
+  <g fill="none" stroke="#f8d279" stroke-width="4">
+    <use href="#row" y="4"/>
+    <use href="#row" y="28" opacity=".7"/>
+    <use href="#row" y="58" opacity=".45"/>
+  </g>
+  <path fill="#1b5052" d="M0 416 Q236 249 480 382V480H0Z"/>
+  <path fill="#103d43" d="M0 343Q140 290 278 395T480 396V480H0Z"/>
+  <g stroke="#1a4d50" fill="none" stroke-linecap="round">
+    <path d="M323 278v-85m-16 10h33m-28 10v-17m23 17v-17M438 270v-52m-13 8h22" stroke-width="4"/>
+    <path d="M0 136Q189 256 313 199Q382 245 431 224L480 208" stroke-width="2"/>
+  </g>
+  <g transform="translate(95 142) rotate(-12)">
+    <path fill="#fff9dd" d="m0 3 166 1-110 53-6-31z"/>
+    <path fill="#bf8370" d="m50 26 116-22-110 53z"/>
+    <path fill="#ffe2aa" d="m73 32 93-28-70 62z"/>
+    <path fill="#cf7351" d="m56 57 17-25 12 18z"/>
+  </g>
+  <g fill="#fff4cf" font-family="sans-serif">
+    <text x="28" y="74" font-size="52" font-weight="700" letter-spacing="10">七里香</text>
+    <text x="32" y="103" font-size="13" letter-spacing="4">JAY CHOU</text>
+    <text x="30" y="449" font-size="15" letter-spacing="4">2004</text>
+    <text x="450" y="449" text-anchor="end" font-size="13" letter-spacing="3">100B MUSIC</text>
+  </g>
+</svg>

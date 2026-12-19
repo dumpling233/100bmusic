@@ -1,0 +1,39 @@
+.recording-data {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--sub);
+  padding: clamp(24px, 6vw, 56px) 15px;
+  border-radius: 16px;
+  border: 1px solid #d4c8ff18;
+  background: #ccbaff08;
+  text-align: center;
+}
+.recording-data[role='alert'] {
+  color: #ffd7ab;
+}
+.recording-data button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: #e6d9ff;
+  background: #bc97ff22;
+  border-radius: 10px;
+  padding: 9px 13px;
+}
+.recording-data button:hover {
+  background: #bc97ff40;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recording-data[role='status'] > svg {
+    animation: recording-spin 1.6s linear infinite;
+  }
+}
+@keyframes recording-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
