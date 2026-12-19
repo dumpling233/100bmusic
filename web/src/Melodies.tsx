@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart, Music2, Play, Search, Square, X } from 'lucide-react'
 import { rarities, type Melody, type Rarity } from './game'
 import { describeMelody, playMelody } from './melody'
@@ -91,12 +91,26 @@ export function MelodyCard({ melody }: { melody: Melody }) {
   )
 }
 
-export function PlayMelody({ melody }: { melody: Melody }) {
+export function PlayMelody({
+  melody,
+  compact = false,
+  className,
+  disabled = false,
+  onInteract,
+}: {
+  melody: Melody
+  compact?: boolean
+  className?: string
+  disabled?: boolean
+  onInteract?: () => void
+}) {
   const stop = useRef<(() => void) | undefined>(undefined)
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => () => stop.current?.(), [melody.id, melody.seed])
-  function toggle() {
+  function toggle(e: MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation()
+    onInteract?.()
     if (playing) {
       stop.current?.()
       return
@@ -111,14 +125,15 @@ export function PlayMelody({ melody }: { melody: Melody }) {
   const label = failed ? '播放失败，点击重试' : playing ? '停止' : '试听'
   return (
     <button
-      className="mel-play"
+      className={className ? 'mel-play ' + className : 'mel-play'}
+      disabled={disabled}
       onClick={toggle}
       aria-pressed={playing}
       aria-label={label + ' ' + describeMelody(melody).title + ' ' + serial(melody.id)}
       title={label}
     >
       {playing ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
-      {failed ? '重试' : label}
+      {!compact && (failed ? '重试' : label)}
     </button>
   )
 }

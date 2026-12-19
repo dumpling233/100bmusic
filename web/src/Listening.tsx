@@ -16,9 +16,17 @@ export function songLinks(record: Recording) {
   }
 }
 
-export function Listening({ record, preview }: { record: Recording; preview: boolean }) {
+export function Listening({
+  record,
+  preview,
+  embedded = false,
+}: {
+  record: Recording
+  preview: boolean
+  embedded?: boolean
+}) {
   const { external, embed } = songLinks(record)
-  const [open, setOpen] = useState(preview && !!embed)
+  const [open, setOpen] = useState((embedded || preview) && !!embed)
   const [offline, setOffline] = useState(() => navigator.onLine === false)
   const section = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -31,23 +39,30 @@ export function Listening({ record, preview }: { record: Recording; preview: boo
     }
   }, [])
   useEffect(() => {
-    if (open) section.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [open, offline])
+    if (open && !embedded) section.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, offline, embedded])
 
+  const active = embedded ? !!embed : open
   return (
-    <section className="listening" aria-label="歌曲试听" ref={section}>
-      <div className="listen-tools">
-        {embed && (
-          <button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? <X size={16} /> : <Headphones size={17} />}
-            {open ? '关闭试听' : '站内试听'}
-          </button>
-        )}
-        <a href={external} target="_blank" rel="noopener noreferrer">
-          {embed ? 'Apple Music' : '在 Apple Music 搜索'} <ExternalLink size={14} />
-        </a>
-      </div>
-      {open && embed && !offline && (
+    <section
+      className={embedded ? 'listening listening-inline' : 'listening'}
+      aria-label="歌曲试听"
+      ref={section}
+    >
+      {!embedded && (
+        <div className="listen-tools">
+          {embed && (
+            <button aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? <X size={16} /> : <Headphones size={17} />}
+              {open ? '关闭试听' : '站内试听'}
+            </button>
+          )}
+          <a href={external} target="_blank" rel="noopener noreferrer">
+            {embed ? 'Apple Music' : '在 Apple Music 搜索'} <ExternalLink size={14} />
+          </a>
+        </div>
+      )}
+      {active && embed && !offline && (
         <div className="music-frame">
           <iframe
             title={'Apple Music 试听 · ' + record.title + ' · ' + record.version}
@@ -57,15 +72,17 @@ export function Listening({ record, preview }: { record: Recording; preview: boo
           />
         </div>
       )}
-      <p>
-        {offline
-          ? '当前离线，联网后可使用 Apple Music。'
-          : !embed
-            ? '暂无此版本的试听，可在音乐平台搜索。'
-            : open
-              ? '播放器加载后，点击播放。若加载缓慢或所在地区无法试听，可打开上方链接。'
-              : '点击试听后加载 Apple Music 播放器。'}
-      </p>
+      {(!embedded || offline || !embed) && (
+        <p>
+          {offline
+            ? '当前离线，联网后可使用 Apple Music。'
+            : !embed
+              ? '暂无此版本的试听，可在音乐平台搜索。'
+              : open
+                ? '播放器加载后，点击播放。若加载缓慢或所在地区无法试听，可打开上方链接。'
+                : '点击试听后加载 Apple Music 播放器。'}
+        </p>
+      )}
     </section>
   )
 }

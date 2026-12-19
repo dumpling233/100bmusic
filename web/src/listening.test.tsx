@@ -49,41 +49,43 @@ it('兼容无平台编号的老曲库，拒绝外部地址和非单曲编号', (
   }
 })
 
-it('仅在点击时载入官方播放器，切换录音或关闭试听时移除旧播放器', () => {
+it('详情弹窗直接展示单曲播放器且无关闭试听按钮，切换版本重建播放器并把操作与 Apple Music 放在同行', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   const root = createRoot(host)
   update({ catalog, albums })
+  const owned = new Map([[studio.recordingId, { recordingId: studio.recordingId, collectedAt: 1, favorite: false }]])
   function show(record: Recording, preview = false) {
     act(() =>
       root.render(
-        <Details record={record} preview={preview} show={show} owned={new Map()} showAlbum={vi.fn()} />,
+        <Details record={record} preview={preview} show={show} owned={owned} showAlbum={vi.fn()} />,
       ),
     )
   }
   const frame = () => host.querySelector('iframe')
-  const toggle = () => act(() => host.querySelector<HTMLButtonElement>('.listen-tools button')!.click())
   try {
     show(studio)
-    expect(frame()).toBeNull()
-    toggle()
     expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535824738?theme=dark')
+    expect(host.querySelector('.listen-tools')).toBeNull()
+    expect(host.textContent).not.toContain('关闭试听')
+    const row = host.querySelector('.record-actions')!
+    expect(row.querySelector('.heart')).toBeTruthy()
+    expect(row.querySelector('.add-song')).toBeTruthy()
+    expect(row.querySelector('.apple-link')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535824738')
     show(live)
-    expect(frame()).toBeNull()
+    expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535913714?theme=dark')
     expect(host.querySelector('.art-source')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535913714')
     expect(host.querySelector('.art-source')?.textContent).toContain('Apple Music')
-    expect(host.querySelector('.listen-tools a')?.getAttribute('href')).toBe('https://music.apple.com/cn/song/535913714')
+    expect(host.querySelector('.record-actions .apple-link')?.getAttribute('href')).toBe(
+      'https://music.apple.com/cn/song/535913714',
+    )
     show({ ...live, coverArt: 'release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1' })
     expect(host.querySelector('.art-source')?.getAttribute('href')).toBe(
       'https://musicbrainz.org/release/7e9aceef-7d2c-46fc-a797-c7c806a0a0c1',
     )
-    show(live)
-    toggle()
-    expect(frame()?.src).toBe('https://embed.music.apple.com/cn/song/535913714?theme=dark')
-    toggle()
+    show({ ...studio, appleMusic: undefined })
     expect(frame()).toBeNull()
-    show(studio, true)
-    expect(frame()?.src).toBe(songLinks(studio).embed)
+    expect(host.querySelector('.record-actions .apple-link')?.textContent).toContain('搜 Apple Music')
   } finally {
     act(() => root.unmount())
     update({ catalog: [], albums: [] })

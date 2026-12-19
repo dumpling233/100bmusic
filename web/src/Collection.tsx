@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Disc3,
+  ExternalLink,
   LayoutGrid,
 } from 'lucide-react'
 import { Card } from './Card'
@@ -364,6 +365,8 @@ export function Details({
   const targets = useSession((s) => s.albums).filter((album) =>
     album.recordingIds.includes(record.recordingId),
   )
+  const { external, embed } = songLinks(record)
+  const source = coverSource(record.coverArt, external)
   return (
     <div className="record-details">
       <div className="details">
@@ -373,49 +376,52 @@ export function Details({
         <div className="detail-info">
           <div className="record-heading">
             <div className="eyebrow">
-              <Disc3 size={16} />
+              <Disc3 size={15} />
               {entry ? '已收集' : '未收集'}
             </div>
             <h2>{record.title}</h2>
             <p>{record.artist}</p>
           </div>
-          <dl>
-            <dt>专辑</dt>
-            <dd>{record.album}</dd>
-            {(() => {
-              const source = coverSource(record.coverArt, songLinks(record).external)
-              return (
-                source && (
-                  <>
-                    <dt>封面来源</dt>
-                    <dd>
-                      <a className="art-source" href={source.href} target="_blank" rel="noreferrer">
-                        {source.label}
-                      </a>
-                    </dd>
-                  </>
-                )
-              )
-            })()}
-            <dt>年份</dt>
-            <dd>{record.year}</dd>
-            <dt>曲序</dt>
-            <dd>#{String(record.track).padStart(2, '0')}</dd>
-            <dt>版本</dt>
-            <dd>{record.version}</dd>
+          <dl className="detail-meta">
+            <div className="meta-row meta-full">
+              <dt>专辑</dt>
+              <dd>{record.album}</dd>
+            </div>
+            <div className="meta-row">
+              <dt>年份</dt>
+              <dd>{record.year}</dd>
+            </div>
+            <div className="meta-row">
+              <dt>曲序</dt>
+              <dd>#{String(record.track).padStart(2, '0')}</dd>
+            </div>
+            <div className="meta-row">
+              <dt>版本</dt>
+              <dd>{record.version}</dd>
+            </div>
             {record.genre && record.region && (
-              <>
+              <div className="meta-row">
                 <dt>分类</dt>
                 <dd>
                   {record.region} · {record.genre}
                 </dd>
-              </>
+              </div>
+            )}
+            {source && (
+              <div className="meta-row">
+                <dt>封面来源</dt>
+                <dd>
+                  <a className="art-source" href={source.href} target="_blank" rel="noreferrer">
+                    {source.label}
+                  </a>
+                </dd>
+              </div>
             )}
             {entry && (
-              <>
+              <div className="meta-row">
                 <dt>收集于</dt>
                 <dd>{new Date(entry.collectedAt).toLocaleDateString('zh-CN')}</dd>
-              </>
+              </div>
             )}
           </dl>
           {versions.length > 1 && (
@@ -442,51 +448,55 @@ export function Details({
               className="album-link detail-link"
               onClick={() => showAlbum(album.albumId)}
             >
-              <Disc3 size={16} />《{album.title}》{album.recordingIds.filter((id) => owned.has(id)).length}/
+              <Disc3 size={15} />《{album.title}》{album.recordingIds.filter((id) => owned.has(id)).length}/
               {album.trackCount}
-              <ChevronRight size={16} />
+              <ChevronRight size={15} />
             </button>
           ))}
-          {entry ? (
-            <div className="record-actions">
-              <button
-                className="secondary heart"
-                aria-pressed={entry.favorite}
-                onClick={() => like(record.recordingId)}
-              >
-                <Heart size={18} fill={entry.favorite ? 'currentColor' : 'none'} />
-                {entry.favorite ? '已喜欢' : '标记喜欢'}
-              </button>
-              <SaveTrack
-                key={record.recordingId}
-                item={{ recordingId: record.recordingId }}
-                title={record.title + ' · ' + record.version}
-              />
-            </div>
-          ) : (
-            <>
+          <div className="record-actions">
+            {entry ? (
+              <>
+                <button
+                  className="secondary heart"
+                  aria-pressed={entry.favorite}
+                  onClick={() => like(record.recordingId)}
+                >
+                  <Heart size={15} fill={entry.favorite ? 'currentColor' : 'none'} />
+                  {entry.favorite ? '已喜欢' : '标记喜欢'}
+                </button>
+                <SaveTrack
+                  key={record.recordingId}
+                  item={{ recordingId: record.recordingId }}
+                  title={record.title + ' · ' + record.version}
+                />
+              </>
+            ) : (
               <button
                 className="secondary heart wish-action"
                 aria-pressed={wanted}
                 onClick={() => wish(record.recordingId)}
               >
-                <Star size={17} fill={wanted ? 'currentColor' : 'none'} />
+                <Star size={15} fill={wanted ? 'currentColor' : 'none'} />
                 {wanted ? '移出心愿单' : '加入心愿单'}
               </button>
-              {wanted && viewWishes ? (
-                <button className="album-link wishes-link" onClick={viewWishes}>
-                  前往心愿单定向收集 <ChevronRight size={15} />
-                </button>
-              ) : (
-                <p className="unowned">
-                  可在「{packs.find((p) => p.id === record.themes[0])?.label}」卡包中收集
-                </p>
-              )}
-            </>
-          )}
+            )}
+            <a className="secondary apple-link" href={external} target="_blank" rel="noopener noreferrer">
+              {embed ? 'Apple Music' : '搜 Apple Music'} <ExternalLink size={13} />
+            </a>
+          </div>
+          {!entry &&
+            (wanted && viewWishes ? (
+              <button className="album-link wishes-link" onClick={viewWishes}>
+                前往心愿单定向收集 <ChevronRight size={15} />
+              </button>
+            ) : (
+              <p className="unowned">
+                可在「{packs.find((p) => p.id === record.themes[0])?.label}」卡包中收集
+              </p>
+            ))}
         </div>
       </div>
-      <Listening key={record.recordingId} record={record} preview={preview} />
+      <Listening key={record.recordingId} record={record} preview={!!preview} embedded />
     </div>
   )
 }

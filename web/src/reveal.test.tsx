@@ -221,7 +221,7 @@ it('一键开完混合库存紧凑平铺全部卡片，超 60 张时分页展示
   expect(useSession.getState()).toBe(snapshot)
 })
 
-it('一次开完 22 张直接紧凑平铺无需分页，顶部可直接返回主页并支持点击卡面试听', () => {
+it('一次开完 22 张直接紧凑平铺无需分页，卡片内嵌试听按钮且无卡片外底栏，底部停靠栏可直接返回主页', () => {
   const records = parseCatalog(data).slice(0, 22)
   update({
     openedAll: true,
@@ -232,6 +232,10 @@ it('一次开完 22 张直接紧凑平铺无需分页，顶部可直接返回主
   expect(host.querySelector('main')?.classList.contains('dense-cards')).toBe(true)
   expect(fronts()).toEqual(Array(22).fill(true))
   expect(host.querySelector('.record-pages')).toBeNull()
+  expect(host.querySelector('.card-receipt')).toBeNull()
+  expect(host.querySelectorAll('.face .card-play')).toHaveLength(22)
+  expect(host.querySelector('main')?.firstElementChild?.classList.contains('dealt')).toBe(true)
+  expect(host.querySelector('main')?.lastElementChild?.classList.contains('reveal-bar')).toBe(true)
   act(() => host.querySelector<HTMLElement>('.face-clickable .music-card')!.click())
   expect(listen).toHaveBeenCalledWith(records[0])
   click('.reveal-back')
