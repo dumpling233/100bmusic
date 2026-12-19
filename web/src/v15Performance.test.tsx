@@ -421,6 +421,67 @@ it('DetailOverlay 一镜到底 3D 翻面完整闭环：隐藏原卡 -> 翻面展
   }
 })
 
+it('DetailOverlay 在存在滚动条占位（overlay 宽小于 window.innerWidth）时以 overlay 真实中心对齐，无横向偏移', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+  // 模拟 Windows 1920px 窗口 + 17px 经典滚动条：window.innerWidth = 1920，但 overlay 实际宽 = 1903
+  vi.stubGlobal('innerWidth', 1920)
+  vi.stubGlobal('innerHeight', 1080)
+
+  const host = document.createElement('div')
+  document.body.append(host)
+  const sourceCard = document.createElement('div')
+  sourceCard.className = 'music-card'
+  sourceCard.dataset.inspecting = ''
+  document.body.append(sourceCard)
+
+  const protoRect = HTMLElement.prototype.getBoundingClientRect
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this === sourceCard) return new DOMRect(340, 380, 126, 180.26)
+    if (this.classList.contains('detail-overlay')) return new DOMRect(0, 0, 1903, 1080)
+    if (this.classList.contains('detail-flip-stage')) return new DOMRect(621.5, 300, 660, 480)
+    return protoRect.call(this)
+  })
+  const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+  const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).classList.contains('detail-flip-stage') ? 660 : 0
+    },
+  })
+  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+    configurable: true,
+    get() {
+      return (this as HTMLElement).classList.contains('detail-flip-stage') ? 480 : 0
+    },
+  })
+
+  const origin = originFromElement(sourceCard)!
+  const root = createRoot(host)
+  const hero = <Card record={sampleRecords[0]} rarity="SSR" />
+  try {
+    act(() => {
+      root.render(
+        <DetailOverlay open={true} title="卡片详情" origin={origin} heroFront={hero} close={vi.fn()}>
+          <div>详情内容</div>
+        </DetailOverlay>,
+      )
+    })
+    const overlay = host.querySelector<HTMLElement>('.detail-overlay')!
+    // 正确中心为 overlayWidth/2 = 951.5（而非 window.innerWidth/2 = 960），卡中心为 340 + 63 = 403 -> dx = -548.5px
+    expect(overlay.style.getPropertyValue('--flip-x')).toBe('-548.5px')
+    // 隐藏原卡时同步清除悬停倾斜状态，避免返回坐标受 3D 倾斜影响
+    expect(sourceCard.hasAttribute('data-inspecting')).toBe(false)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    sourceCard.remove()
+    if (origOffsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth)
+    if (origOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetHeight)
+  }
+})
+
 it('catalogIndex 惰性索引与 galleryIndex searchText NFKC 快速路径语义完全等价', () => {
   const meta = getCatalogMeta(sampleIndex)
   expect(meta.songCount).toBe(countUniqueSongs(sampleIndex))

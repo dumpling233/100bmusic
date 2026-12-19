@@ -23,7 +23,7 @@
 - 歌单和历史使用旋律种子关联收藏。合并存档后序号可能重排，不能用显示序号代替种子。
 - 分片模式下，已加载的录音详情可能只覆盖当前页。全库计数、资格和备份校验使用 `recordingIndex`，展示详情用 `useRecordings` 或 `RecordingRows`。切换索引时不要混用不同版本的搜索文件和分片。发布新索引后需为旧页面和旧缓存保留对应哈希文件。
 - 底部固定导航（`.game-nav`）禁止依赖 `left: 50%; transform: translateX(-50%)` 且须在 `html` 设置 `scrollbar-gutter: stable`，否则短页与长页切换时滚动条显隐会导致底栏出现 3～8px 横向偏移；改用 `left: 0; right: 0; margin-inline: auto;`。
-- 3D 翻面展开的详情弹窗（`DetailOverlay`）落地进入静止 `open` 态后必须移除 `transform-style: preserve-3d` 并复位 `transform: none`，否则内嵌 Apple Music 跨域 `<iframe>` 在 Chromium OOPIF 合成器下会出现光栅模糊；关闭时先用单帧 `closing-prep` 还原 3D 180° 再翻回原位。
+- 3D 翻面展开的详情弹窗（`DetailOverlay`）落地进入静止 `open` 态后必须移除 `transform-style: preserve-3d` 并复位 `transform: none`，否则内嵌 Apple Music 跨域 `<iframe>` 在 Chromium OOPIF 合成器下会出现光栅模糊；关闭时先用单帧 `closing-prep` 还原 3D 180° 再翻回原位。计算一镜到底终点坐标时必须以 `.detail-overlay.getBoundingClientRect()`（不含滚动条）而非 `window.innerWidth` 为中心基准，并在测量前清除原卡 `data-inspecting` 倾斜且于整个关闭期间锁定 `body { overflow: hidden }`，避免 Windows 17px 滚动条导致终点偏左约 8.5px 后瞬移对齐。
 - 向 Web Worker 使用 Transferable（`[bytes]`）转移 `ArrayBuffer` 前，必须先对小体积压缩缓冲留存 `bytes.slice(0)` 副本，既可保证 `worker.onerror` 时无损回退主线程解析，也可直接以压缩原字节写入 Cache Storage（898 KB 替代 13 MB）。
 - 既有单测大量使用 `expect(show).toHaveBeenCalledWith(record)` 精确断言单参回调；为全局卡片点击透传来源坐标时，应通过一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 旁路传递，避免向公共 `show(record)` 回调强行追加第二参数破坏调用契约。
 

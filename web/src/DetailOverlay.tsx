@@ -10,6 +10,13 @@ export type DetailOrigin = {
   element?: HTMLElement | null
 }
 
+function clearCardInspection(el?: HTMLElement | null) {
+  if (!el || !el.hasAttribute('data-inspecting')) return
+  delete el.dataset.inspecting
+  el.style.removeProperty('--light-x')
+  el.style.removeProperty('--light-y')
+}
+
 function resolveCardElement(el?: HTMLElement | null): HTMLElement | null {
   if (!el) return null
   return el.querySelector<HTMLElement>('.music-card, .mel-card') ?? el
@@ -62,12 +69,18 @@ const CARD_ASPECT = 0.699
 function measureStageBox(stage: HTMLElement): { left: number; top: number; width: number; height: number } {
   const w = stage.offsetWidth
   const h = stage.offsetHeight
-  if (w > 0 && h > 0 && typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
-    return {
-      left: (window.innerWidth - w) / 2,
-      top: (window.innerHeight - h) / 2,
-      width: w,
-      height: h,
+  const overlay = stage.parentElement
+  // 必须以固定定位遮罩 .detail-overlay 的实际视口盒居中（不含 Windows 滚动条宽度），
+  // 避免 window.innerWidth 包含 ~17px 滚动条导致飞回终点向左偏移约 8.5px。
+  if (w > 0 && h > 0 && overlay) {
+    const overlayRect = overlay.getBoundingClientRect()
+    if (overlayRect.width > 0 && overlayRect.height > 0) {
+      return {
+        left: overlayRect.left + (overlayRect.width - w) / 2,
+        top: overlayRect.top + (overlayRect.height - h) / 2,
+        width: w,
+        height: h,
+      }
     }
   }
   const rect = stage.getBoundingClientRect()
@@ -86,27 +99,35 @@ function computeFlipMetrics(
   if (origin.element?.isConnected) {
     const live = origin.element.getBoundingClientRect()
     if (live.width > 0 && live.height > 0) {
+      const vw = document.documentElement.clientWidth || window.innerWidth
+      const vh = document.documentElement.clientHeight || window.innerHeight
       const inView =
         live.bottom > -240 &&
-        live.top < window.innerHeight + 240 &&
+        live.top < vh + 240 &&
         live.right > -240 &&
-        live.left < window.innerWidth + 240
+        live.left < vw + 240
       if (inView) rect = live
     }
   }
   const dx = rect.left + rect.width / 2 - (stageBox.left + stageBox.width / 2)
   const dy = rect.top + rect.height / 2 - (stageBox.top + stageBox.height / 2)
-  // 卡牌正面预览容器严格按 0.699 等比落位于 stage 内，避免窄屏竖向拉伸
-  const heroWidth = Math.max(120, Math.round(Math.min(stageBox.width * 0.92, stageBox.height * CARD_ASPECT)))
-  const heroHeight = heroWidth / CARD_ASPECT
+  // 按卡牌真实宽高比与亚像素精度计算等比 heroWidth 与缩放，保证落点与原卡 0px 贴合
+  const aspect = origin.isCard && rect.height > 0 ? rect.width / rect.height : CARD_ASPECT
+  const heroWidth = Math.max(120, Math.min(stageBox.width * 0.92, stageBox.height * aspect))
   const scale = origin.isCard
-    ? Math.max(0.24, Math.min(0.98, rect.height / heroHeight))
-    : Math.max(0.32, Math.min(0.72, Math.min(rect.width / stageBox.width, 0.52)))
-  return { x: Math.round(dx), y: Math.round(dy), scale, heroWidth, isCard: origin.isCard }
+    ? Math.max(0.12, Math.min(1.25, rect.width / heroWidth))
+    : Math.max(0.28, Math.min(0.72, Math.min(rect.width / stageBox.width, 0.52)))
+  return {
+    x: Number(dx.toFixed(2)),
+    y: Number(dy.toFixed(2)),
+    scale: Number(scale.toFixed(5)),
+    heroWidth: Number(heroWidth.toFixed(2)),
+    isCard: origin.isCard,
+  }
 }
 
 const OPEN_MS = 460
-const CLOSE_HERO_MS = 380
+const CLOSE_HERO_MS = 390
 const CLOSE_SIMPLE_MS = 210
 
 export function DetailOverlay({
@@ -150,6 +171,7 @@ export function DetailOverlay({
   const hideSource = (orig: DetailOrigin | null) => {
     restoreSource()
     if (orig?.isCard && orig.element?.isConnected) {
+      clearCardInspection(orig.element)
       orig.element.dataset.heroSource = 'hidden'
       hiddenElRef.current = orig.element
     }
@@ -178,13 +200,14 @@ export function DetailOverlay({
     }
     const activeOrigin = originRef.current
     if (activeOrigin && hasHeroRef.current && stageRef.current) {
+      hideSource(activeOrigin)
       const nextMetrics = computeFlipMetrics(activeOrigin, stageRef.current)
       if (nextMetrics) {
         setMetrics(nextMetrics)
-        hideSource(activeOrigin)
         setPhase('closing-prep')
         return
       }
+      restoreSource()
     }
     setMetrics(null)
     setPhase('closing')
@@ -194,9 +217,10 @@ export function DetailOverlay({
   useLayoutEffect(() => {
     if (phase !== 'entering') return
     const activeOrigin = originRef.current
+    if (activeOrigin && hasHero) hideSource(activeOrigin)
     const measured = computeFlipMetrics(activeOrigin, stageRef.current)
     setMetrics(measured)
-    if (measured && hasHero) hideSource(activeOrigin)
+    if (!measured || !hasHero) restoreSource()
 
     let raf2 = 0
     const raf1 = window.requestAnimationFrame(() => {
