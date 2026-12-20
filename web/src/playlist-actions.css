@@ -112,6 +112,33 @@
   flex: 1;
   text-align: left;
 }
+.mix-batch,
+.mix-batch .mix-destinations {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mix-batch > p {
+  margin-top: -12px;
+}
+.mix-batch .mix-destinations button {
+  min-height: 44px;
+}
+.mix-batch .mix-destinations button span {
+  min-width: 0;
+}
+.mix-batch .mix-destinations small {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--lilac);
+}
+.mix-batch .mix-destinations .is-added:disabled {
+  opacity: 0.85;
+}
+.mix-batch .is-added small {
+  color: inherit;
+}
+.mix-batch .mix-destinations button:focus-visible {
+  outline-offset: -3px;
+}
 .mix-destinations button.is-added {
   color: #b7f2dc;
   background: #6ee6b816;

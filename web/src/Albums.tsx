@@ -16,17 +16,20 @@ import { AlbumPreview } from './AlbumPreview'
 import { Card } from './Card'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
+import { LibraryMusic } from './LibraryMusic'
 import { Modal } from './Modal'
 import { getCatalogMeta } from './catalogIndex'
-import { redeemAlbum, type Recording, type Theme } from './library'
+import { redeemAlbum, type Owned, type Recording, type Theme } from './library'
 import type { AlbumProgress } from './progress'
 import { useRecordings } from './RecordingData'
 import { recordingIndex, useSession } from './session'
 import { chime } from './sound'
 import { hashId, packs } from './themes'
+import { recordingTrack } from './tracks'
 
 type AlbumProps = {
   progress: AlbumProgress[]
+  owned?: ReadonlyMap<string, Owned>
   selected: string
   select: (id: string) => void
   show: (record: Recording) => void
@@ -142,9 +145,10 @@ function ChooseCard({
 
 function AlbumView({
   goal,
+  owned,
   show,
   explore,
-}: Pick<AlbumProps, 'show' | 'explore'> & { goal: AlbumProgress }) {
+}: Pick<AlbumProps, 'owned' | 'show' | 'explore'> & { goal: AlbumProgress }) {
   const { album, count, threshold, missing, complete, canChoose, reward } = goal
   const [onlyMissing, setOnlyMissing] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -157,6 +161,8 @@ function AlbumView({
   const { records: tracks, status: loading } = useRecordings(albumEntries)
   if (loading) return loading
   const missingIds = new Set(missing)
+  // 复用专辑已加载的指定版本和曲序，不能用同名歌曲或其他版本补位。
+  const collected = tracks.filter(({ recordingId }) => !missingIds.has(recordingId) && owned?.has(recordingId))
   const claimed =
     reward?.claimedRecordingId && tracks.find((r) => r.recordingId === reward.claimedRecordingId)
   const pack = packs
@@ -259,6 +265,17 @@ function AlbumView({
             </button>
           </div>
         </div>
+        {!onlyMissing && owned && (
+          <LibraryMusic
+            scope="专辑"
+            count={collected.length}
+            selectionKey={album.albumId}
+            getItems={() => collected.map(({ recordingId }) => ({ recordingId }))}
+            getTracks={() => collected.map((record) =>
+              recordingTrack(record, meta.positionById.get(record.recordingId)!, owned.get(record.recordingId)!),
+            )}
+          />
+        )}
         {hasAlternateVersion && (
           <p className="version-note">仅计入下列录音版本，同一首歌的其他版本单独收藏。</p>
         )}
@@ -303,7 +320,7 @@ function AlbumView({
 
 type AlbumFilter = 'all' | 'choose' | 'active' | 'done'
 
-export function Albums({ progress, selected, select, show, explore }: AlbumProps) {
+export function Albums({ progress, owned, selected, select, show, explore }: AlbumProps) {
   const [albumFilter, setAlbumFilter] = useState<AlbumFilter>('all')
   const counts = useMemo(() => {
     let choose = 0
@@ -446,7 +463,7 @@ export function Albums({ progress, selected, select, show, explore }: AlbumProps
         </div>
       )}
       {active ? (
-        <AlbumView key={active.album.albumId} goal={active} show={show} explore={explore} />
+        <AlbumView key={active.album.albumId} goal={active} owned={owned} show={show} explore={explore} />
       ) : (
         <div className="album-filter-empty" role="status">
           <Disc3 size={30} />

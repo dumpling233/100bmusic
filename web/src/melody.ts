@@ -188,7 +188,11 @@ export function stopMelody() {
 }
 
 // A user starts a preview or a queue. Only a natural end may advance the queue.
-export function playMelody(melody: Melody, onEnd: (failed: boolean, completed: boolean) => void) {
+export function playMelody(
+  melody: Melody,
+  onEnd: (failed: boolean, completed: boolean) => void,
+  offset = 0,
+): (() => void) & { position?: () => number } {
   stopActive?.()
   let source: AudioBufferSourceNode | undefined
   let ended = false
@@ -228,7 +232,15 @@ export function playMelody(melody: Melody, onEnd: (failed: boolean, completed: b
     source.buffer = buffer
     source.connect(audio.destination)
     source.onended = () => finish(false, true)
-    source.start()
+    // The audio clock stands still while the device is suspended, unlike the UI clock.
+    const context = audio
+    const startedAt = context.currentTime
+    const duration = samples.length / sampleRate
+    const start = Math.min(Math.max(0, offset), duration)
+    if (Number.isFinite(startedAt)) {
+      stop.position = () => Math.min(duration, start + Math.max(0, context.currentTime - startedAt))
+    }
+    source.start(0, start)
     stopActive = stop
   } catch {
     finish(true)

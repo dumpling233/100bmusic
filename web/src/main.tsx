@@ -21,6 +21,7 @@ import {
   Headphones,
 } from 'lucide-react'
 import { Reveal } from './Reveal'
+import { OpenPlaylistContext } from './LibraryMusic'
 import { Explorer } from './Explorer'
 import { SupplyMarket, TrophyPage } from './PlayerPanel'
 import { GalleryNav, GameNav, type Page } from './Navigation'
@@ -96,8 +97,11 @@ function Help() {
       <div>
         <Headphones />
         <p>
-          <b>试听歌曲</b>翻开后点击卡片进入详情，即可使用 Apple Music
-          播放器试听录音（退出详情后立即停止播放），或在本地试听原创旋律。Apple Music 试听需要网络，可用曲目因地区而异。
+          <b>试听歌曲</b>点卡片可以单独试听。翻完本页后可按稀有度筛选，试听或保存本批曲目，保存后点「查看歌单」直接打开。
+          在图鉴中，顺序试听、随机试听和加入歌单都包含各页符合筛选的已收集曲目。专辑按指定录音和曲序整理。
+          在播放队列中可点喜欢、加入歌单。原创旋律支持暂停、继续和拖动进度条。
+          想回听时，在「收藏室 → 开包记录」选择对应批次。原创旋律可以连续播放，真实录音需点击 Apple Music
+          播放器，曲目可用性因网络与地区而异。
         </p>
       </div>
       <div>
@@ -121,7 +125,7 @@ function Help() {
           存档管理」导出备份。
         </p>
       </div>
-      <footer>100B MUSIC　/　V0.22</footer>
+      <footer>100B MUSIC　/　V0.25</footer>
     </div>
   )
 }
@@ -179,6 +183,7 @@ function App() {
   const busy = useSession((s) => s.busy)
   const [page, setPage] = useState<Page>('packs')
   const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
+  const [playlistTarget, setPlaylistTarget] = useState<string>()
   const [libraryMode, setLibraryMode] = useState(false)
   const [selectedAlbum, setSelectedAlbum] = useState('')
   const [artistJump, setArtistJump] = useState<{ name: string; seq: number }>({ name: '', seq: 0 })
@@ -247,6 +252,13 @@ function App() {
     setRoomTab('artists')
     go('room')
   }
+  function showPlaylist(id: string) {
+    const session = useSession.getState()
+    if (session.busy || !session.playlists.some((list) => list.id === id)) return
+    go('room')
+    setRoomTab('playlists')
+    setPlaylistTarget(id)
+  }
   function showTopic(facets: Facets) {
     setTopicFacets(facets)
     setRoomTab('topics')
@@ -263,6 +275,7 @@ function App() {
     }
     stopMelody()
     setPage(next)
+    setPlaylistTarget(undefined)
     setLibraryMode(false)
     setDetail(null)
     setMelodyDetail(null)
@@ -278,7 +291,7 @@ function App() {
   const profileReady = owned !== null
   const catalogReady = catalog.length > 0
   const displayCount = catalogReady ? count : (owned?.length ?? 0)
-  return (
+  const content = (
     <ArtworkAlbums value={artworkAlbums}>
       <header>
         <div className="top-bar">
@@ -375,6 +388,7 @@ function App() {
         </main>
       ) : page === 'albums' ? (
         <Albums
+          owned={items}
           progress={progress}
           selected={selectedAlbum}
           select={setSelectedAlbum}
@@ -402,11 +416,15 @@ function App() {
           >
             <Room
               tab={roomTab}
-              select={setRoomTab}
+              select={(tab) => {
+                setPlaylistTarget(undefined)
+                setRoomTab(tab)
+              }}
               show={(record) => openRecord(record)}
               showMelody={(melody) => openMelody(melody)}
               showAlbum={showAlbum}
               showArtist={showArtist}
+              initialPlaylistId={playlistTarget}
               initialArtist={artistJump.name}
               artistJumpSeq={artistJump.seq}
               topicFacets={topicFacets}
@@ -480,6 +498,7 @@ function App() {
       )}
     </ArtworkAlbums>
   )
+  return <OpenPlaylistContext.Provider value={showPlaylist}>{content}</OpenPlaylistContext.Provider>
 }
 
 createRoot(document.getElementById('root')!).render(

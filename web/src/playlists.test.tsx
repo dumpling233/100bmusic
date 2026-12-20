@@ -54,6 +54,21 @@ function click(s: string, scope?: ParentNode) {
 }
 const rows = () => Array.from(host.querySelectorAll('.mix-track')).map((r) => r.textContent)
 
+it('按 ID 直达同名歌单，之后手动切换或普通重入时不再套用跳转目标', () => {
+  const target = { ...list, id: 'b'.repeat(32), items: [melody] }
+  act(() => {
+    update({ playlists: [list, target] })
+    root.render(<Playlists key="jump" initialId={target.id} />)
+  })
+  expect(rows()).toHaveLength(1)
+  expect(rows()[0]).toContain('#00007')
+  click('我的喜欢')
+  act(() => update({ playlists: [target, list] }))
+  expect(rows()).toHaveLength(2)
+  act(() => root.render(<Playlists />))
+  expect(host.querySelector('.mix-heading h2')?.textContent).toBe('全部收藏')
+})
+
 it('按收藏时间生成队列，跨字段搜索，随机顺序保留稳定身份且不改原数组', () => {
   const { tracks } = libraryTracks(catalog, owned, melodies)
   const keys = tracks.map((t) => itemKey(t.item))

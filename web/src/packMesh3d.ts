@@ -1,6 +1,6 @@
 /**
  * Zero-dependency, persistent-pool WebGL 3D Foil Booster Pack Engine.
- * - Preserves 100B Music's authentic ./pack.webp front artwork & transparent zigzag teeth silhouette.
+ * - Maps ./pack.webp onto a closed foil pouch with serrated heat seals.
  * - Moves hue rotation, micro-ribbed silver foil crimps, organic foil crinkle lighting,
  *   and silhouette-matched metallic back shading 100% onto the GPU (0ms pack switch, zero CPU filter lag).
  * - Implements 100B VTubers tactile top-seal tear/curl and vt-snap-pack 3D launch physics.
@@ -36,7 +36,6 @@ varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vViewPos;
 varying float vSide;
-varying float vSeal;
 varying float vTearGlow;
 varying float vSealAlpha;
 varying vec2 vLocal;
@@ -124,7 +123,6 @@ void main() {
   vNormal = normalize(mat3(uModel) * norm);
   vUv = aUv;
   vSide = aSide;
-  vSeal = aSeal;
   vTearGlow = clamp(tearGlow, 0.0, 2.2);
   vSealAlpha = aSeal > 0.5 ? (1.0 - smoothstep(0.28, 0.72, uOpenAnim)) : 1.0;
   vLocal = aPos.xy;
@@ -147,7 +145,6 @@ varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vViewPos;
 varying float vSide;
-varying float vSeal;
 varying float vTearGlow;
 varying float vSealAlpha;
 varying vec2 vLocal;
@@ -168,15 +165,15 @@ vec3 hueRotate(vec3 col, float deg) {
 }
 
 void main() {
-  // Use pack.webp's crisp zigzag alpha silhouette for BOTH front and back faces!
-  vec2 silUv = vSide > 0.0 ? vUv : vec2(1.0 - vUv.x, vUv.y);
-  vec4 frontSample = texture2D(uFrontTex, silUv);
-  float silAlpha = frontSample.a;
-  if (silAlpha < 0.06) discard;
-
+  // The mesh defines the silhouette. Transparent ink at the edge reveals foil, never the scene.
+  vec3 foil = mix(vec3(0.56, 0.55, 0.68), uTint, 0.38);
   vec3 baseCol;
-  if (vSide > 0.0) {
-    baseCol = hueRotate(frontSample.rgb, uHue);
+  if (vUv.x < 0.0) {
+    // vSide runs from -1 to +1 across the thickness of the welded rim.
+    baseCol = foil * (0.55 + 0.40 * abs(vSide) + 0.32 * exp(-vSide * vSide * 32.0));
+  } else if (vSide > 0.0) {
+    vec4 frontSample = texture2D(uFrontTex, vUv);
+    baseCol = mix(foil, hueRotate(frontSample.rgb, uHue), frontSample.a);
   } else {
     vec4 backSample = texture2D(uBackTex, vUv);
     vec3 rotatedBack = hueRotate(backSample.rgb, uHue);
@@ -220,7 +217,7 @@ void main() {
   float rimSpec = pow(ndh2, 20.0) * 0.30;
 
   // Crisp silvery vertical teeth sparkle along top/bottom crimps
-  float crimpSilver = isCrimp * (0.24 + 0.78 * pow(ndh1, 16.0) + 0.45 * pow(ndh3, 22.0)) * (0.55 + 0.45 * ribWave);
+  float crimpSilver = step(0.0, vUv.x) * isCrimp * (0.24 + 0.78 * pow(ndh1, 16.0) + 0.45 * pow(ndh3, 22.0)) * (0.55 + 0.45 * ribWave);
 
   // Smooth luxury diagonal foil sweep + pack-switch flash wave
   float sweepPos = mod(uTime * 0.36, 3.8) - 1.4;
@@ -257,7 +254,7 @@ void main() {
   float seamDots = 0.35 + 0.65 * smoothstep(0.05, 0.65, sin(vLocal.x * 110.0));
   lit += mix(vec3(0.86, 0.98, 1.0), uTint, 0.35) * seamBand * (0.09 * seamDots + uHover * 0.44 * seamTravel);
 
-  gl_FragColor = vec4(lit, silAlpha * uAlpha * vSealAlpha);
+  gl_FragColor = vec4(lit, uAlpha * vSealAlpha);
 }
 `
 
@@ -403,15 +400,17 @@ type PouchGeometry = {
 let cachedGeometry: PouchGeometry | null = null
 
 /**
- * Generates closed 3D pillow-pouch mesh (front + back + top-seal split at v = 0.934 / y = 0.651).
- * Width = 1.0 (-0.5..+0.5), Height = 1.5 (-0.75..+0.75) -> exact 2:3 ratio matching pack.webp.
+ * Body and tear strip meet at PACK_SEAM_Y. Each has its own side walls so
+ * detaching the strip opens the mouth without pulling triangles off the sides.
  */
-function buildPouchGeometry(): PouchGeometry {
+export function buildPouchGeometry(): PouchGeometry {
   if (cachedGeometry) return cachedGeometry
-  const nx = 28
-  const nyBody = 32
-  const nySeal = 6
-  const splitV = 0.934 // aligned to pack.webp top heat-crimp fold (y = 0.651)
+  // Match the 40 teeth and the narrow transparent margins of the 512 × 768 artwork.
+  const nx = 40
+  const stride = nx + 1
+  const splitV = 0.5 + PACK_SEAM_Y / 1.5
+  const toothBase = 8 / 768
+  const toothTip = 2 / 768
 
   const positions: number[] = []
   const normals: number[] = []
@@ -438,14 +437,13 @@ function buildPouchGeometry(): PouchGeometry {
     // Balanced realistic foil pillow belly (crisp profile when turned 90°)
     let z = 0.135 * edgeMaskX * (absY < 0.88 ? edgeMaskY : 0) * bodyMaskY
 
-    // Heat-crimp fine vertical foil ribs on top/bottom seals
+    // The embossed ribs end at the same thickness on both corner welds.
     const crimpMask = smoothstep(0.84, 0.885, absY)
-    const crimpRib = Math.sin(nxCoord * 58) * 0.009 * crimpMask
-    const crimpThickness = 0.01 * crimpMask
+    const crimpRib = Math.sin(nxCoord * 18 * Math.PI) * 0.0025 * crimpMask
+    const crimpThickness = 0.0035 * crimpMask
 
-    // Sleek sealed side edge taper
-    const edgeTaper = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI)
-    const baseThick = 0.0055 * Math.pow(edgeTaper, 0.35)
+    // Leave a finite thickness at the weld even where the pillow tapers to zero.
+    const baseThick = 0.0055
 
     // Physical booster back center vertical fin seam
     let backFin = 0
@@ -471,40 +469,84 @@ function buildPouchGeometry(): PouchGeometry {
     return [nxV / len, nyV / len, nzV / len]
   }
 
-  function addGrid(vMin: number, vMax: number, rows: number, side: number, sealFlag: number) {
-    const baseVertex = positions.length / 3
+  function addGrid(vMin: number, vMax: number, rows: number, side: number, seal: number) {
+    const base = sides.length
+    function vertex(u: number, v: number) {
+      // The heat seals flare slightly wider than the two long folded edges.
+      const margin = (18 - 9 * smoothstep(0.79, 0.93, Math.abs(v * 2 - 1))) / 512
+      const x = (u - 0.5) * (1 - 2 * margin)
+      const index = sides.length
+      positions.push(x, (v - 0.5) * 1.5, surfaceZ(u, v, side))
+      normals.push(...surfaceNormal(u, v, side))
+      uvs.push(0.5 + side * x, 1 - v)
+      sides.push(side)
+      seals.push(seal)
+      return index
+    }
+    function triangle(a: number, b: number, c: number) {
+      if (side > 0) indices.push(a, b, c)
+      else indices.push(a, c, b)
+    }
+
+    const left: number[] = []
+    const right: number[] = []
     for (let j = 0; j <= rows; j++) {
       const v = vMin + (vMax - vMin) * (j / rows)
-      const y = (v - 0.5) * 1.5
+      const start = base + j * stride
+      left.push(start)
+      right.push(start + nx)
       for (let i = 0; i <= nx; i++) {
-        const u = i / nx
-        const x = u - 0.5
-        const z = surfaceZ(u, v, side)
-        const [nnx, nny, nnz] = surfaceNormal(u, v, side)
-        positions.push(x, y, z)
-        normals.push(nnx, nny, nnz)
-        uvs.push(side > 0 ? u : 1 - u, 1 - v)
-        sides.push(side)
-        seals.push(sealFlag)
+        const d = vertex(i / nx, v)
+        if (!i || !j) continue
+        const a = d - stride - 1
+        triangle(a, a + 1, d)
+        triangle(a, d, d - 1)
       }
     }
-    const stride = nx + 1
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < nx; i++) {
-        const a = baseVertex + j * stride + i
-        const b = a + 1
-        const c = a + stride
-        const d = c + 1
-        if (side > 0) indices.push(a, b, d, a, d, c)
-        else indices.push(a, d, b, a, c, d)
+
+    // Trace each edge counterclockwise as seen from the front. Model the teeth
+    // themselves so their tips and valleys have a matching edge even at 90°.
+    const end = seal ? base + rows * stride : base
+    const teeth = [end]
+    for (let i = 0; i < nx; i++) {
+      const tip = vertex((i + 0.5) / nx, seal ? 1 - toothTip : toothTip)
+      const a = end + i
+      if (seal) triangle(a, a + 1, tip)
+      else triangle(a + 1, a, tip)
+      teeth.push(tip, a + 1)
+    }
+    return { left: left.reverse(), right, teeth: seal ? teeth.reverse() : teeth }
+  }
+
+  function joinEdge(front: number[], back: number[], normalX: number, normalY: number) {
+    // Duplicate only the attributes that need a sharp material/normal boundary.
+    // Keep positions, side and seal identical for all GPU tear and flip transforms.
+    const start = sides.length
+    for (let i = 0; i < front.length; i++) {
+      for (const source of [front[i], back[i]]) {
+        const p = source * 3
+        positions.push(positions[p], positions[p + 1], positions[p + 2])
+        normals.push(normalX, normalY, 0)
+        uvs.push(-1, 0) // Unprinted metallic rim, independent of the artwork alpha.
+        sides.push(sides[source])
+        seals.push(seals[source])
       }
+      if (!i) continue
+      const a = start + (i - 1) * 2
+      indices.push(a, a + 1, a + 3, a, a + 3, a + 2)
     }
   }
 
-  addGrid(0, splitV, nyBody, 1, 0)
-  addGrid(splitV, 1, nySeal, 1, 1)
-  addGrid(0, splitV, nyBody, -1, 0)
-  addGrid(splitV, 1, nySeal, -1, 1)
+  function addSection(vMin: number, vMax: number, rows: number, seal: number) {
+    const front = addGrid(vMin, vMax, rows, 1, seal)
+    const back = addGrid(vMin, vMax, rows, -1, seal)
+    joinEdge(front.left, back.left, -1, 0)
+    joinEdge(front.right, back.right, 1, 0)
+    joinEdge(front.teeth, back.teeth, 0, seal ? 1 : -1)
+  }
+
+  addSection(toothBase, splitV, 24, 0)
+  addSection(splitV, 1 - toothBase, 3, 1)
 
   cachedGeometry = {
     positions: new Float32Array(positions),

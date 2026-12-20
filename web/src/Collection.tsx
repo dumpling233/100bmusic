@@ -18,7 +18,9 @@ import { Artwork } from './Artwork'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
 import { Listening, songLinks } from './Listening'
+import { LibraryMusic } from './LibraryMusic'
 import { SaveTrack } from './PlaylistActions'
+import { recordingTrack } from './tracks'
 import { coverSource } from './covers'
 import type { Recording, Owned } from './library'
 import { colors } from './packInfo'
@@ -84,6 +86,16 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
     [baseRows, grade],
   )
   const results = useMemo(() => sortGallery(filteredResults, sort), [filteredResults, sort])
+  // 操作范围跟随完整筛选和排序，只保留已收集的版本引用，翻页不重算。
+  const collected = useMemo(() => {
+    const matches: Owned[] = []
+    if (filter === 2 || !gallery.count) return matches
+    for (const { item } of results) {
+      if (matches.length === gallery.count) break
+      if (item) matches.push(item)
+    }
+    return matches
+  }, [results, gallery.count, filter])
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(1, pages))
   const start = (current - 1) * pageSize
@@ -319,6 +331,20 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                   )
                 )}
               </div>
+              <LibraryMusic
+                scope="录音"
+                count={collected.length}
+                selectionKey={JSON.stringify([latestOnly, filter, theme, grade, sort, deferredQuery])}
+                disabled={query !== deferredQuery}
+                getItems={() => collected.map(({ recordingId }) => ({ recordingId }))}
+                getTracks={() => {
+                  const { positionById } = getCatalogMeta(catalog)
+                  return collected.map((item) => {
+                    const position = positionById.get(item.recordingId)!
+                    return recordingTrack(catalog[position], position, item)
+                  })
+                }}
+              />
               {results.length > 0 ? (
                 <RecordingRows entries={visible.map((row) => row.record)}>
                   {(records) => (

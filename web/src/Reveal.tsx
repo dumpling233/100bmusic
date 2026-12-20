@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { RevealFx } from './RevealFx'
+import { BatchMusic, useBatchLibrary } from './BatchMusic'
 import { Card, CardBack } from './Card'
 import { CardFace } from './CardFace'
 import { CosmicSelect } from './CosmicSelect'
@@ -195,8 +196,7 @@ export function Reveal({
 }) {
   const batch = useSession((s) => s.batch)
   const openedAll = useSession((s) => s.openedAll)
-  const owned = useSession((s) => s.owned)
-  const melodies = useSession((s) => s.melodies)
+  const collection = useBatchLibrary()
   const busy = useSession((s) => s.busy)
   const directory = useSession((s) => s.directory)
 
@@ -273,25 +273,6 @@ export function Reveal({
         : [],
     [pages, totalItems],
   )
-
-  // O(1) 哈希索引，彻底消除每张翻卡时对全量 owned / melodies 的线性查找。
-  const ownedFav = useMemo(() => {
-    const map = new Map<string, boolean>()
-    if (owned) {
-      for (let i = 0; i < owned.length; i++) {
-        if (owned[i].favorite) map.set(owned[i].recordingId, true)
-      }
-    }
-    return map
-  }, [owned])
-
-  const melodyMap = useMemo(() => {
-    const map = new Map<number, Melody>()
-    for (let i = 0; i < melodies.length; i++) {
-      map.set(melodies[i].seed, melodies[i])
-    }
-    return map
-  }, [melodies])
 
   // 当前页流式补全未载入的录音详情：仅请求当前页（最多 60 张），每完成一个分片按帧合并更新。
   const pendingKey = useMemo(() => {
@@ -576,7 +557,18 @@ export function Reveal({
     [batch],
   )
   const dense = items.length >= 7
+  const musicAbove = batch.length >= 7
   const eager = items.length <= 5
+  const music = complete && batch.length > 1 && (
+    <BatchMusic
+      key={tierFilter}
+      cards={batch}
+      library={collection}
+      ready={hydrated}
+      tier={tierFilter}
+      disabled={locked}
+    />
+  )
 
   return (
     <main
@@ -617,6 +609,7 @@ export function Reveal({
         </div>
       )}
 
+      {musicAbove && music}
       <div ref={deck} key={tierFilter + ':' + current} className={'dealt count-' + items.length}>
         {items.map(({ card: r, index: id }, i) => {
           const front = tierFilter !== '' || turned.has(id)
@@ -627,10 +620,10 @@ export function Reveal({
               : 'entry' in r
                 ? (hydrated.get(r.entry.recordingId) ?? directory?.peek?.(r.entry.recordingId))
                 : undefined
-          const liveMelody = isMelody ? (melodyMap.get(r.melody.seed) ?? r.melody) : undefined
+          const liveMelody = isMelody ? (collection.tunes.get(r.melody.seed) ?? r.melody) : undefined
           const fav = isMelody
             ? !!liveMelody?.favorite
-            : !!ownedFav.get('record' in r ? r.record.recordingId : r.entry.recordingId)
+            : !!collection.records.get('record' in r ? r.record.recordingId : r.entry.recordingId)?.favorite
           const delay = openedAll ? Math.min(i * 22, 380) : i * 42
           const angle = openedAll
             ? ((i % 4) - 1.5) * 2.2
@@ -660,6 +653,7 @@ export function Reveal({
         })}
       </div>
 
+      {!musicAbove && music}
       {failedCount > 0 && (
         <div className="reveal-retry" role="alert">
           <span>部分卡片详情加载失败（{failedCount} 张），收藏已保存。</span>

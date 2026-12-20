@@ -1,0 +1,49 @@
+.queue-collection:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 100px) minmax(0, 138px);
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: -6px 0 14px;
+}
+.queue-collection button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 38px;
+  padding: 0 6px;
+  white-space: nowrap;
+  letter-spacing: 0;
+  gap: 6px;
+  color: #d5c6f2;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 24px;
+  border: 1px solid #d4c6ff26;
+  background: #ceb5ff09;
+}
+.queue-collection button:enabled:hover {
+  border-color: currentColor;
+}
+.queue-collection .queue-favorite[aria-pressed='true'] {
+  color: #ffadc9;
+  background: #ff83b015;
+}
+.queue-collection .add-song[aria-pressed='true'] {
+  color: #9deacf;
+  background: #74ffd812;
+}
+.queue-collection [role='alert'] {
+  order: 1;
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 13px;
+  color: #ffb3c5;
+}
+@media (max-width: 400px) {
+  .queue-collection button {
+    gap: 4px;
+    font-size: 12px;
+  }
+}

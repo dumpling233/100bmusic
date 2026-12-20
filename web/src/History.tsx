@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronDown, ChevronRight, Clock3, ListFilter } from 'lucide-react'
 import { CosmicSelect } from './CosmicSelect'
+import { BatchMusic, useBatchLibrary } from './BatchMusic'
 import { captureDetailOrigin } from './DetailOverlay'
 import { getCatalogMeta } from './catalogIndex'
 import { rarities, type Game, type Melody, type Rarity } from './game'
@@ -10,7 +11,7 @@ import { PlayMelody } from './Melodies'
 import { colors } from './packInfo'
 import { HISTORY_LIMIT } from './profile'
 import { useRecordings } from './RecordingData'
-import { recordingIndex, useSession } from './session'
+import { useSession } from './session'
 import './history.css'
 
 const pageSize = 8
@@ -72,16 +73,15 @@ export function History({
   show: (record: Recording) => void
   showMelody?: (melody: Melody) => void
 }) {
-  const catalog = useSession(recordingIndex)
+  const collection = useBatchLibrary()
+  const { catalog, tunes } = collection
   const history = useSession((s) => s.history)
-  const melodies = useSession((s) => s.melodies)
   const game = useSession((s) => s.game)
   const [grade, setGrade] = useState<Rarity | ''>('')
   const [page, setPage] = useState(1)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const toolbar = useRef<HTMLDivElement>(null)
 
-  const tunes = useMemo(() => new Map(melodies.map((m) => [m.seed, m])), [melodies])
   const results = useMemo(
     () => (grade ? history.filter((log) => log.cards.some((c) => c.rarity === grade)) : history),
     [history, grade],
@@ -147,7 +147,7 @@ export function History({
             }}
           />
         </div>
-        <p>从 V0.5 起保留最近 {HISTORY_LIMIT} 批，连开记为一批。合并存档后，明细包含双方的记录。</p>
+        <p>保留最近 {HISTORY_LIMIT} 批明细。基础包每批最多 10 包，其他包种按包记录。合并存档后可查看双方的记录。</p>
         {!visible.length && (
           <div className="mel-empty">
             <Clock3 size={32} />
@@ -245,6 +245,9 @@ export function History({
                     {isExpanded ? '收起部分卡片' : `展开其余 ${hiddenCount} 张`}
                     <ChevronDown size={15} aria-hidden="true" />
                   </button>
+                )}
+                {log.cards.length > 1 && (
+                  <BatchMusic cards={log.cards} library={collection} ready={records} />
                 )}
               </article>
             )

@@ -27,6 +27,7 @@
 - 向 Web Worker 使用 Transferable（`[bytes]`）转移 `ArrayBuffer` 前，必须先对小体积压缩缓冲留存 `bytes.slice(0)` 副本，既可保证 `worker.onerror` 时无损回退主线程解析，也可直接以压缩原字节写入 Cache Storage（898 KB 替代 13 MB）。
 - 既有单测大量使用 `expect(show).toHaveBeenCalledWith(record)` 精确断言单参回调；为全局卡片点击透传来源坐标时，应通过一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 旁路传递，避免向公共 `show(record)` 回调强行追加第二参数破坏调用契约。
 - `styles.css` 在 `main.tsx` 中晚于子组件 CSS 引入，`.foil { transform: rotateZ(6deg); }` 会覆盖同优先级的 `.pack3d-btn { transform: none; }` 导致整个 WebGL 按钮及 2D 特效画布整体歪斜 6°；WebGL 覆盖必须用 `.foil.pack3d-btn.is-webgl` 提高优先级，且所有叠在 3D 卡包上的光学特效都必须经 `proj * model` 投影对齐、使用 `globalCompositeOperation = 'lighter'` 加法混合并预留大画幅避免方框硬裁切。
+- `packMesh3d.ts` 的正面图有透明留边。用贴图透明度裁掉整个片元会让侧视时的边界再次断开。改卡包贴图或网格时要同时检查左右 90°、顶封撕开和回弹。封边与相邻面必须使用相同的位置、`aSide` 和 `aSeal`，否则静止时闭合的边也会在动画中裂开。
 
 ## 记录门槛
 

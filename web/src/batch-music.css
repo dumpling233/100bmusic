@@ -1,0 +1,196 @@
+.batch-music {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 10px;
+  color: #e7dfff;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.batch-music:has(+ .dealt) {
+  margin-bottom: 16px;
+}
+.reveal .dealt + .batch-music ~ .reveal-actions {
+  position: relative;
+  bottom: auto;
+}
+.batch-music-row,
+.batch-music-count,
+.batch-listen,
+.batch-save,
+.batch-saved {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.batch-music-row {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: linear-gradient(110deg, #aa7efe17, #8eb6fc0a), #141226;
+  border: 1px solid #c5b5ff30;
+}
+.batch-music-count {
+  padding: 0 12px;
+  color: #d3c6ec;
+}
+.batch-music .ui-select-trigger,
+.batch-music-count,
+.batch-listen,
+.batch-save {
+  height: 36px;
+  border-radius: 11px;
+  font-size: inherit;
+}
+.batch-music .ui-select-trigger {
+  background-color: #c5b5ff0c;
+}
+.batch-listen,
+.batch-save {
+  padding: 0 13px;
+  transition: background 150ms ease;
+}
+.batch-listen {
+  color: #e6d9ff;
+  background: #af8bff33;
+}
+.batch-save {
+  color: #e1d4fb;
+}
+.batch-music-count svg,
+.batch-save svg {
+  color: var(--lilac);
+}
+.batch-listen:hover:enabled,
+.batch-save:hover:enabled {
+  background: #bc9aff42;
+  color: white;
+}
+.batch-saved {
+  color: #91e5cd;
+  font-weight: 500;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.batch-saved span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.batch-saved > svg,
+.batch-saved button {
+  flex: none;
+}
+.batch-saved button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 5px 0 9px;
+  border-radius: 9px;
+  color: #dbcaff;
+  background: #af8bff22;
+  font-size: inherit;
+  font-weight: 600;
+}
+.batch-saved button:hover:enabled {
+  background: #bc9aff42;
+  color: white;
+}
+.history-batch .batch-music {
+  margin: 10px 0 0 auto;
+}
+.history-batch .batch-music-row {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.library-music {
+  container-type: inline-size;
+  width: 100%;
+  margin: 0 0 16px;
+}
+.library-music .batch-music-row {
+  padding: 5px;
+  background: linear-gradient(110deg, #b385ff15, #8c9dff09);
+}
+.library-music .batch-music-count {
+  gap: 4px;
+  margin-right: auto;
+  font-weight: 500;
+}
+.library-music .batch-music-count b {
+  color: #eadbff;
+  font-weight: 700;
+}
+.library-order {
+  padding: 0 12px 0 4px;
+  margin-right: 8px;
+  border-right: 1px solid #c7baff36;
+}
+.library-shuffle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: #b496ff16;
+  color: #d4beff;
+}
+.library-shuffle:enabled:hover {
+  background: #bc9aff42;
+  color: white;
+}
+.library-music .batch-saved {
+  justify-content: flex-end;
+}
+@container (max-width: 520px) {
+  .library-order {
+    display: none;
+  }
+  .library-music .batch-music-row {
+    font-size: 12px;
+    padding: 4px;
+    gap: 3px;
+  }
+  .library-music :is(.batch-music-count, .batch-listen, .batch-save) {
+    padding-inline: 7px;
+    gap: 3px;
+  }
+}
+@container (max-width: 350px) {
+  .library-music :is(.batch-music-count, .batch-listen, .batch-save) svg {
+    display: none;
+  }
+  .library-music :is(.batch-music-count, .batch-listen, .batch-save) {
+    padding-inline: 5px;
+    gap: 2px;
+  }
+}
+@media (max-width: 480px) {
+  .batch-music {
+    font-size: 12px;
+  }
+  .batch-music .ui-select-trigger,
+  .batch-music-count,
+  .batch-listen,
+  .batch-save {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .history-batch .batch-music {
+    margin-inline: auto;
+  }
+}
+@media (max-width: 359px) {
+  .batch-music-count svg {
+    display: none;
+  }
+  .batch-music .ui-select-trigger,
+  .batch-music-count,
+  .batch-listen,
+  .batch-save {
+    padding: 0 5px;
+  }
+}

@@ -16,29 +16,36 @@ export type Track = {
   favorite: boolean
 }
 
+export function recordingTrack(entry: Recording | RecordingIndex, position: number, owned: Owned): Track {
+  const { recordingId, collectedAt, favorite } = owned
+  const base = { item: { recordingId }, collectedAt, favorite }
+  return 'title' in entry
+    ? { ...base, ...trackDetails(entry) }
+    : { ...base, pending: { entry, position }, title: entry.artist, subtitle: '' }
+}
+
+export function melodyTrack(melody: Melody): Track {
+  const { seed, favorite, collectedAt, id } = melody
+  const { title, style, bpm } = describeMelody(melody)
+  return {
+    item: { seed },
+    melody,
+    favorite,
+    collectedAt,
+    title,
+    subtitle: style + ' · ' + bpm + ' BPM · #' + String(id).padStart(5, '0'),
+  }
+}
+
 export function libraryTracks(catalog: (Recording | RecordingIndex)[], owned: Owned[], melodies: Melody[]) {
   const positions = getCatalogMeta(catalog).positionById
   const tracks: Track[] = []
-  for (const { recordingId, collectedAt, favorite } of owned) {
-    const position = positions.get(recordingId)
+  for (const row of owned) {
+    const position = positions.get(row.recordingId)
     if (position === undefined) continue
-    const entry = catalog[position]
-    const base = { item: { recordingId }, collectedAt, favorite }
-    if ('title' in entry) tracks.push({ ...base, ...trackDetails(entry) })
-    else tracks.push({ ...base, pending: { entry, position }, title: entry.artist, subtitle: '' })
+    tracks.push(recordingTrack(catalog[position], position, row))
   }
-  for (const melody of melodies) {
-    const { seed, favorite, collectedAt, id } = melody
-    const { title, style, bpm } = describeMelody(melody)
-    tracks.push({
-      item: { seed },
-      melody,
-      favorite,
-      collectedAt,
-      title,
-      subtitle: style + ' · ' + bpm + ' BPM · #' + String(id).padStart(5, '0'),
-    })
-  }
+  for (const melody of melodies) tracks.push(melodyTrack(melody))
   tracks.sort((a, b) => b.collectedAt - a.collectedAt)
   const byKey = new Map(tracks.map((t) => [itemKey(t.item), t]))
   return { tracks, byKey }

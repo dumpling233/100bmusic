@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ListPlus, Plus } from 'lucide-react'
 import { addPlaylistItems, createPlaylist, deletePlaylist, removePlaylistItem, renamePlaylist } from './library'
@@ -8,10 +8,12 @@ import { Modal } from './Modal'
 import './playlist-actions.css'
 
 export function usePlaylistWrite() {
+  const writing = useRef(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   async function write(task: () => Promise<void>) {
-    if (pending) return
+    if (writing.current) return
+    writing.current = true
     setPending(true)
     setError('')
     try {
@@ -21,6 +23,7 @@ export function usePlaylistWrite() {
         e instanceof Error && e.name === 'Error' ? e.message : '歌单保存失败，请检查浏览器存储空间。',
       )
     } finally {
+      writing.current = false
       setPending(false)
     }
   }
@@ -35,6 +38,70 @@ export function usePlaylistWrite() {
   }
 }
 
+type BatchProps = {
+  items: PlaylistItem[]
+  title: string
+  close: () => void
+  saved: (id: string) => void
+}
+
+export function BatchPlaylistDialog({ items, title, close, saved }: BatchProps) {
+  const { pending, write, alert } = usePlaylistWrite()
+  const lists = useSession((s) => s.playlists)
+  const destinations = useMemo(() => {
+    const selected = new Set(items.map(itemKey))
+    return lists.map((list) => {
+      let missing = selected.size
+      for (const item of list.items) {
+        if (selected.has(itemKey(item))) missing--
+      }
+      return { list, missing }
+    })
+  }, [items, lists])
+
+  return (
+    <Modal title="加入歌单" close={() => !pending && close()}>
+      <div className="mix-dialog mix-batch">
+        <h2>加入歌单</h2>
+        <p>{title}</p>
+        {destinations.length > 0 && (
+          <div className="mix-destinations">
+            {destinations.map(({ list, missing }) => (
+              <button
+                key={list.id}
+                type="button"
+                className={!missing ? 'is-added' : undefined}
+                disabled={pending || !missing}
+                onClick={() =>
+                  write(async () => {
+                    // 传入完整选择，让事务以最新歌单为准去重，避免跨标签页编辑遗漏曲目。
+                    await addPlaylistItems(list.id, items)
+                    saved(list.id)
+                  })
+                }
+              >
+                <span>{list.name}</span>
+                {missing ? <Plus size={16} /> : <Check size={16} />}
+                <small>{missing ? `加入 ${missing} 首` : '全部已加入'}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        <PlaylistForm
+          add
+          pending={pending}
+          alert={alert}
+          submit={(name) =>
+            write(async () => {
+              saved(await createPlaylist(name, items))
+            })
+          }
+        />
+      </div>
+    </Modal>
+  )
+}
+
 type EditProps = {
   list?: Playlist
   remove?: boolean
@@ -44,10 +111,9 @@ type EditProps = {
 }
 export function PlaylistDialog({ list, remove, track, close, saved }: EditProps) {
   const { write, pending, alert } = usePlaylistWrite()
-  const [name, setName] = useState(list?.name ?? '')
   const lists = useSession((s) => s.playlists)
   const title = track ? '加入歌单' : remove ? '删除歌单' : list ? '重命名歌单' : '新建歌单'
-  async function submit() {
+  async function submit(name: string) {
     if (list) {
       if (remove) await deletePlaylist(list.id)
       else await renamePlaylist(list.id, name)
@@ -114,34 +180,61 @@ export function PlaylistDialog({ list, remove, track, close, saved }: EditProps)
             将删除「{list?.name}」，其中的 {list?.items.length} 首音乐仍在收藏图鉴里。
           </p>
         ) : null}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void write(submit)
-          }}
-        >
-          {!remove && (
-            <label>
-              {track ? '新建歌单并加入' : '歌单名称'}
-              <input
-                aria-label="歌单名称"
-                value={name}
-                maxLength={PLAYLIST_NAME_LIMIT}
-                placeholder="给歌单起个名字"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          )}
-          {alert}
-          <button
-            disabled={pending || (!remove && !name.trim())}
-            className={remove ? 'mix-btn danger' : 'mix-btn primary'}
-          >
-            {remove ? '确认删除' : list ? '保存名称' : track ? '新建并加入' : '创建歌单'}
-          </button>
-        </form>
+        <PlaylistForm
+          initial={list?.name}
+          add={!!track}
+          remove={remove}
+          pending={pending}
+          alert={alert}
+          submit={(name) => write(() => submit(name))}
+        />
       </div>
     </Modal>
+  )
+}
+
+function PlaylistForm({
+  initial,
+  add,
+  remove,
+  pending,
+  alert,
+  submit,
+}: {
+  initial?: string
+  add: boolean
+  remove?: boolean
+  pending: boolean
+  alert: ReactNode
+  submit: (name: string) => void
+}) {
+  const [name, setName] = useState(initial ?? '')
+  const disabled = pending || (!remove && !name.trim())
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!disabled) submit(name.trim())
+      }}
+    >
+      {!remove && (
+        <label>
+          {add ? '新建歌单并加入' : '歌单名称'}
+          <input
+            aria-label="歌单名称"
+            value={name}
+            disabled={pending}
+            maxLength={PLAYLIST_NAME_LIMIT}
+            placeholder="给歌单起个名字"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+      )}
+      {alert}
+      <button disabled={disabled} className={remove ? 'mix-btn danger' : 'mix-btn primary'}>
+        {remove ? '确认删除' : initial !== undefined ? '保存名称' : add ? '新建并加入' : '创建歌单'}
+      </button>
+    </form>
   )
 }
 
@@ -154,7 +247,8 @@ export function SaveTrack({
   title: string
   compact?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  // 连播期间可能已经切到下一首，弹窗始终编辑点开时的那首。
+  const [target, setTarget] = useState<EditProps['track']>()
   const key = itemKey(item)
   const count = useSession((s) =>
     s.playlists.reduce((n, l) => n + (l.items.some((i) => itemKey(i) === key) ? 1 : 0), 0),
@@ -169,19 +263,17 @@ export function SaveTrack({
         aria-pressed={added}
         aria-label={label + ' ' + title}
         title={label}
-        onClick={() => setOpen(true)}
+        onClick={() => setTarget({ item, title })}
       >
         {added ? <Check size={17} /> : <ListPlus size={18} />}
         {!compact && label}
       </button>
-      {open &&
+      {target &&
         createPortal(
           <PlaylistDialog
-            track={{ item, title }}
-            close={() => setOpen(false)}
-            saved={() => {
-              setOpen(false)
-            }}
+            track={target}
+            close={() => setTarget(undefined)}
+            saved={() => setTarget(undefined)}
           />,
           document.body,
         )}

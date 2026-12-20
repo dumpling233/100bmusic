@@ -80,6 +80,9 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+.record-range > .ui-select {
+  flex: none;
+}
 .library-reset-pill {
   display: inline-flex;
   align-items: center;
@@ -199,6 +202,11 @@
   }
   .record-range b {
     margin-right: 6px;
+  }
+  .record-range .ui-select-trigger {
+    padding-inline: 8px;
+    gap: 4px;
+    font-size: 12px;
   }
   .record-pages {
     gap: 12px;

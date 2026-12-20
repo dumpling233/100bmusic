@@ -483,9 +483,11 @@ function MixDetail({
 }
 
 export function Playlists({
+  initialId,
   show,
   showMelody,
 }: {
+  initialId?: string
   show?: (record: Recording) => void
   showMelody?: (melody: Melody) => void
 } = {}) {
@@ -493,7 +495,7 @@ export function Playlists({
   const owned = useSession((s) => s.owned)
   const melodies = useSession((s) => s.melodies)
   const playlists = useSession((s) => s.playlists)
-  const [active, setActive] = useState('all')
+  const [active, setActive] = useState(() => playlists.find((list) => list.id === initialId)?.id ?? 'all')
   const [creating, setCreating] = useState(false)
   const { tracks, byKey } = useMemo(
     () => libraryTracks(index, owned ?? [], melodies),

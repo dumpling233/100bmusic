@@ -40,6 +40,7 @@ export function Room({
   showMelody,
   showAlbum,
   showArtist,
+  initialPlaylistId,
   initialArtist,
   artistJumpSeq,
   topicFacets,
@@ -51,6 +52,7 @@ export function Room({
   showMelody?: (melody: Melody) => void
   showAlbum: (id: string) => void
   showArtist?: (artist: string) => void
+  initialPlaylistId?: string
   initialArtist?: string
   artistJumpSeq?: number
   topicFacets?: Facets
@@ -80,7 +82,7 @@ export function Room({
       {tab === 'showcase' ? (
         <Showcase show={show} showMelody={showMelody} showAlbum={showAlbum} showArtist={showArtist} />
       ) : tab === 'playlists' ? (
-        <Playlists show={show} showMelody={showMelody} />
+        <Playlists initialId={initialPlaylistId} show={show} showMelody={showMelody} />
       ) : tab === 'topics' ? (
         <Topics show={show} target={target} facets={topicFacets} onFacetsChange={onTopicFacetsChange} />
       ) : tab === 'backup' ? (
