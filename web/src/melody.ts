@@ -39,6 +39,29 @@ const objects = [
 const styles = ['玻璃琴', '柔光电钢', '木琴', '星空合成器'] as const
 const keys = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']
 const sampleRate = 22050
+const DESCRIBE_CACHE_MAX = 512
+const RENDER_CACHE_MAX = 16
+
+export type MelodyDescription = {
+  title: string
+  style: (typeof styles)[number]
+  bpm: number
+  tonic: number
+  minor: boolean
+  key: string
+}
+
+const describeCache = new Map<number, MelodyDescription>()
+const renderCache = new Map<number, Float32Array<ArrayBuffer>>()
+
+function setBounded<K, V>(cache: Map<K, V>, key: K, value: V, limit: number) {
+  if (cache.has(key)) cache.delete(key)
+  else if (cache.size >= limit) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+  cache.set(key, value)
+}
 
 // Derive the same arrangement from the stored seed on every visit.
 function randomSequence(seed: number) {
@@ -51,13 +74,19 @@ function randomSequence(seed: number) {
   }
 }
 
-export function describeMelody({ seed }: Melody) {
+export function describeMelody({ seed }: Melody): MelodyDescription {
+  const cached = describeCache.get(seed)
+  if (cached) {
+    describeCache.delete(seed)
+    describeCache.set(seed, cached)
+    return cached
+  }
   const pick = randomSequence(seed)
   const tonic = 56 + pick(12)
   const minor = pick(2) === 1
   const bpm = 88 + pick(36)
   const style = styles[pick(styles.length)]
-  return {
+  const info: MelodyDescription = {
     title: scenes[pick(scenes.length)] + objects[pick(objects.length)],
     style,
     bpm,
@@ -65,10 +94,24 @@ export function describeMelody({ seed }: Melody) {
     minor,
     key: keys[tonic % 12] + (minor ? ' 小调' : ' 大调'),
   }
+  setBounded(describeCache, seed, info, DESCRIBE_CACHE_MAX)
+  return info
+}
+
+// Exact synthesized duration in seconds without computing waveform samples.
+export function melodyDuration(melody: Melody): number {
+  const { bpm } = describeMelody(melody)
+  return Math.ceil(sampleRate * (12 * (60 / bpm) + 0.5)) / sampleRate
 }
 
 // Four 3/4 bars. Reprise the opening motif in bar three and resolve to the tonic.
-export function renderMelody(melody: Melody) {
+export function renderMelody(melody: Melody): Float32Array<ArrayBuffer> {
+  const cached = renderCache.get(melody.seed)
+  if (cached) {
+    renderCache.delete(melody.seed)
+    renderCache.set(melody.seed, cached)
+    return cached
+  }
   const { tonic, minor, style, bpm } = describeMelody(melody)
   const pick = randomSequence(melody.seed ^ 0x9e3779b9)
   const scale = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]
@@ -133,6 +176,7 @@ export function renderMelody(melody: Melody) {
   for (let i = delay; i < sound.length; i++) {
     sound[i] += 0.15 * sound[i - delay]
   }
+  setBounded(renderCache, melody.seed, sound, RENDER_CACHE_MAX)
   return sound
 }
 
@@ -154,7 +198,11 @@ export function playMelody(melody: Melody, onEnd: (failed: boolean, completed: b
     if (stopActive === stop) stopActive = undefined
     if (source) {
       source.onended = null
-      source.disconnect()
+      try {
+        source.disconnect()
+      } catch {
+        /* ignore disconnect error on already-released nodes */
+      }
     }
     onEnd(failed, completed)
   }
@@ -162,7 +210,11 @@ export function playMelody(melody: Melody, onEnd: (failed: boolean, completed: b
     if (ended) return
     if (source) {
       source.onended = null
-      source.stop()
+      try {
+        source.stop()
+      } catch {
+        /* ignore InvalidStateError if source has already ended */
+      }
     }
     finish(false)
   }

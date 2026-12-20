@@ -20,6 +20,7 @@ type Actions = {
   show: (record: Recording) => void
   showMelody?: (melody: Melody) => void
   showAlbum: (albumId: string) => void
+  showArtist?: (artist: string) => void
 }
 type DisplayCard = { record: RecordingIndex; item: Owned } | { item: Melody }
 type Memento = {
@@ -109,7 +110,13 @@ function collectionReport(
 
 type Report = ReturnType<typeof collectionReport>
 
-function Summary({ report }: { report: Report }) {
+function Summary({
+  report,
+  showArtist,
+}: {
+  report: Report
+  showArtist?: Actions['showArtist']
+}) {
   return (
     <section className="showcase-summary" aria-label="我的收藏报告">
       <div className="showcase-lead">
@@ -140,17 +147,38 @@ function Summary({ report }: { report: Report }) {
         <h3>收藏录音最多的歌手</h3>
         {report.artists.length ? (
           <ol>
-            {report.artists.map(({ name, count }, i) => (
-              <li key={name}>
-                <b>0{i + 1}</b>
-                <span title={name}>{name}</span>
-                <i
-                  aria-hidden="true"
-                  style={{ '--length': (count / report.artists[0].count) * 100 + '%' } as CSSProperties}
-                />
-                <small>{count} 张</small>
-              </li>
-            ))}
+            {report.artists.map(({ name, count }, i) => {
+              const bar = (
+                <>
+                  <b>0{i + 1}</b>
+                  <span title={name}>{name}</span>
+                  <i
+                    aria-hidden="true"
+                    style={{ '--length': (count / report.artists[0].count) * 100 + '%' } as CSSProperties}
+                  />
+                  <small>{count} 张</small>
+                </>
+              )
+              return (
+                <li key={name}>
+                  {showArtist ? (
+                    <button
+                      type="button"
+                      className="showcase-artist-row"
+                      aria-label={'在歌手图鉴查看 ' + name}
+                      onClick={() => {
+                        stopMelody()
+                        showArtist(name)
+                      }}
+                    >
+                      {bar}
+                    </button>
+                  ) : (
+                    bar
+                  )}
+                </li>
+              )
+            })}
           </ol>
         ) : (
           <p>收集第一张录音卡后，这里会按收藏数量列出前三位歌手。</p>
@@ -367,7 +395,7 @@ function Wall({
   )
 }
 
-function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
+function Mementos({ report, show, showAlbum, showArtist }: { report: Report } & Actions) {
   const [mode, setMode] = useState('all')
   const [selected, setSelected] = useState<string>()
   const awards = report.awards.filter((award) => mode === 'all' || (mode === 'album') === !!award.album)
@@ -487,13 +515,25 @@ function Mementos({ report, show, showAlbum }: { report: Report } & Actions) {
               }
             </RecordingRows>
           </div>
+          {showArtist && (
+            <button
+              type="button"
+              className="showcase-memento-jump"
+              onClick={() => {
+                setSelected(undefined)
+                showArtist(artist.title)
+              }}
+            >
+              <Mic2 size={15} /> 前往歌手图鉴 <ChevronRight size={15} />
+            </button>
+          )}
         </Modal>
       )}
     </section>
   )
 }
 
-export function Showcase({ show, showMelody, showAlbum }: Actions) {
+export function Showcase({ show, showMelody, showAlbum, showArtist }: Actions) {
   const catalog = useSession(recordingIndex)
   const albums = useSession((s) => s.albums)
   const owned = useSession((s) => s.owned)
@@ -504,10 +544,10 @@ export function Showcase({ show, showMelody, showAlbum }: Actions) {
   )
   return (
     <div className="showcase">
-      <Summary report={report} />
+      <Summary report={report} showArtist={showArtist} />
       <MedalBook achievements={report.achievements} />
       <Wall cards={report.cards} show={show} showMelody={showMelody} />
-      <Mementos report={report} show={show} showAlbum={showAlbum} />
+      <Mementos report={report} show={show} showAlbum={showAlbum} showArtist={showArtist} />
     </div>
   )
 }

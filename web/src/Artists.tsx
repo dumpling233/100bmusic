@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, CircleCheck, Disc3, LockKeyhole, Search, Star, Trophy, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CircleCheck, Disc3, LockKeyhole, Search, Star, Trophy, X } from 'lucide-react'
 import { getCatalogMeta } from './catalogIndex'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
@@ -9,6 +9,7 @@ import type { Recording, RecordingIndex } from './library'
 import type { Target } from './profile'
 import { recordingIndex, useSession, wish } from './session'
 import { hashId } from './themes'
+import { useSearchShortcut } from './useSearchShortcut'
 import './artists.css'
 
 type Actions = {
@@ -41,55 +42,88 @@ function groupArtists(catalog: RecordingIndex[], seen: Set<string>) {
     .sort((a, b) => a.status - b.status)
 }
 
+const artistPageSize = 30
+
 function Tracks({ tracks, show, seen, wanted, busy, wishes }: TrackProps & { wishes?: boolean }) {
+  const [page, setPage] = useState(1)
+  const topRef = useRef<HTMLDivElement>(null)
+  const pages = Math.max(1, Math.ceil(tracks.length / artistPageSize))
+  const current = Math.min(page, pages)
+  const start = (current - 1) * artistPageSize
+  const pageTracks = useMemo(() => tracks.slice(start, start + artistPageSize), [tracks, start])
+  const scopeKey = `${tracks.length}:${tracks[0]?.recordingId ?? ''}:${tracks[tracks.length - 1]?.recordingId ?? ''}`
+  useEffect(() => {
+    setPage(1)
+  }, [scopeKey])
+
+  function changePage(next: number) {
+    setPage(next)
+    topRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }
+
   return (
-    <RecordingRows entries={tracks}>
-      {(rows) => (
-        <ol className="artist-tracks">
-          {rows.map((r, i) => {
-            const added = wanted.has(r.recordingId)
-            const action = added ? '移出心愿单' : '加入心愿单'
-            return (
-              <li key={r.recordingId}>
-                <button
-                  onClick={(e) => {
-                    captureDetailOrigin(e.currentTarget)
-                    show(r)
-                  }}
-                  className="artist-track"
-                >
-                  <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-                  <span>
-                    <strong>{r.title}</strong>
-                    <small>
-                      {wishes && r.artist + ' · '}
-                      {r.album} · {r.version}
-                    </small>
-                  </span>
-                </button>
-                {seen.has(r.recordingId) ? (
-                  <span className="artist-collected">
-                    <Check size={15} /> 已收集
-                  </span>
-                ) : (
+    <div ref={topRef}>
+      <RecordingRows entries={pageTracks}>
+        {(rows) => (
+          <ol className="artist-tracks" start={start + 1}>
+            {rows.map((r, i) => {
+              const added = wanted.has(r.recordingId)
+              const action = added ? '移出心愿单' : '加入心愿单'
+              return (
+                <li key={r.recordingId}>
                   <button
-                    className="artist-star"
-                    onClick={() => wish(r.recordingId)}
-                    aria-label={[action, r.artist, r.title, r.version, r.album].join(' ')}
-                    aria-pressed={added}
-                    title={action}
-                    disabled={busy}
+                    onClick={(e) => {
+                      captureDetailOrigin(e.currentTarget)
+                      show(r)
+                    }}
+                    className="artist-track"
                   >
-                    <Star size={17} fill={added ? 'currentColor' : 'none'} />
-                    {added ? (wishes ? '移出' : '已加入') : '心愿'}
+                    <span aria-hidden="true">{String(start + i + 1).padStart(2, '0')}</span>
+                    <span>
+                      <strong>{r.title}</strong>
+                      <small>
+                        {wishes && r.artist + ' · '}
+                        {r.album} · {r.version}
+                      </small>
+                    </span>
                   </button>
-                )}
-              </li>
-            )
-          })}
-        </ol>
+                  {seen.has(r.recordingId) ? (
+                    <span className="artist-collected">
+                      <Check size={15} /> 已收集
+                    </span>
+                  ) : (
+                    <button
+                      className="artist-star"
+                      onClick={() => wish(r.recordingId)}
+                      aria-label={[action, r.artist, r.title, r.version, r.album].join(' ')}
+                      aria-pressed={added}
+                      title={action}
+                      disabled={busy}
+                    >
+                      <Star size={17} fill={added ? 'currentColor' : 'none'} />
+                      {added ? (wishes ? '移出' : '已加入') : '心愿'}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </RecordingRows>
+      {pages > 1 && (
+        <div className="record-pages artist-pages" role="group" aria-label={wishes ? '心愿单分页' : '歌手录音分页'}>
+          <button type="button" disabled={current === 1} onClick={() => changePage(current - 1)}>
+            <ChevronLeft size={15} /> 上一页
+          </button>
+          <span aria-live="polite">
+            {current} / {pages}
+          </span>
+          <button type="button" disabled={current === pages} onClick={() => changePage(current + 1)}>
+            下一页 <ChevronRight size={15} />
+          </button>
+        </div>
       )}
-    </RecordingRows>
+    </div>
   )
 }
 
@@ -141,6 +175,7 @@ function ArtistDetail({
             )}
           </button>
         </div>
+        <progress className="artist-progress" aria-label={name + '收集进度'} value={count} max={total || 1} />
         <ol className="artist-goals" aria-label="收集任务">
           {goals.map((goal) => {
             const done = count >= goal
@@ -182,15 +217,21 @@ function ArtistDetail({
 function ArtistIndex({
   catalog,
   target,
+  initialArtist,
+  artistJumpSeq,
   ...props
 }: Omit<TrackProps, 'tracks'> & {
   catalog: RecordingIndex[]
   target: Actions['target']
+  initialArtist?: string
+  artistJumpSeq?: number
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(0)
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialArtist ?? '')
   const rosterRef = useRef<HTMLDivElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchInput, true)
   const deferredQuery = useDeferredValue(query)
   const groups = useMemo(() => groupArtists(catalog, props.seen), [catalog, props.seen])
   const term = deferredQuery.normalize('NFKC').trim().toLowerCase()
@@ -199,20 +240,36 @@ function ArtistIndex({
     [groups, filter, term],
   )
   useEffect(() => {
+    if (!initialArtist) return
+    setQuery('')
+    setFilter(0)
+    setSelected(initialArtist)
+  }, [initialArtist, artistJumpSeq])
+  useEffect(() => {
     if (rosterRef.current) rosterRef.current.scrollTop = 0
   }, [term, filter])
   const current = matches.find((g) => g.name === selected) ?? matches[0]
+  useEffect(() => {
+    if (!initialArtist || !current || current.name !== initialArtist) return
+    rosterRef.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
+  }, [initialArtist, artistJumpSeq, current?.name])
   return (
     <div className="artist-index">
       <aside>
         <div className="search-input">
           <Search size={18} />
           <input
+            ref={searchInput}
             type="search"
             placeholder="搜索歌手或组合"
             aria-label="搜索歌手或组合"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.blur()
+            }}
           />
           {query && (
             <button onClick={() => setQuery('')} aria-label="清空歌手搜索">
@@ -278,7 +335,17 @@ function ArtistIndex({
   )
 }
 
-export function Artists({ mode, show, target }: Actions & { mode: 'artists' | 'wishes' }) {
+export function Artists({
+  mode,
+  show,
+  target,
+  initialArtist,
+  artistJumpSeq,
+}: Actions & {
+  mode: 'artists' | 'wishes'
+  initialArtist?: string
+  artistJumpSeq?: number
+}) {
   const catalog = useSession(recordingIndex)
   const owned = useSession((s) => s.owned)
   const busy = useSession((s) => s.busy)
@@ -294,7 +361,17 @@ export function Artists({ mode, show, target }: Actions & { mode: 'artists' | 'w
       .map((item) => byId.get(item.recordingId))
       .filter((r): r is RecordingIndex => !!r && !seen.has(r.recordingId))
   }, [mode, catalog, wishes, seen])
-  if (mode === 'artists') return <ArtistIndex {...props} catalog={catalog} target={target} />
+  if (mode === 'artists') {
+    return (
+      <ArtistIndex
+        {...props}
+        catalog={catalog}
+        target={target}
+        initialArtist={initialArtist}
+        artistJumpSeq={artistJumpSeq}
+      />
+    )
+  }
 
   const tracks = wishTracks
   return (

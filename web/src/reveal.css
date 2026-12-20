@@ -35,6 +35,9 @@ main.reveal {
   transform: translate3d(0, 0, 0) rotateY(180deg);
   animation: card-flip-lift-land 540ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
 }
+.reveal .turn[data-front='true'][data-instant='true'] {
+  animation: none;
+}
 @keyframes card-flip-lift-land {
   0% {
     transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg);
@@ -145,15 +148,75 @@ main.reveal {
   width: min(1220px, 100%);
   gap: 10px;
 }
+.reveal .reveal-tier-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: min(1160px, 100%);
+  margin: 0 auto 14px;
+  animation: reveal-actions-in 240ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+}
+.reveal .reveal-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #d5b4ff30;
+  background: #22193ad6;
+  color: #e4d8fa;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+.reveal .reveal-tier-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tier-color, #d2b6ff);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color, #d2b6ff) 75%, transparent);
+}
+.reveal .reveal-tier-pill b {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.reveal .reveal-tier-pill:hover {
+  background: #2d214be6;
+  border-color: color-mix(in srgb, var(--tier-color, #d2b6ff) 55%, #ffffff26);
+}
+.reveal .reveal-tier-pill.is-active {
+  background: color-mix(in srgb, var(--tier-color, #c8a2ff) 24%, #251a44);
+  border-color: color-mix(in srgb, var(--tier-color, #d8bcff) 78%, white 18%);
+  color: #ffffff;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--tier-color, #c8a2ff) 28%, transparent);
+}
+.reveal .reveal-tier-pill.is-active b {
+  opacity: 1;
+}
 .reveal .reveal-pages {
   margin: 4px 0 12px;
   gap: 10px;
   font-size: 13px;
+  flex-wrap: wrap;
 }
 .reveal .reveal-pages button {
   height: 34px;
   padding: 0 11px;
   font-size: 13px;
+}
+.reveal .reveal-page-jump .ui-select-trigger {
+  height: 34px;
+  min-width: 116px;
 }
 .reveal .pending-art {
   display: grid;

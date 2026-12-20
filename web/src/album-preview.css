@@ -56,7 +56,14 @@ dialog:has(.album-preview) {
   color: #c7bfd9;
   font-size: 13px;
 }
+.album-preview-frame {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1b1826;
+}
 .album-preview iframe {
+  display: block;
   width: 100%;
   height: clamp(360px, 58svh, 450px);
   border: 0;

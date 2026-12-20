@@ -74,7 +74,18 @@ export function useSearchColumns(enabled: boolean) {
 // therefore share one request even when Dexie refreshes unrelated progress.
 export function useRecordings(entries: readonly RecordingIndex[]) {
   const directory = useSession((s) => s.directory)
-  const key = directory ? entries.map((r) => r.recordingId).join('\0') : ''
+  // 若全部条目均已命中分片内存热缓存，同步零闪烁直出，跳过异步请求与占位态。
+  const peeked = useMemo(() => {
+    if (!directory?.peek || !entries.length) return null
+    const hit: Recording[] = []
+    for (let i = 0; i < entries.length; i++) {
+      const rec = directory.peek(entries[i].recordingId)
+      if (!rec) return null
+      hit.push(rec)
+    }
+    return hit
+  }, [directory, entries])
+  const key = directory && !peeked ? entries.map((r) => r.recordingId).join('\0') : ''
   const request = useMemo(
     () => (directory && key ? () => directory.resolve(key.split('\0')) : null),
     [directory, key],
@@ -82,10 +93,10 @@ export function useRecordings(entries: readonly RecordingIndex[]) {
   const { data, status } = useRequest(request, '录音详情')
   // v1 and embedded sessions already hold complete recordings.
   const local = useMemo(
-    () => (request ? [] : entries.filter((r): r is Recording => 'title' in r)),
-    [request, entries],
+    () => (request || peeked ? [] : entries.filter((r): r is Recording => 'title' in r)),
+    [request, peeked, entries],
   )
-  return { records: data ?? local, status }
+  return { records: peeked ?? data ?? local, status: peeked ? null : status }
 }
 
 export function RecordingRows({

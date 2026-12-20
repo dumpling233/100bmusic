@@ -1281,3 +1281,48 @@ export function claimShelf(slot: number, index: number, now = Date.now()): Promi
     return pack
   })
 }
+
+export function claimAllMarket(now = Date.now()): Promise<{
+  packs: Partial<Record<StockPack, number>>
+  totalPacks: number
+  claimedItems: number
+}> {
+  return updateInventory((game) => {
+    if (!Number.isSafeInteger(now) || now < 0) throw new ClaimError('补给状态无效，请重试。')
+    const gained: Partial<Record<StockPack, number>> = {}
+    let totalPacks = 0
+    let claimedItems = 0
+    const add = (kind: StockPack, qty: number) => {
+      game.stock[kind] += qty
+      gained[kind] = (gained[kind] ?? 0) + qty
+      totalPacks += qty
+      claimedItems++
+    }
+    const lv = level(game)
+    if (now >= game.supplyAt) {
+      add('basic', 5)
+      game.supplyAt = now + 5 * 60_000
+    }
+    if (lv >= GOLD_SUPPLY_LEVEL && now >= game.goldSupplyAt) {
+      add('gold', 1)
+      game.goldSupplyAt = now + GOLD_SUPPLY_COOLDOWN_MS
+    }
+    if (lv >= 2) {
+      const slot = shelfSlot(now)
+      if (slot >= game.shelfSlot) {
+        if (slot !== game.shelfSlot) {
+          game.shelfSlot = slot
+          game.shelfTaken = []
+        }
+        const shelf = shelfPacks(slot)
+        for (let i = 0; i < shelf.length; i++) {
+          if (game.shelfTaken.includes(i)) continue
+          game.shelfTaken.push(i)
+          add(shelf[i], 1)
+        }
+      }
+    }
+    if (!claimedItems) throw new ClaimError('当前没有可领取的免费补给。')
+    return { packs: gained, totalPacks, claimedItems }
+  })
+}

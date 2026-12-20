@@ -67,6 +67,7 @@ export function Pack3D({
   const fxCanvasRef = useRef<HTMLCanvasElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
   const [webglReady, setWebglReady] = useState(false)
+  const [glEpoch, setGlEpoch] = useState(0)
   const [dragging, setDragging] = useState<'none' | 'spin' | 'tear'>('none')
   const [grabbed, setGrabbed] = useState(false)
 
@@ -248,7 +249,22 @@ export function Pack3D({
         scheduleNext()
       }
     }
+    const onContextLost = (e: Event) => {
+      e.preventDefault()
+      if (raf) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      }
+      setWebglReady(false)
+    }
+    const onContextRestored = () => {
+      if (!alive) return
+      // 上下文恢复后递增 glEpoch 重新向单例池申请并编译全新的着色器/纹理资源，杜绝复用已失效的 GL 句柄
+      setGlEpoch((n) => n + 1)
+    }
     document.addEventListener('visibilitychange', onVisibility)
+    glCanvas.addEventListener('webglcontextlost', onContextLost)
+    glCanvas.addEventListener('webglcontextrestored', onContextRestored)
 
     const render = (ts: number) => {
       raf = 0
@@ -636,10 +652,12 @@ export function Pack3D({
       alive = false
       if (raf) cancelAnimationFrame(raf)
       document.removeEventListener('visibilitychange', onVisibility)
+      glCanvas?.removeEventListener('webglcontextlost', onContextLost)
+      glCanvas?.removeEventListener('webglcontextrestored', onContextRestored)
       ro?.disconnect()
       releasePackRenderer('stage')
     }
-  }, [])
+  }, [glEpoch])
 
   function handlePointerDown(e: PointerEvent<HTMLButtonElement>) {
     if (e.button !== 0 || !e.isPrimary || busy || disabled) return

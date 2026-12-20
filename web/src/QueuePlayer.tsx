@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState } from 'react'
-import { Disc3, ListMusic, Music2, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ChevronDown, Disc3, ListMusic, Music2, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Artwork } from './Artwork'
 import { Listening } from './Listening'
 import { WaveArt } from './Melodies'
 import { Modal } from './Modal'
-import { playMelody } from './melody'
+import { melodyDuration, playMelody } from './melody'
+import { itemKey } from './playlist'
 import { useRecordings } from './RecordingData'
 import { fillTracks, type Track } from './tracks'
 import './queue-player.css'
@@ -19,6 +20,11 @@ function melodyStatus(mode: Cursor['mode'], next?: Track) {
   return next ? '正在连续播放本地旋律' : '正在播放本地旋律'
 }
 
+function formatClock(sec: number) {
+  const s = Math.max(0, Math.floor(sec))
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+}
+
 export function QueuePlayer({
   tracks,
   start,
@@ -29,11 +35,15 @@ export function QueuePlayer({
   close: () => void
 }) {
   const [{ index, mode }, setCursor] = useState<Cursor>({ index: tracks[start] ? start : 0, mode: 'start' })
+  const [showList, setShowList] = useState(false)
+  const [elapsedSec, setElapsedSec] = useState(0)
+  const drawerRef = useRef<HTMLOListElement>(null)
   const selected = tracks[index]
   const { records, status } = useRecordings(selected?.pending ? [selected.pending.entry] : [])
   const current = selected && fillTracks([selected], records)[0]
   const next = tracks[index + 1]
   const melody = current?.melody
+  const melodyLen = melody ? melodyDuration(melody) : 0
   const playing = !!melody && mode === 'start'
 
   useLayoutEffect(() => {
@@ -54,8 +64,71 @@ export function QueuePlayer({
     }
   }, [playing, melody, index, next])
 
-  function select(index: number) {
-    setCursor({ index, mode: 'start' })
+  useEffect(() => {
+    if (!melody) {
+      setElapsedSec(0)
+      return
+    }
+    if (mode === 'ended') {
+      setElapsedSec(melodyLen)
+      return
+    }
+    if (!playing) {
+      setElapsedSec(0)
+      return
+    }
+    setElapsedSec(0)
+    const startedAt = performance.now()
+    let raf = 0
+    let alive = true
+    const tick = () => {
+      if (!alive) return
+      const nextSec = Math.min(melodyLen, (performance.now() - startedAt) / 1000)
+      setElapsedSec(nextSec)
+      if (nextSec < melodyLen) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      alive = false
+      cancelAnimationFrame(raf)
+    }
+  }, [playing, mode, melody, melodyLen, index])
+
+  useEffect(() => {
+    if (!showList) return
+    drawerRef.current
+      ?.querySelector<HTMLElement>('[aria-current="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
+  }, [showList, index])
+
+  useEffect(() => {
+    if (tracks.length <= 1) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        (e.target instanceof HTMLElement && e.target.closest('input, select, textarea'))
+      ) {
+        return
+      }
+      if (e.key === 'ArrowLeft' && index > 0) {
+        e.preventDefault()
+        setCursor({ index: index - 1, mode: 'start' })
+      } else if (e.key === 'ArrowRight' && index + 1 < tracks.length) {
+        e.preventDefault()
+        setCursor({ index: index + 1, mode: 'start' })
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [index, tracks.length])
+
+  function select(nextIndex: number) {
+    setCursor({ index: nextIndex, mode: 'start' })
   }
 
   if (!current) {
@@ -76,6 +149,17 @@ export function QueuePlayer({
             <span>
               {index + 1} / {tracks.length}
             </span>
+            {tracks.length > 1 && (
+              <button
+                type="button"
+                className={'queue-list-toggle' + (showList ? ' is-open' : '')}
+                aria-expanded={showList}
+                onClick={() => setShowList((open) => !open)}
+              >
+                {showList ? '收起清单' : '队列清单'}
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
           {status ?? (
             <div className="queue-track">
@@ -108,16 +192,54 @@ export function QueuePlayer({
         </div>
         {record && <Listening key={index} record={record} preview={mode !== 'confirm'} />}
         {melody && (
+          <div className="queue-melody-progress" aria-label="本地旋律播放进度">
+            <div className="queue-progress-track" aria-hidden="true">
+              <div
+                className="queue-progress-fill"
+                style={{ width: `${melodyLen > 0 ? Math.min(100, (elapsedSec / melodyLen) * 100) : 0}%` }}
+              />
+            </div>
+            <div className="queue-progress-times">
+              <span>{formatClock(elapsedSec)}</span>
+              <span>{formatClock(Math.ceil(melodyLen))}</span>
+            </div>
+          </div>
+        )}
+        {melody && (
           <p role="status" className="queue-status">
             {melodyStatus(mode, next)}
           </p>
         )}
-        {next && (
+        {next && !showList && (
           <div className="queue-next">
             接下来
             {next.melody ? <Music2 size={16} /> : <Disc3 size={16} />}
             <span>{next.pending ? next.title + ' · 真实录音' : next.title}</span>
           </div>
+        )}
+        {showList && tracks.length > 1 && (
+          <ol ref={drawerRef} className="queue-drawer" aria-label="播放队列曲目">
+            {tracks.map((track, i) => {
+              const active = i === index
+              return (
+                <li key={itemKey(track.item) + '-' + i}>
+                  <button
+                    type="button"
+                    className={'queue-drawer-item' + (active ? ' is-active' : '')}
+                    aria-current={active ? 'true' : undefined}
+                    onClick={() => select(i)}
+                  >
+                    <b className="queue-drawer-idx">{String(i + 1).padStart(2, '0')}</b>
+                    {track.melody ? <Music2 size={14} aria-hidden="true" /> : <Disc3 size={14} aria-hidden="true" />}
+                    <span className="queue-drawer-text">
+                      <strong>{track.pending ? track.title + ' · 真实录音' : track.title}</strong>
+                      <small>{track.subtitle}</small>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
         )}
       </div>
     </Modal>

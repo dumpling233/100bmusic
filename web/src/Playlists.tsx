@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Disc3,
   Heart,
+  Info,
   ListMusic,
   ListPlus,
   Music2,
@@ -19,8 +20,10 @@ import {
   X,
 } from 'lucide-react'
 import { Artwork } from './Artwork'
+import { captureDetailOrigin } from './DetailOverlay'
 import { Modal } from './Modal'
-import { addPlaylistItems, movePlaylistItem, removePlaylistItem } from './library'
+import type { Melody } from './game'
+import { addPlaylistItems, movePlaylistItem, removePlaylistItem, type Recording } from './library'
 import { itemKey, type Playlist, type PlaylistItem } from './playlist'
 import { PlaylistDialog, SaveTrack, usePlaylistWrite } from './PlaylistActions'
 import { recordingIndex, useSession } from './session'
@@ -75,7 +78,7 @@ function TrackList({
   tracks: Track[]
   empty: string
   render: (track: Track, index: number, filtered: boolean, results: Track[]) => ReactNode
-  children?: (results: Track[], cover?: Track) => ReactNode
+  children?: (results: Track[], cover?: Track, visible?: Track[]) => ReactNode
 }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<TrackFilter>('全部')
@@ -95,7 +98,7 @@ function TrackList({
   const filtered = !!query.trim() || filter !== '全部'
   return (
     <>
-      {children?.(results, visible[0])}
+      {children?.(results, visible[0], visible)}
       {tracks.length > 0 && (
         <div className="mix-tools">
           <label className="mix-query">
@@ -223,6 +226,17 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
     else next.set(key, item)
     setPicked(next)
   }
+  function togglePage(pageTracks: Track[]) {
+    if (!pageTracks.length) return
+    const next = new Map(picked)
+    const allPicked = pageTracks.every((t) => next.has(itemKey(t.item)))
+    for (const t of pageTracks) {
+      const key = itemKey(t.item)
+      if (allPicked) next.delete(key)
+      else next.set(key, t.item)
+    }
+    setPicked(next)
+  }
   return (
     <Modal title="添加曲目" close={close}>
       <div className="mix-dialog mix-picker">
@@ -241,7 +255,34 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
               </button>
             )
           }}
-        />
+        >
+          {(_results, _cover, visible = []) =>
+            (visible.length > 1 || picked.size > 0) && (
+              <div className="mix-picker-bulk">
+                {visible.length > 1 && (
+                  <button
+                    type="button"
+                    className="mix-bulk-btn"
+                    onClick={() => togglePage(visible)}
+                  >
+                    {visible.every((t) => picked.has(itemKey(t.item)))
+                      ? `取消本页选中 (${visible.length})`
+                      : `全选本页 (${visible.length})`}
+                  </button>
+                )}
+                {picked.size > 0 && (
+                  <button
+                    type="button"
+                    className="mix-bulk-btn is-clear"
+                    onClick={() => setPicked(new Map())}
+                  >
+                    清空已选 ({picked.size})
+                  </button>
+                )}
+              </div>
+            )
+          }
+        </TrackList>
         {alert}
         <button
           className="mix-btn primary"
@@ -262,7 +303,19 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
 
 type View = { id: string; name: string; tracks: Track[]; list?: Playlist; missing: PlaylistItem[] }
 
-function MixDetail({ view, all, saved }: { view: View; all: Track[]; saved: (id: string) => void }) {
+function MixDetail({
+  view,
+  all,
+  saved,
+  show,
+  showMelody,
+}: {
+  view: View
+  all: Track[]
+  saved: (id: string) => void
+  show?: (record: Recording) => void
+  showMelody?: (melody: Melody) => void
+}) {
   const { list, name, tracks, missing } = view
   const [dialog, setDialog] = useState<'add' | 'rename' | 'delete'>()
   const [queue, setQueue] = useState<{ tracks: Track[]; start: number }>()
@@ -295,6 +348,21 @@ function MixDetail({ view, all, saved }: { view: View; all: Track[]; saved: (id:
               <TrackLabel track={t} />
               <Play size={16} fill="currentColor" />
             </button>
+            {((t.record && show) || (t.melody && showMelody)) && (
+              <button
+                type="button"
+                className="mix-info-btn"
+                title="查看卡片详情"
+                aria-label={'查看详情 ' + t.title}
+                onClick={(e) => {
+                  captureDetailOrigin(e.currentTarget.closest<HTMLElement>('.mix-row') ?? e.currentTarget)
+                  if (t.record && show) show(t.record)
+                  else if (t.melody && showMelody) showMelody(t.melody)
+                }}
+              >
+                <Info size={15} />
+              </button>
+            )}
             {list ? (
               <div className="mix-row-tools">
                 {!filtered && tracks.length > 1 && (
@@ -414,7 +482,13 @@ function MixDetail({ view, all, saved }: { view: View; all: Track[]; saved: (id:
   )
 }
 
-export function Playlists() {
+export function Playlists({
+  show,
+  showMelody,
+}: {
+  show?: (record: Recording) => void
+  showMelody?: (melody: Melody) => void
+} = {}) {
   const index = useSession(recordingIndex)
   const owned = useSession((s) => s.owned)
   const melodies = useSession((s) => s.melodies)
@@ -476,7 +550,7 @@ export function Playlists() {
           ))}
         </div>
       </aside>
-      <MixDetail key={view.id} view={view} all={tracks} saved={setActive} />
+      <MixDetail key={view.id} view={view} all={tracks} saved={setActive} show={show} showMelody={showMelody} />
       {creating && (
         <PlaylistDialog
           close={() => setCreating(false)}

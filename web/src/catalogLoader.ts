@@ -110,6 +110,14 @@ async function remember(store: string, url: string, bytes: ArrayBuffer, signal: 
   }
 }
 
+function evictCache(cache: Cache | undefined, url: string) {
+  try {
+    void cache?.delete?.(url)?.catch?.(() => {})
+  } catch {
+    /* 缓存清理失败不影响主链路降级 */
+  }
+}
+
 async function fromCache<T>(store: string, url: string, signal: AbortSignal, read: Reader<T>) {
   try {
     return await within(signal, 1000, async (child) => {
@@ -117,9 +125,14 @@ async function fromCache<T>(store: string, url: string, signal: AbortSignal, rea
       checkAbort(child)
       const response = await cache?.match(url)
       if (!response) return
-      const bytes = await unpack(response, child)
-      checkAbort(child)
-      return read(bytes)
+      try {
+        const bytes = await unpack(response, child)
+        checkAbort(child)
+        return await read(bytes)
+      } catch (err) {
+        if (!signal.aborted && !child.aborted) evictCache(cache, url)
+        throw err
+      }
     })
   } catch {
     checkAbort(signal)
@@ -401,11 +414,16 @@ export async function loadDirectoryFast(
         checkAbort(child)
         const response = await cache?.match(indexUrl)
         if (!response) return
-        const bytes = await response.arrayBuffer()
-        checkAbort(child)
-        const data = await parseJsonOffThread(bytes, child)
-        checkAbort(child)
-        return { ...buildSharded(data), source: 'cache' as const }
+        try {
+          const bytes = await response.arrayBuffer()
+          checkAbort(child)
+          const data = await parseJsonOffThread(bytes, child)
+          checkAbort(child)
+          return { ...buildSharded(data), source: 'cache' as const }
+        } catch (err) {
+          if (!signal.aborted && !child.aborted) evictCache(cache, indexUrl)
+          throw err
+        }
       })
     } catch {
       checkAbort(signal)

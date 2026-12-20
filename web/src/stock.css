@@ -83,9 +83,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   position: relative;
   width: min(92%, 910px);
   margin: 21px auto auto;
+}
+.stock-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.stock-actions .open-kind {
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-color: color-mix(in srgb, var(--tint) 48%, #d7c4ff38);
+}
+.stock-actions .open-kind:hover:enabled {
+  border-color: var(--tint);
 }
 .stock-actions strong {
   margin-right: 14px;
@@ -153,6 +173,18 @@
   }
   .stock-actions {
     margin-top: 20px;
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .stock-action-btns {
+    margin-left: auto;
+    gap: 8px;
+  }
+  .stock-actions .open-kind {
+    height: 43px;
+    padding: 0 11px;
+    font-size: 13px;
+    border-radius: 13px;
   }
   .stock-actions strong {
     display: block;

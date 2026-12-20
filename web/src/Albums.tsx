@@ -43,7 +43,8 @@ function ChooseCard({
   close: () => void
 }) {
   const { album, missing, canChoose } = goal
-  const { albums, sound } = useSession()
+  const albums = useSession((s) => s.albums)
+  const sound = useSession((s) => s.sound)
   const catalog = useSession(recordingIndex)
   const [selection, setSelection] = useState(missing[0])
   const [saving, setSaving] = useState(false)
@@ -300,13 +301,53 @@ function AlbumView({
   )
 }
 
+type AlbumFilter = 'all' | 'choose' | 'active' | 'done'
+
 export function Albums({ progress, selected, select, show, explore }: AlbumProps) {
-  const active = progress.find((p) => p.album.albumId === selected) ?? progress[0]
+  const [albumFilter, setAlbumFilter] = useState<AlbumFilter>('all')
+  const counts = useMemo(() => {
+    let choose = 0
+    let active = 0
+    let done = 0
+    for (let i = 0; i < progress.length; i++) {
+      const p = progress[i]
+      if (p.canChoose) choose++
+      if (p.complete) done++
+      else if (p.count > 0) active++
+    }
+    return { choose, active, done }
+  }, [progress])
+  const filtered = useMemo(() => {
+    if (albumFilter === 'choose') return progress.filter((p) => p.canChoose)
+    if (albumFilter === 'active') return progress.filter((p) => p.count > 0 && !p.complete)
+    if (albumFilter === 'done') return progress.filter((p) => p.complete)
+    return progress
+  }, [progress, albumFilter])
+  const active =
+    filtered.find((p) => p.album.albumId === selected) ??
+    filtered[0] ??
+    (albumFilter === 'all' ? progress[0] : undefined)
+  const directoryValue = active?.album.albumId ?? progress[0]?.album.albumId ?? ''
   const currentTab = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     currentTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
   }, [active?.album.albumId])
-  if (!active)
+
+  function switchFilter(next: AlbumFilter) {
+    setAlbumFilter(next)
+    if (next === 'all') return
+    const nextList =
+      next === 'choose'
+        ? progress.filter((p) => p.canChoose)
+        : next === 'active'
+          ? progress.filter((p) => p.count > 0 && !p.complete)
+          : progress.filter((p) => p.complete)
+    if (nextList.length && !nextList.some((p) => p.album.albumId === selected)) {
+      select(nextList[0].album.albumId)
+    }
+  }
+
+  if (!progress.length)
     return (
       <main className="empty">
         <Disc3 size={38} />
@@ -320,12 +361,12 @@ export function Albums({ progress, selected, select, show, explore }: AlbumProps
           专辑图鉴
           <span>
             <Award size={18} />
-            已集齐 {progress.filter((p) => p.complete).length} / {progress.length}
+            已集齐 {counts.done} / {progress.length}
           </span>
         </h1>
         <div className="album-picker">
           <div className="album-switch" role="group" aria-label="切换专辑">
-            {progress.map((p) => (
+            {filtered.map((p) => (
               <button
                 key={p.album.albumId}
                 ref={p === active ? currentTab : undefined}
@@ -348,19 +389,73 @@ export function Albums({ progress, selected, select, show, explore }: AlbumProps
               menuAlign="right"
               icon={<ListMusic size={17} />}
               triggerLabel="专辑目录"
-              value={active.album.albumId}
+              value={directoryValue}
               options={progress.map(({ album, count, complete, canChoose }) => ({
                 value: album.albumId,
                 label: album.title,
                 meta: `${album.artist} · ${count}/${album.trackCount}`,
                 badge: complete ? '已集齐' : canChoose ? '可自选' : undefined,
               }))}
-              onChange={(v) => select(v)}
+              onChange={(v) => {
+                if (albumFilter !== 'all' && !filtered.some((p) => p.album.albumId === v)) {
+                  setAlbumFilter('all')
+                }
+                select(v)
+              }}
             />
           )}
         </div>
       </div>
-      <AlbumView key={active.album.albumId} goal={active} show={show} explore={explore} />
+      {progress.length > 1 && (
+        <div className="album-filter-pills" role="group" aria-label="按专辑进度筛选">
+          <button
+            type="button"
+            className="album-filter-pill"
+            aria-pressed={albumFilter === 'all'}
+            onClick={() => switchFilter('all')}
+          >
+            全部 <b>{progress.length}</b>
+          </button>
+          {(counts.choose > 0 || albumFilter === 'choose') && (
+            <button
+              type="button"
+              className="album-filter-pill is-choose"
+              aria-pressed={albumFilter === 'choose'}
+              onClick={() => switchFilter(albumFilter === 'choose' ? 'all' : 'choose')}
+            >
+              <Gift size={13} aria-hidden="true" />
+              可自选 <b>{counts.choose}</b>
+            </button>
+          )}
+          <button
+            type="button"
+            className="album-filter-pill"
+            aria-pressed={albumFilter === 'active'}
+            onClick={() => switchFilter(albumFilter === 'active' ? 'all' : 'active')}
+          >
+            进行中 <b>{counts.active}</b>
+          </button>
+          <button
+            type="button"
+            className="album-filter-pill"
+            aria-pressed={albumFilter === 'done'}
+            onClick={() => switchFilter(albumFilter === 'done' ? 'all' : 'done')}
+          >
+            已集齐 <b>{counts.done}</b>
+          </button>
+        </div>
+      )}
+      {active ? (
+        <AlbumView key={active.album.albumId} goal={active} show={show} explore={explore} />
+      ) : (
+        <div className="album-filter-empty" role="status">
+          <Disc3 size={30} />
+          <p>当前筛选下还没有专辑</p>
+          <button type="button" className="secondary" onClick={() => switchFilter('all')}>
+            查看全部专辑
+          </button>
+        </div>
+      )}
     </main>
   )
 }

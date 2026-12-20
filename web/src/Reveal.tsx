@@ -13,13 +13,14 @@ import {
 import { RevealFx } from './RevealFx'
 import { Card, CardBack } from './Card'
 import { CardFace } from './CardFace'
+import { CosmicSelect } from './CosmicSelect'
 import { colors } from './packInfo'
 import { chime } from './sound'
 import { MelodyCard } from './Melodies'
 import { describeMelody } from './melody'
 import { useSession, like, likeMelody } from './session'
 import type { BatchCard, Recording, RecordingIndex } from './library'
-import type { Melody, Rarity } from './game'
+import { rarities, type Melody, type Rarity } from './game'
 import './reveal.css'
 import './reveal-actions.css'
 
@@ -74,6 +75,7 @@ type SlotProps = {
   liveMelody?: Melody
   fav: boolean
   front: boolean
+  instant?: boolean
   charging: boolean
   isNext: boolean
   delay: number
@@ -92,6 +94,7 @@ const RevealSlot = memo(function RevealSlot({
   liveMelody,
   fav,
   front,
+  instant,
   charging,
   isNext,
   delay,
@@ -125,7 +128,7 @@ const RevealSlot = memo(function RevealSlot({
         } as CSSProperties
       }
     >
-      <div className="turn" data-front={front}>
+      <div className="turn" data-front={front} data-instant={instant ? 'true' : undefined}>
         <button
           className="back"
           onClick={() => onTurn(id)}
@@ -200,6 +203,7 @@ export function Reveal({
   const [turned, setTurned] = useState<Set<number>>(() => new Set())
   const [playing, setPlaying] = useState(false)
   const [page, setPage] = useState(1)
+  const [tierFilter, setTierFilter] = useState<Rarity | ''>('')
   const [hydrated, setHydrated] = useState<Map<string, Recording>>(() => new Map())
   const [failedCount, setFailedCount] = useState(0)
   const [retrySeq, setRetrySeq] = useState(0)
@@ -215,14 +219,59 @@ export function Reveal({
   listenRef.current = listen
   const listenMelodyRef = useRef(listenMelody)
   listenMelodyRef.current = listenMelody
+  const toggleOrderRef = useRef<() => void>(() => {})
+
+  // 本批全量稀有度统计（高阶在前，仅展示实际抽到的稀有度）
+  const batchTierCounts = useMemo(() => {
+    if (!openedAll || batch.length < 12) return [] as Array<{ rarity: Rarity; count: number }>
+    const map = new Map<Rarity, number>()
+    for (let i = 0; i < batch.length; i++) {
+      const r = batch[i].rarity
+      map.set(r, (map.get(r) ?? 0) + 1)
+    }
+    const list: Array<{ rarity: Rarity; count: number }> = []
+    for (let i = rarities.length - 1; i >= 0; i--) {
+      const r = rarities[i]
+      const count = map.get(r) ?? 0
+      if (count > 0) list.push({ rarity: r, count })
+    }
+    return list
+  }, [batch, openedAll])
 
   // 全部开包优先紧凑平铺展示；仅超大批次按 60 张分页保护内存，翻页不触发再开。
-  const pages = openedAll ? Math.ceil(batch.length / pageSize) : 1
+  const filteredPool = useMemo(() => {
+    if (!tierFilter) return null
+    const list: Array<{ card: BatchCard; index: number }> = []
+    for (let i = 0; i < batch.length; i++) {
+      if (batch[i].rarity === tierFilter) list.push({ card: batch[i], index: i })
+    }
+    return list
+  }, [batch, tierFilter])
+
+  const totalItems = filteredPool ? filteredPool.length : batch.length
+  const pages = openedAll ? Math.max(1, Math.ceil(totalItems / pageSize)) : 1
   const current = Math.min(page, Math.max(1, pages))
   const start = (current - 1) * pageSize
-  const cards = useMemo(
-    () => (openedAll ? batch.slice(start, start + pageSize) : batch),
-    [batch, openedAll, start],
+  const items = useMemo(() => {
+    if (filteredPool) return filteredPool.slice(start, start + pageSize)
+    const slice = openedAll ? batch.slice(start, start + pageSize) : batch
+    return slice.map((card, i) => ({ card, index: start + i }))
+  }, [batch, filteredPool, openedAll, start])
+  const pageOptions = useMemo(
+    () =>
+      pages > 2
+        ? Array.from({ length: pages }, (_, idx) => {
+            const p = idx + 1
+            const from = idx * pageSize + 1
+            const to = Math.min(totalItems, p * pageSize)
+            return {
+              value: String(p),
+              label: `第 ${p} 页`,
+              meta: `${from}-${to} 张`,
+            }
+          })
+        : [],
+    [pages, totalItems],
   )
 
   // O(1) 哈希索引，彻底消除每张翻卡时对全量 owned / melodies 的线性查找。
@@ -248,12 +297,12 @@ export function Reveal({
   const pendingKey = useMemo(() => {
     if (!directory) return ''
     const ids: string[] = []
-    for (let i = 0; i < cards.length; i++) {
-      const c = cards[i]
+    for (let i = 0; i < items.length; i++) {
+      const c = items[i].card
       if ('entry' in c) ids.push(c.entry.recordingId)
     }
     return ids.join('\0')
-  }, [directory, cards])
+  }, [directory, items])
 
   useEffect(() => {
     if (!directory || !pendingKey) {
@@ -332,13 +381,19 @@ export function Reveal({
 
   let next = -1
   let pageTurned = 0
-  for (let i = 0; i < cards.length; i++) {
-    if (turned.has(start + i)) pageTurned++
-    else if (next === -1) next = start + i
+  if (tierFilter) {
+    pageTurned = items.length
+  } else {
+    for (let i = 0; i < items.length; i++) {
+      const idx = items[i].index
+      if (turned.has(idx)) pageTurned++
+      else if (next === -1) next = idx
+    }
   }
   nextRef.current = next
   const complete = next === -1
   const locked = busy || overlayOpen
+  const showTierStrip = batchTierCounts.length > 1 && (complete || tierFilter !== '')
 
   useEffect(() => {
     if (prevBatch.current === batch) return
@@ -346,6 +401,7 @@ export function Reveal({
     setTurned(new Set())
     setPlaying(false)
     setPage(1)
+    setTierFilter('')
     setHydrated(new Map())
     setFailedCount(0)
     autoPaused.current = false
@@ -353,28 +409,42 @@ export function Reveal({
 
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [current])
+  }, [current, tierFilter])
 
   // 批量开包先播放覆盖卡片的错峰入场，再自动逐张顺序翻开至最后一张。
   useEffect(() => {
     if (!openedAll || complete || playing || overlayOpen || autoPaused.current) return
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const dealLeadMs = reduce ? 0 : Math.min(cards.length * 22, 380) + 180
+    const dealLeadMs = reduce ? 0 : Math.min(items.length * 22, 380) + 180
     const id = window.setTimeout(() => {
       if (document.hidden || nextRef.current < 0) return
       setPlaying(true)
       step(nextRef.current, false)
     }, dealLeadMs)
     return () => window.clearTimeout(id)
-  }, [openedAll, complete, playing, overlayOpen, current, batch])
+  }, [openedAll, complete, playing, overlayOpen, current, batch, items.length])
 
   // Only reveal the saved batch. Pausing or leaving must never draw again.
   const turn = useCallback((keys: number[]) => {
-    if (useSession.getState().sound) {
+    const state = useSession.getState()
+    if (state.sound && keys.length) {
       const now = Date.now()
-      if (now - lastChime.current >= 95) {
+      let best: Rarity | undefined
+      let bestRank = -1
+      for (let i = 0; i < keys.length; i++) {
+        const c = state.batch[keys[i]]
+        if (!c) continue
+        const r = rarities.indexOf(c.rarity)
+        if (r > bestRank) {
+          bestRank = r
+          best = c.rarity
+        }
+      }
+      // 高阶卡不受 95ms 节流遮挡，确保 UR+/SSR 揭晓始终奏响专属和弦
+      const isHighlight = bestRank >= 4
+      if (isHighlight || now - lastChime.current >= 95) {
         lastChime.current = now
-        chime('flip')
+        chime('flip', best)
       }
     }
     setTurned((prev) => {
@@ -408,13 +478,13 @@ export function Reveal({
       if (document.hidden) setPlaying(false)
     }
     document.addEventListener('visibilitychange', pause)
-    const delay = flipIntervalMs(cards.length, openedAll)
+    const delay = flipIntervalMs(items.length, openedAll)
     const id = window.setTimeout(() => step(next, !openedAll), delay)
     return () => {
       window.clearTimeout(id)
       document.removeEventListener('visibilitychange', pause)
     }
-  }, [playing, complete, next, overlayOpen, cards.length, openedAll])
+  }, [playing, complete, next, overlayOpen, items.length, openedAll])
 
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
@@ -432,10 +502,26 @@ export function Reveal({
         setPlaying(false)
         step(next)
       }
+      if (
+        e.key === ' ' &&
+        !complete &&
+        items.length > 1 &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        !(
+          e.target instanceof HTMLElement &&
+          e.target.closest('button, input, select, textarea, a, [role="combobox"]')
+        )
+      ) {
+        e.preventDefault()
+        toggleOrderRef.current()
+      }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
-  }, [home, locked, next])
+  }, [home, locked, next, complete, items.length])
 
   const handleTurnOne = useCallback(
     (id: number) => {
@@ -463,7 +549,7 @@ export function Reveal({
   function flipAll() {
     autoPaused.current = true
     setPlaying(false)
-    turn(cards.map((_, i) => start + i))
+    turn(items.map((item) => item.index))
   }
 
   function toggleOrder() {
@@ -476,13 +562,21 @@ export function Reveal({
     step(next, !openedAll)
     setPlaying(true)
   }
+  toggleOrderRef.current = toggleOrder
+
+  function selectTier(nextTier: Rarity | '') {
+    if (nextTier === tierFilter) return
+    setPlaying(false)
+    setTierFilter(nextTier)
+    setPage(1)
+  }
 
   const allMelodies = useMemo(
     () => batch.length > 0 && batch.every((card) => 'melody' in card),
     [batch],
   )
-  const dense = cards.length >= 7
-  const eager = cards.length <= 5
+  const dense = items.length >= 7
+  const eager = items.length <= 5
 
   return (
     <main
@@ -490,15 +584,42 @@ export function Reveal({
       className={
         'reveal' +
         (openedAll ? ' bulk-reveal' : '') +
-        (cards.length >= 4 ? ' many-cards' : '') +
+        (items.length >= 4 ? ' many-cards' : '') +
         (dense ? ' dense-cards' : '') +
-        (cards.length > 5 ? ' two-rows' : '')
+        (items.length > 5 ? ' two-rows' : '')
       }
     >
-      <div ref={deck} key={current} className={'dealt count-' + cards.length}>
-        {cards.map((r, i) => {
-          const id = start + i
-          const front = turned.has(id)
+      {showTierStrip && (
+        <div className="reveal-tier-strip" role="group" aria-label="按稀有度筛选本批卡片">
+          <button
+            type="button"
+            className={'reveal-tier-pill' + (tierFilter === '' ? ' is-active' : '')}
+            aria-pressed={tierFilter === ''}
+            onClick={() => selectTier('')}
+          >
+            <span>全部</span>
+            <b>{batch.length}</b>
+          </button>
+          {batchTierCounts.map(({ rarity, count }) => (
+            <button
+              key={rarity}
+              type="button"
+              className={'reveal-tier-pill' + (tierFilter === rarity ? ' is-active' : '')}
+              aria-pressed={tierFilter === rarity}
+              style={{ '--tier-color': colors[rarity] } as CSSProperties}
+              onClick={() => selectTier(tierFilter === rarity ? '' : rarity)}
+            >
+              <i aria-hidden="true" />
+              <span>{rarity}</span>
+              <b>{count}</b>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div ref={deck} key={tierFilter + ':' + current} className={'dealt count-' + items.length}>
+        {items.map(({ card: r, index: id }, i) => {
+          const front = tierFilter !== '' || turned.has(id)
           const isMelody = 'melody' in r
           const resolvedRecord =
             'record' in r
@@ -513,7 +634,7 @@ export function Reveal({
           const delay = openedAll ? Math.min(i * 22, 380) : i * 42
           const angle = openedAll
             ? ((i % 4) - 1.5) * 2.2
-            : (i - (cards.length - 1) / 2) * 3
+            : (i - (items.length - 1) / 2) * 3
           const charging = playing && !front && id === next
           return (
             <RevealSlot
@@ -524,6 +645,7 @@ export function Reveal({
               liveMelody={liveMelody}
               fav={fav}
               front={front}
+              instant={tierFilter !== ''}
               charging={charging}
               isNext={id === next}
               delay={delay}
@@ -572,6 +694,23 @@ export function Reveal({
           >
             下一页 <ChevronRight size={15} />
           </button>
+          {pages > 2 && (
+            <CosmicSelect
+              variant="compact"
+              className="reveal-page-jump"
+              ariaLabel="跳转至开包结果页"
+              value={String(current)}
+              triggerLabel={`跳至第 ${current} 页`}
+              options={pageOptions}
+              disabled={locked}
+              menuAlign="right"
+              onChange={(v) => {
+                autoPaused.current = false
+                setPlaying(false)
+                setPage(Number(v))
+              }}
+            />
+          )}
         </div>
       )}
 
@@ -588,7 +727,7 @@ export function Reveal({
           </>
         ) : (
           <>
-            {cards.length > 1 && (
+            {items.length > 1 && (
               <button className="secondary play-order" disabled={locked} onClick={toggleOrder}>
                 {playing ? <Pause size={16} /> : <Play size={16} />}
                 {playing ? '暂停翻开' : pageTurned > 0 ? '继续翻开' : '顺序翻开'}

@@ -232,6 +232,7 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
           {stockPacks.map((k) => {
             const info = stockInfo[k]
             const cost = packExchangeCost[k]
+            const ownedQty = game.stock[k]
             const maxBuy = Math.floor(game.tickets / cost)
             return (
               <div
@@ -252,7 +253,10 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                     <small>
                       {packSizes[k]} 张 · {info.tag}
                     </small>
-                    <span className="exchange-cost">{cost} 券 / 包</span>
+                    <div className="exchange-meta-row">
+                      <span className="exchange-cost">{cost} 券 / 包</span>
+                      {ownedQty > 0 && <span className="exchange-owned-badge">持有 ×{ownedQty}</span>}
+                    </div>
                   </div>
                 </div>
                 <div className="exchange-item-actions">
@@ -270,6 +274,23 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                   >
                     兑换 1 包
                   </button>
+                  {maxBuy >= 6 && (
+                    <button
+                      type="button"
+                      className="exchange-mid"
+                      disabled={busy}
+                      onClick={() =>
+                        runAction(async () => {
+                          await exchangePacks(k, 5)
+                          recordArrivedPacks(k, 5)
+                          setNotice(`已兑换 ${info.label}包 ×5`)
+                          setNoticePack(k)
+                        })
+                      }
+                    >
+                      换 5 包
+                    </button>
+                  )}
                   {maxBuy > 1 && (
                     <button
                       type="button"

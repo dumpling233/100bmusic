@@ -41,13 +41,19 @@ const filters = ['全部', '进行中', '已点亮'] as const
 
 function MedalList({ achievements }: { achievements: Achievement[] }) {
   const [filter, setFilter] = useState<(typeof filters)[number]>('全部')
+  const litCount = achievements.filter((a) => a.complete).length
+  const counts: Record<(typeof filters)[number], number> = {
+    全部: achievements.length,
+    进行中: achievements.length - litCount,
+    已点亮: litCount,
+  }
   const items = achievements.filter((a) => filter === '全部' || a.complete === (filter === '已点亮'))
   return (
     <>
       <div className="medal-filters" role="group" aria-label="筛选收藏成就">
         {filters.map((label) => (
           <button key={label} aria-pressed={label === filter} onClick={() => setFilter(label)}>
-            {label}
+            {label} <b>{counts[label]}</b>
           </button>
         ))}
       </div>
@@ -135,6 +141,12 @@ export function MedalBook({ achievements }: { achievements: Achievement[] }) {
               </span>
             </h2>
             <p>勋章随当前曲库、收藏和喜欢实时更新，不增加经验。</p>
+            <progress
+              className="medal-total-progress"
+              aria-label="勋章总进度"
+              value={count}
+              max={achievements.length}
+            />
             <MedalList achievements={achievements} />
           </div>
         </Modal>

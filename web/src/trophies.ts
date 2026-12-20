@@ -86,3 +86,49 @@ export function awardTrophies(game: Game, uniqueRecords: number) {
     gainXP(game, item.xp)
   }
 }
+
+export type TrophyId = (typeof trophies)[number]['id']
+
+export function trophyProgress(
+  id: TrophyId,
+  game: Game,
+  uniqueRecords: number,
+): { current: number; target: number; unit: string } {
+  const clamp = (value: number, target: number, unit: string) => ({
+    current: Math.min(target, Math.max(0, value)),
+    target,
+    unit,
+  })
+  switch (id) {
+    case 'warmup':
+      return clamp(game.opened, 1, '包')
+    case 'ten':
+      return clamp(game.opened, 10, '包')
+    case 'radio':
+      return clamp(game.opened, 50, '包')
+    case 'a-side':
+      return clamp(uniqueRecords, 10, '张')
+    case 'store':
+      return clamp(uniqueRecords, 40, '张')
+    case 'museum':
+      return clamp(uniqueRecords, 200, '张')
+    case 'grand-hall':
+      return clamp(uniqueRecords, 1000, '张')
+    case 'studio':
+      return clamp(game.melodyCount, 12, '首')
+    case 'hundred':
+      return clamp(game.melodyCount, 100, '首')
+    case 'prism':
+      return clamp(game.counts.SR > 0 ? 1 : 0, 1, '张')
+    case 'light':
+      return clamp(game.counts.SSR > 0 ? 1 : 0, 1, '张')
+    case 'starlight':
+      return clamp(hasURPlus(game.counts) ? 1 : 0, 1, '张')
+    case 'crimson':
+      return clamp(game.counts.SP + game.counts.SSP + game.counts.SEC > 0 ? 1 : 0, 1, '张')
+    case 'obsidian':
+      return clamp(game.counts.SEC > 0 ? 1 : 0, 1, '张')
+    case 'spectrum':
+      return clamp(Object.values(game.counts).filter((n) => n > 0).length, 9, '档')
+  }
+}

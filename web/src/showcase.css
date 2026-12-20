@@ -134,6 +134,53 @@
   gap: 12px;
   font-size: 14px;
 }
+.showcase-charts li:has(.showcase-artist-row) {
+  margin-top: 10px;
+}
+.showcase-artist-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.showcase-artist-row:hover {
+  background: #ffffff10;
+  border-color: #d6bcff2b;
+}
+.showcase-memento-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1px solid #d5bcff3a;
+  background: #a986ff1a;
+  color: #e9ddff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.showcase-memento-jump:hover {
+  background: #a986ff2c;
+  border-color: #d5bcff80;
+  color: #ffffff;
+}
 .showcase-charts li b {
   font-size: 15px;
   color: var(--lilac);

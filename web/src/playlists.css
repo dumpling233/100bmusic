@@ -180,6 +180,65 @@
   padding: 0 16px 16px;
   min-width: 0;
 }
+.mix-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #b7add1;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.mix-info-btn:hover {
+  color: #ffffff;
+  background: #c5abff1c;
+  border-color: #d2bcff45;
+}
+.mix-picker-bulk {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mix-bulk-btn {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #d2bcff38;
+  background: #a580ff18;
+  color: #e6d8ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.mix-bulk-btn:hover {
+  background: #a580ff2c;
+  border-color: #d2bcff80;
+  color: #ffffff;
+}
+.mix-bulk-btn.is-clear {
+  background: #ffffff0a;
+  border-color: #ffffff24;
+  color: #cdc5e0;
+}
+.mix-bulk-btn.is-clear:hover {
+  background: #ff9ca91c;
+  border-color: #ff9ca955;
+  color: #ffd0d9;
+}
 .mix-row {
   border-radius: 13px;
   padding-right: 12px;

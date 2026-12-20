@@ -132,9 +132,27 @@
   gap: 6px;
   width: 100%;
 }
-.save-pick:hover {
+.save-pick:hover,
+.save-pick.is-dragging {
   background: #2a2441;
-  border-color: #b491eb;
+  border-color: #c5a3ff;
+}
+.save-pick.is-dragging {
+  box-shadow: 0 0 0 3px #b794ff38;
+}
+.save-merge-diff {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: #84eac714;
+  border: 1px solid #84eac738;
+  color: #b7f0dc;
+  font-size: 13px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+.save-merge-diff b {
+  color: #ffffff;
 }
 .save-pick strong {
   font-size: 17px;

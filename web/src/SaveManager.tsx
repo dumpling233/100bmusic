@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Download, FileCheck2, FileUp, HardDrive, Merge, Replace, X } from 'lucide-react'
 import { Modal } from './Modal'
 import { parseBackupFile, serializeBackup } from './backup'
@@ -39,13 +39,42 @@ function Totals({ data }: { data: Pick<Snapshot, 'owned' | 'melodies' | 'game' |
 
 export function SaveManager() {
   const catalog = useSession(recordingIndex)
-  const { directory, albums, game, owned, wishes, melodies, playlists, busy, catalogSource } = useSession()
+  const directory = useSession((s) => s.directory)
+  const albums = useSession((s) => s.albums)
+  const game = useSession((s) => s.game)
+  const owned = useSession((s) => s.owned)
+  const wishes = useSession((s) => s.wishes)
+  const melodies = useSession((s) => s.melodies)
+  const playlists = useSession((s) => s.playlists)
+  const busy = useSession((s) => s.busy)
+  const catalogSource = useSession((s) => s.catalogSource)
   const picker = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<Preview>()
   const [previous, setPrevious] = useState<Snapshot>()
   const [confirm, setConfirm] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const mergeDiff = useMemo(() => {
+    if (!preview) return null
+    const localOwned = new Set(owned?.map((o) => o.recordingId))
+    const localSeeds = new Set(melodies.map((m) => m.seed))
+    const localPlaylists = new Set(playlists.map((p) => p.id))
+    let records = 0
+    for (const item of preview.snapshot.owned) {
+      if (!localOwned.has(item.recordingId)) records++
+    }
+    let tunes = 0
+    for (const item of preview.snapshot.melodies) {
+      if (!localSeeds.has(item.seed)) tunes++
+    }
+    let lists = 0
+    for (const item of preview.snapshot.playlists) {
+      if (!localPlaylists.has(item.id)) lists++
+    }
+    return { records, tunes, lists }
+  }, [preview, owned, melodies, playlists])
 
   async function run(action: () => Promise<void>) {
     if (useSession.getState().busy) return
@@ -150,10 +179,32 @@ export function SaveManager() {
         />
         {!preview ? (
           <>
-            <button className="save-pick" disabled={busy} onClick={() => picker.current?.click()}>
+            <button
+              className={'save-pick' + (dragging ? ' is-dragging' : '')}
+              disabled={busy}
+              onClick={() => picker.current?.click()}
+              onDragEnter={(e) => {
+                e.preventDefault()
+                if (!busy) setDragging(true)
+              }}
+              onDragOver={(e) => {
+                e.preventDefault()
+                if (!busy && !dragging) setDragging(true)
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+              }}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDragging(false)
+                if (busy) return
+                const file = e.dataTransfer?.files?.[0]
+                if (file) read(file)
+              }}
+            >
               <FileUp size={30} />
-              <strong>选择 JSON 文件</strong>
-              <span>仅在本机校验，预览后再导入</span>
+              <strong>{dragging ? '松开鼠标预览这份备份' : '选择或拖入 JSON 文件'}</strong>
+              <span>仅在本机校验，预览差异后再导入</span>
             </button>
             <p>备份含歌单、收藏、喜欢、心愿、专辑自选、开包记录、库存与成长。音效偏好留在本机。</p>
           </>
@@ -177,6 +228,18 @@ export function SaveManager() {
               </button>
             </div>
             <Totals data={preview.snapshot} />
+            {mergeDiff && (
+              <div className="save-merge-diff" role="status">
+                {mergeDiff.records + mergeDiff.tunes + mergeDiff.lists > 0 ? (
+                  <>
+                    预计合并新增：<b>+{mergeDiff.records}</b> 录音 · <b>+{mergeDiff.tunes}</b> 旋律 ·{' '}
+                    <b>+{mergeDiff.lists}</b> 歌单
+                  </>
+                ) : (
+                  '该文件中的录音、旋律与歌单均已存在于本机（仍可同步喜欢标记、心愿与较高经验）。'
+                )}
+              </div>
+            )}
             <p>
               文件含 {preview.snapshot.playlists.length} 个歌单。
               {preview.snapshot.playlists.length

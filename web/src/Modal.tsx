@@ -15,8 +15,17 @@ export function Modal({
   // 子组件可能在首次挂载后定位到试听控件，此前弹窗需要已经可见。
   useLayoutEffect(() => {
     const dialog = ref.current!
+    const prev =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (prev?.isConnected && !document.querySelector('dialog[open], [data-modal-open="true"]')) {
+        prev.focus({ preventScroll: true })
+      }
+    }
   }, [])
   return (
     <dialog

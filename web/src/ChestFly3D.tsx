@@ -114,6 +114,7 @@ export function ChestFly3D({
   const glHostRef = useRef<HTMLDivElement>(null)
   const fxRef = useRef<HTMLCanvasElement>(null)
   const [fallbackDom, setFallbackDom] = useState(false)
+  const landedAnyRef = useRef(false)
   const landRef = useRef(onPackLand)
   landRef.current = onPackLand
   const doneRef = useRef(onComplete)
@@ -124,14 +125,17 @@ export function ChestFly3D({
     .slice(0, MAX_FLYERS)
 
   useEffect(() => {
+    landedAnyRef.current = false
     const glHost = glHostRef.current
     const fxCanvas = fxRef.current
     if (!glHost || !fxCanvas) return
 
     let renderer: PackWebGLRenderer | null = null
+    let glCanvas: HTMLCanvasElement | null = null
     try {
       const pooled = acquirePackRenderer('flight', 'chest-fly-canvas')
       renderer = pooled.renderer
+      glCanvas = pooled.canvas
       glHost.replaceChildren(pooled.canvas)
     } catch {
       setFallbackDom(true)
@@ -139,6 +143,14 @@ export function ChestFly3D({
     }
 
     let alive = true
+    let raf = 0
+    const onContextLost = (e: Event) => {
+      e.preventDefault()
+      alive = false
+      cancelAnimationFrame(raf)
+      setFallbackDom(true)
+    }
+    glCanvas.addEventListener('webglcontextlost', onContextLost)
     let artwork: HTMLImageElement | null = getLoadedPackArtwork()
     if (!artwork) {
       void loadPackArtwork().then((img) => {
@@ -149,7 +161,7 @@ export function ChestFly3D({
       })
     }
 
-    const vw0 = Math.max(1, window.innerWidth)
+    const vw0 = Math.max(1, document.documentElement.clientWidth || window.innerWidth)
     const count = sorted.length
     const mid = (count - 1) / 2
     const stageCenterX = vw0 * 0.5
@@ -200,7 +212,6 @@ export function ChestFly3D({
     const modelBuf = new Float32Array(16)
     const startTs = performance.now()
     let lastTs = startTs
-    let raf = 0
 
     const frame = (ts: number) => {
       if (!alive || !renderer) return
@@ -208,8 +219,8 @@ export function ChestFly3D({
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000))
       lastTs = ts
 
-      const vw = Math.max(1, window.innerWidth)
-      const vh = Math.max(1, window.innerHeight)
+      const vw = Math.max(1, document.documentElement.clientWidth || window.innerWidth)
+      const vh = Math.max(1, document.documentElement.clientHeight || window.innerHeight)
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       const w = Math.round(vw * dpr)
       const h = Math.round(vh * dpr)
@@ -233,6 +244,7 @@ export function ChestFly3D({
         if (t >= 1) {
           if (!f.landed) {
             f.landed = true
+            landedAnyRef.current = true
             landRef.current?.(f.pack, idx, job.packs.length)
             rings.push({
               x: f.endX,
@@ -323,13 +335,15 @@ export function ChestFly3D({
         }
       })
 
-      // Render 2D burst rings & diamond stardust trails
+      // Render 2D burst rings & diamond stardust trails with additive optical blending
       if (fxCtx) {
         if (fxCanvas.width !== w || fxCanvas.height !== h) {
           fxCanvas.width = w
           fxCanvas.height = h
         }
         fxCtx.clearRect(0, 0, w, h)
+        fxCtx.save()
+        fxCtx.globalCompositeOperation = 'lighter'
 
         for (let i = rings.length - 1; i >= 0; i--) {
           const r = rings[i]
@@ -341,15 +355,16 @@ export function ChestFly3D({
           const prog = r.life / r.maxLife
           const rad = (6 + r.maxRadius * (1 - Math.pow(1 - prog, 3))) * dpr
           fxCtx.save()
-          fxCtx.globalAlpha = (1 - prog) * 0.85
+          fxCtx.globalAlpha = (1 - prog) * 0.78
           fxCtx.strokeStyle = r.color
-          fxCtx.lineWidth = (3 - 2 * prog) * dpr
+          fxCtx.lineWidth = (2.8 - 1.8 * prog) * dpr
           fxCtx.beginPath()
           fxCtx.arc(r.x * dpr, r.y * dpr, rad, 0, Math.PI * 2)
           fxCtx.stroke()
           fxCtx.restore()
         }
 
+        const drag = Math.pow(0.28, dt)
         for (let i = sparks.length - 1; i >= 0; i--) {
           const s = sparks[i]
           s.life += dt
@@ -357,6 +372,8 @@ export function ChestFly3D({
             sparks.splice(i, 1)
             continue
           }
+          s.vx *= drag
+          s.vy *= drag
           s.x += s.vx * dt
           s.y += s.vy * dt
           const a = 1 - s.life / s.maxLife
@@ -374,6 +391,7 @@ export function ChestFly3D({
           fxCtx.fill()
           fxCtx.restore()
         }
+        fxCtx.restore()
       }
 
       if (anyActive || sparks.length > 0 || rings.length > 0) {
@@ -387,6 +405,7 @@ export function ChestFly3D({
     return () => {
       alive = false
       cancelAnimationFrame(raf)
+      glCanvas?.removeEventListener('webglcontextlost', onContextLost)
       releasePackRenderer('flight')
     }
   }, [job.id])
@@ -395,7 +414,10 @@ export function ChestFly3D({
   useEffect(() => {
     if (!fallbackDom) return
     const arriveTimer = window.setTimeout(() => {
-      landRef.current?.(sorted[0], 0, job.packs.length)
+      if (!landedAnyRef.current) {
+        landedAnyRef.current = true
+        landRef.current?.(sorted[0], 0, job.packs.length)
+      }
     }, 690)
     const endTimer = window.setTimeout(() => {
       doneRef.current()

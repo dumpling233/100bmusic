@@ -163,6 +163,10 @@ function SleeveImage({ remote, local, eager = false }: { remote?: string; local?
   return (
     <img
       key={src}
+      ref={(el) => {
+        // 已命中浏览器内存缓存的封面同步标为已加载，消除详情一镜到底或切页时的首帧底图闪烁
+        if (el && el.complete && el.naturalWidth > 0) el.dataset.loaded = 'true'
+      }}
       className="sleeve"
       alt=""
       src={src}

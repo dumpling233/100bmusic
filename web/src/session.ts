@@ -267,9 +267,11 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
         )
       : await drawPacks(catalog, albums, theme, kind, quantity, Math.random, target, expectedStock)
 
+    const isBulk = quantity === 'all' || (typeof quantity === 'number' && quantity > 1)
+
     // 拆包过场期间在后台预热首屏卡片分片，绝不阻塞切入翻卡页。
     if (directory && drawResult.batch.length) {
-      const firstPage = quantity === 'all' ? drawResult.batch.slice(0, REVEAL_PAGE_SIZE) : drawResult.batch
+      const firstPage = isBulk ? drawResult.batch.slice(0, REVEAL_PAGE_SIZE) : drawResult.batch
       const pendingIds: string[] = []
       for (let i = 0; i < firstPage.length; i++) {
         const card = firstPage[i]
@@ -316,7 +318,7 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
         homeFeedback,
         quantity: opened,
         openedLabel: label,
-        openedAll: quantity === 'all',
+        openedAll: isBulk,
         busy: false,
       })
     } else {

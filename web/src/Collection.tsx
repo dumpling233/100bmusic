@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
+  ArrowDownWideNarrow,
   Search,
   Star,
   X,
@@ -23,11 +24,21 @@ import type { Recording, Owned } from './library'
 import { colors } from './packInfo'
 import { packs } from './themes'
 import { getCatalogMeta } from './catalogIndex'
-import { countGalleryTiers, effectiveTier, indexGallery, orderGallery, searchGallery } from './galleryIndex'
+import {
+  countGalleryTiers,
+  effectiveTier,
+  indexGallery,
+  orderGallery,
+  searchGallery,
+  sortGallery,
+  type GallerySort,
+} from './galleryIndex'
 import { RecordingRows, useSearchColumns } from './RecordingData'
 import { recordingIndex, useSession, like, likeMelody, wish } from './session'
 import { Melodies } from './Melodies'
 import { rarities, type Melody } from './game'
+import type { Facets } from './topics'
+import { useSearchShortcut } from './useSearchShortcut'
 import './gallery.css'
 
 type ShowDetails = (r: Recording) => void
@@ -54,8 +65,11 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
   const latestOnly = arrivals && !!latest?.size
   const wanted = useMemo(() => new Set(wishes.map((w) => w.recordingId)), [wishes])
   const [grade, setGrade] = useState('')
+  const [sort, setSort] = useState<GallerySort>('default')
   const [page, setPage] = useState(1)
   const range = useRef<HTMLDivElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchInput, !melodiesMode)
   const deferredQuery = useDeferredValue(query)
   const { data: columns, status: searchStatus } = useSearchColumns(!melodiesMode && !!deferredQuery.trim())
   const index = useMemo(() => indexGallery(catalog, columns), [catalog, columns])
@@ -65,10 +79,11 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
     return latestOnly ? rows.filter(({ record }) => latest.has(record.recordingId)) : rows
   }, [gallery, deferredQuery, theme, filter, latest, latestOnly])
   const tierCounts = useMemo(() => countGalleryTiers(baseRows), [baseRows])
-  const results = useMemo(
+  const filteredResults = useMemo(
     () => (grade ? baseRows.filter(({ record, item }) => effectiveTier(record, item) === grade) : baseRows),
     [baseRows, grade],
   )
+  const results = useMemo(() => sortGallery(filteredResults, sort), [filteredResults, sort])
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(1, pages))
   const start = (current - 1) * pageSize
@@ -82,6 +97,16 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
 
   function search(value: string) {
     setQuery(value)
+    setPage(1)
+  }
+
+  const hasFilters = !!query.trim() || filter !== 0 || theme !== 0 || grade !== '' || sort !== 'default'
+  function resetAllFilters() {
+    setQuery('')
+    setFilter(0)
+    setTheme(0)
+    setGrade('')
+    setSort('default')
     setPage(1)
   }
 
@@ -100,11 +125,15 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
           <div className="search-input">
             <Search size={19} />
             <input
+              ref={searchInput}
               type="search"
               placeholder="搜索歌曲、歌手或专辑"
               aria-label="搜索歌曲、歌手或专辑"
               value={query}
               onChange={(e) => search(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') e.currentTarget.blur()
+              }}
             />
             {query && (
               <button onClick={() => search('')} aria-label="清空搜索">
@@ -182,6 +211,23 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                   setPage(1)
                 }}
               />
+              <CosmicSelect
+                ariaLabel="排序方式"
+                icon={<ArrowDownWideNarrow size={15} />}
+                value={sort}
+                menuAlign="right"
+                options={[
+                  { value: 'default', label: '默认排序' },
+                  { value: 'rarity', label: '稀有度从高到低' },
+                  { value: 'popularity', label: '热度从高到低' },
+                  { value: 'year-desc', label: '年份由新到旧' },
+                  { value: 'year-asc', label: '年份由旧到新' },
+                ]}
+                onChange={(v) => {
+                  setSort(v as GallerySort)
+                  setPage(1)
+                }}
+              />
             </section>
           </div>
           <div className="tier-pills" role="group" aria-label="按稀有度筛选录音">
@@ -216,14 +262,22 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
           {searchStatus ?? (
             <>
               <div className="record-range" ref={range} tabIndex={-1}>
-                <span role="status" aria-atomic="true">
-                  {pages > 1 && (
-                    <b>
-                      {start + 1}–{start + visible.length}
-                    </b>
+                <div className="record-range-meta">
+                  <span role="status" aria-atomic="true">
+                    {pages > 1 && (
+                      <b>
+                        {start + 1}–{start + visible.length}
+                      </b>
+                    )}
+                    共 {results.length} 张录音卡
+                  </span>
+                  {hasFilters && (
+                    <button type="button" className="library-reset-pill" onClick={resetAllFilters}>
+                      <X size={13} aria-hidden="true" />
+                      重置筛选
+                    </button>
                   )}
-                  共 {results.length} 张录音卡
-                </span>
+                </div>
                 {pages > 100 ? (
                   <form
                     className="record-jump-form"
@@ -321,16 +375,8 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                           ? '没有未收集的卡片'
                           : '暂无符合条件的卡片'}
                   </h2>
-                  {query || theme || grade ? (
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        search('')
-                        setTheme(0)
-                        setGrade('')
-                        setFilter(0)
-                      }}
-                    >
+                  {hasFilters ? (
+                    <button className="secondary" onClick={resetAllFilters}>
                       清除筛选
                     </button>
                   ) : (
@@ -370,6 +416,8 @@ export function Details({
   owned,
   show,
   showAlbum,
+  showArtist,
+  showTopic,
   viewWishes,
 }: {
   record: Recording
@@ -378,6 +426,8 @@ export function Details({
   owned: Map<string, Owned>
   show: ShowDetails
   showAlbum: (id: string) => void
+  showArtist?: (artist: string) => void
+  showTopic?: (facets: Facets) => void
   viewWishes?: () => void
 }) {
   const wanted = useSession((s) => s.wishes.some((w) => w.recordingId === record.recordingId))
@@ -419,7 +469,19 @@ export function Details({
               )}
             </div>
             <h2>{record.title}</h2>
-            <p>{record.artist}</p>
+            {showArtist ? (
+              <button
+                type="button"
+                className="detail-artist-link"
+                aria-label={'查看歌手 ' + record.artist + ' 图鉴'}
+                onClick={() => showArtist(record.artist)}
+              >
+                <span>{record.artist}</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            ) : (
+              <p>{record.artist}</p>
+            )}
           </div>
           <dl className="detail-meta">
             <div className="meta-row meta-full">
@@ -442,7 +504,23 @@ export function Details({
               <div className="meta-row">
                 <dt>分类</dt>
                 <dd>
-                  {record.region} · {record.genre}
+                  {showTopic ? (
+                    <button
+                      type="button"
+                      className="detail-topic-link"
+                      aria-label={'查看组合专题 ' + record.region + ' · ' + record.genre}
+                      onClick={() => showTopic({ region: record.region!, genre: record.genre! })}
+                    >
+                      <span>
+                        {record.region} · {record.genre}
+                      </span>
+                      <ChevronRight size={13} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <>
+                      {record.region} · {record.genre}
+                    </>
+                  )}
                 </dd>
               </div>
             )}

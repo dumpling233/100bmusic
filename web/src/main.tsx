@@ -33,6 +33,7 @@ import { useSession, recordingIndex, update, startSession, setSound, likeMelody 
 import { getCatalogMeta } from './catalogIndex'
 import { loadPackArtwork } from './packMesh3d'
 import type { Recording, Theme } from './library'
+import type { Facets } from './topics'
 import { marketClaimableCount, type Melody } from './game'
 import '@fontsource/space-grotesk/latin-500.css'
 import '@fontsource/space-grotesk/latin-700.css'
@@ -73,15 +74,15 @@ function Help() {
       <div>
         <PackageOpen />
         <p>
-          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划顶封。点「打开所有包」会瞬间结算并一次拆完所有库存，卡片入场后逐张自动翻开。
-          点主页右上角的宝箱直接飞入我的卡包。底部「市场」每 5 分钟可领 5 包、2 级开放 15 分钟防重货架、10 级解锁每小时免费黄金包，还可在「卡包兑换」回收或一键全部置换目标卡包。
+          <b>选择卡包</b>在「我的卡包」选中已有的包，轻点大包或横划顶封。持有多种卡包时可点「仅开此类 ×N」单独拆完当前种类，或点「打开所有包」瞬间结算并一次拆完所有库存，卡片入场后逐张自动翻开。
+          点主页右上角的宝箱直接飞入我的卡包。底部「市场」每 5 分钟可领 5 包、2 级开放 15 分钟防重货架、10 级解锁每小时免费黄金包（多项可领时支持一键领取全部），还可在「卡包兑换」回收、按 1/5/全部快捷兑换或一键全部置换目标卡包。
         </p>
       </div>
       <div>
         <BookOpen />
         <p>
           <b>点亮图鉴</b>
-          开包即保存。下方可切换顺序翻开、暂停或全部翻开，返回主页后会在经验条旁播报本次经验与升级宝箱。库存包的 N 卡是可试听的原创旋律，UC
+          开包即保存。下方可切换顺序翻开、暂停或全部翻开（支持 `Space` 切换顺序/暂停与 `→` 翻下一张），批量开包翻完后可在顶部稀有度战果条一键跨页直筛高阶卡；返回主页后会在经验条旁播报本次经验与升级宝箱。库存包的 N 卡是可试听的原创旋律，UC
           及以上按歌曲热度评级匹配真实录音，收齐后仍能收集旋律。「录音专题」每包至多 3 张，只收录未拥有的真实录音。
         </p>
       </div>
@@ -120,7 +121,7 @@ function Help() {
           存档管理」导出备份。
         </p>
       </div>
-      <footer>100B MUSIC　/　V0.15</footer>
+      <footer>100B MUSIC　/　V0.22</footer>
     </div>
   )
 }
@@ -180,6 +181,8 @@ function App() {
   const [roomTab, setRoomTab] = useState<RoomTab>('showcase')
   const [libraryMode, setLibraryMode] = useState(false)
   const [selectedAlbum, setSelectedAlbum] = useState('')
+  const [artistJump, setArtistJump] = useState<{ name: string; seq: number }>({ name: '', seq: 0 })
+  const [topicFacets, setTopicFacets] = useState<Facets>({})
   const [help, setHelp] = useState(false)
   const [detail, setDetail] = useState<Recording | null>(null)
   const [residentRecord, setResidentRecord] = useState<Recording | null>(null)
@@ -238,6 +241,16 @@ function App() {
   function showAlbum(id: string) {
     setSelectedAlbum(id)
     go('albums')
+  }
+  function showArtist(artist: string) {
+    setArtistJump((prev) => ({ name: artist, seq: prev.seq + 1 }))
+    setRoomTab('artists')
+    go('room')
+  }
+  function showTopic(facets: Facets) {
+    setTopicFacets(facets)
+    setRoomTab('topics')
+    go('room')
   }
   function explore(theme: Theme) {
     update({ theme, pack: 'theme' })
@@ -393,6 +406,11 @@ function App() {
               show={(record) => openRecord(record)}
               showMelody={(melody) => openMelody(melody)}
               showAlbum={showAlbum}
+              showArtist={showArtist}
+              initialArtist={artistJump.name}
+              artistJumpSeq={artistJump.seq}
+              topicFacets={topicFacets}
+              onTopicFacetsChange={setTopicFacets}
             />
           </Suspense>
         </div>
@@ -425,6 +443,8 @@ function App() {
               show={(record) => openRecord(record)}
               owned={items}
               showAlbum={showAlbum}
+              showArtist={showArtist}
+              showTopic={showTopic}
               preview={hasBatch}
               viewWishes={() => {
                 setRoomTab('wishes')

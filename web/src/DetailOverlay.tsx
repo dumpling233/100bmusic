@@ -152,6 +152,8 @@ export function DetailOverlay({
   const [metrics, setMetrics] = useState<FlipMetrics | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
+  const prevFocusRef = useRef<HTMLElement | null>(null)
+  const wasOpenRef = useRef(false)
   const closeRef = useRef(close)
   closeRef.current = close
   const hasHeroRef = useRef(hasHero)
@@ -183,6 +185,12 @@ export function DetailOverlay({
   useLayoutEffect(() => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     if (open) {
+      if (!wasOpenRef.current) {
+        wasOpenRef.current = true
+        const activeEl = document.activeElement
+        prevFocusRef.current =
+          activeEl instanceof HTMLElement && activeEl !== document.body ? activeEl : null
+      }
       originRef.current = origin
       if (reduced) {
         setMetrics(null)
@@ -283,7 +291,18 @@ export function DetailOverlay({
   }, [open])
 
   useEffect(() => {
-    if (phase === 'open') closeBtn.current?.focus({ preventScroll: true })
+    if (phase === 'open') {
+      closeBtn.current?.focus({ preventScroll: true })
+      return
+    }
+    if (phase === 'closed' && wasOpenRef.current) {
+      wasOpenRef.current = false
+      const target = prevFocusRef.current
+      prevFocusRef.current = null
+      if (target?.isConnected && !document.querySelector('dialog[open], [data-modal-open="true"]')) {
+        target.focus({ preventScroll: true })
+      }
+    }
   }, [phase])
 
   if (!keepMounted && phase === 'closed') return null

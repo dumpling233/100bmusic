@@ -25,6 +25,11 @@
 .detail-info .record-actions .apple-link:hover {
   border-color: #cab0f9;
 }
+.detail-info .record-actions .add-song[aria-pressed='true'] {
+  color: #b7f2dc;
+  background: #6ee6b818;
+  border-color: #84eac752;
+}
 @media (max-width: 350px) {
   .detail-info .record-actions :is(.heart, .add-song, .apple-link) {
     font-size: 11.5px;
@@ -106,6 +111,16 @@
 .mix-destinations button span {
   flex: 1;
   text-align: left;
+}
+.mix-destinations button.is-added {
+  color: #b7f2dc;
+  background: #6ee6b816;
+  border-color: #84eac74d;
+}
+.mix-destinations button.is-added:hover:enabled {
+  color: #ffc5d3;
+  background: #ff8aa41c;
+  border-color: #ff9cb466;
 }
 .mix-btn.primary {
   background: linear-gradient(110deg, #bea8ff, #f2c3ff);

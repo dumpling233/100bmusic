@@ -130,6 +130,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
     const current = useSession.getState()
     if (!left || busy || current.pack !== kind) return
     if (quantity === 'all' && stockPacks.some((k) => current.game.stock[k] !== game.stock[k])) return
+    if (!themed && typeof quantity === 'number' && current.game.stock[kind] < quantity) return
     startOpening(quantity)
   }
   useEffect(() => {
@@ -359,16 +360,29 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
               每包 {size} 张{!themed && 'tag' in pack ? ' · ' + pack.tag : ''}
             </span>
           </div>
-          <button
-            className="cta open-stock"
-            disabled={busy}
-            onClick={() => open('all')}
-            aria-label={'打开所有包，剩余 ' + totalStock + ' 包'}
-          >
-            <Layers size={18} />
-            {busy ? '正在拆包…' : '打开所有包'}
-            <b>剩余 {totalStock} 包</b>
-          </button>
+          <div className="stock-action-btns">
+            {available.length > 1 && left > 1 && (
+              <button
+                type="button"
+                className="secondary open-kind"
+                disabled={busy}
+                onClick={() => open(left)}
+                aria-label={`仅打开全部 ${left} 包${pack.label}包`}
+              >
+                仅开此类 ×{left}
+              </button>
+            )}
+            <button
+              className="cta open-stock"
+              disabled={busy}
+              onClick={() => open('all')}
+              aria-label={'打开所有包，剩余 ' + totalStock + ' 包'}
+            >
+              <Layers size={18} />
+              {busy ? '正在拆包…' : '打开所有包'}
+              <b>剩余 {totalStock} 包</b>
+            </button>
+          </div>
         </div>
       )}
     </main>

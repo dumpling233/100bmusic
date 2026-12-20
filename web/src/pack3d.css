@@ -33,6 +33,10 @@
   pointer-events: none;
   display: block;
 }
+.pack3d-btn.is-webgl ~ .burst,
+.pack3d-btn.is-webgl ~ .release-wave {
+  display: none;
+}
 .pack3d-btn:not(.is-webgl) .pack3d-gl-host,
 .pack3d-btn:not(.is-webgl) .pack3d-fx {
   display: none;
@@ -173,13 +177,13 @@
   100% { transform: scale(1) rotate(var(--lean, 0deg)); }
 }
 
-/* Full-viewport 3D WebGL Chest-Claim Flight Layer */
+/* Full-viewport 3D WebGL Chest-Claim Flight Layer (matches fixed inset:0 clientWidth without scrollbar shift) */
 .chest-fly-gl-host,
 .chest-fly-canvas {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   display: block;
 }

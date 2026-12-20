@@ -126,6 +126,17 @@
   color: #ffaccc;
   border-color: #ed9fc76b;
 }
+.mel-tools > .mel-reset {
+  background: #b999ff18;
+  border-color: #cbb0ff4f;
+  color: #e6d7ff;
+  font-size: 13px;
+  gap: 5px;
+}
+.mel-tools > .mel-reset:hover {
+  background: #c7a9ff2b;
+  border-color: #dfcaff88;
+}
 .mel-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(186px, 1fr));

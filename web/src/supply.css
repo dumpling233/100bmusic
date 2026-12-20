@@ -45,6 +45,110 @@
 .trophy-page h1 svg {
   color: #ffda9c;
 }
+.trophy-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.trophy-meter {
+  flex: 1;
+  max-width: 180px;
+  height: 5px;
+  border-radius: 999px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.trophy-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #9880ff, #e7b8ff);
+}
+.trophy-ratio {
+  font-style: normal;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: #b7aed4;
+  white-space: nowrap;
+}
+.trophy-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.trophy-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #d5c5ff26;
+  background: #ffffff07;
+  color: #c5bddb;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.trophy-filter-pill b {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.trophy-filter-pill:hover {
+  border-color: #caaeef89;
+  color: #f0e8ff;
+}
+.trophy-filter-pill[aria-pressed='true'] {
+  background: #9f76ff2b;
+  border-color: #be9eff99;
+  color: #ffffff;
+}
+.trophy-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 46px 20px;
+  border-radius: 18px;
+  border: 1px solid #d8ccff20;
+  background: #171429a8;
+  color: var(--sub);
+  text-align: center;
+}
+.trophy-empty button {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.chance-next-cell {
+  min-width: 96px;
+}
+.chance-next-val {
+  display: block;
+}
+.chance-bar {
+  display: block;
+  margin-top: 3px;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: #ffffff14;
+  overflow: hidden;
+}
+.chance-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  opacity: 0.9;
+}
 .supply-toolbar button,
 .supply-receipt button {
   min-height: 40px;
@@ -229,6 +333,47 @@
   padding: 1px 6px;
   border-radius: 999px;
   background: #23163b33;
+}
+.market-claim-all-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1px solid #d5baff45;
+  background: linear-gradient(112deg, #7e5cff26, #281c45b8 68%, #d99dff1f);
+}
+.market-claim-all-bar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: #e9dfff;
+}
+.market-claim-all-bar svg {
+  color: #e6c4ff;
+}
+.market-claim-all-bar b {
+  color: #fff;
+}
+.market-claim-all-btn {
+  height: 36px;
+  min-width: 0;
+  padding: 0 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.market-claim-all-btn:hover:enabled {
+  transform: none;
+  filter: brightness(1.08);
+}
+.market-claim-all-btn:active:enabled {
+  transform: none;
+  filter: brightness(1.15);
 }
 .fixed-supplies {
   display: grid;
@@ -554,12 +699,30 @@
   font-size: 14px;
   color: var(--pack-tint);
 }
+.exchange-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+}
 .exchange-cost {
   display: inline-block;
-  margin-top: 2px;
   font-size: 12px;
   font-weight: 700;
   color: #ffe3ab;
+}
+.exchange-owned-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e4d6ff;
+  background: #b694ff24;
+  border: 1px solid #c9abff40;
 }
 .exchange-item-actions {
   display: flex;
@@ -573,6 +736,12 @@
   font-weight: 700;
   color: #1c1230;
   background: color-mix(in srgb, var(--pack-tint) 84%, #fff);
+  white-space: nowrap;
+}
+.exchange-item-actions button.exchange-mid {
+  color: #e9ddff;
+  background: #9f7dff26;
+  border: 1px solid #c4a8ff52;
 }
 .exchange-item-actions button.exchange-max {
   color: #ffe6b2;

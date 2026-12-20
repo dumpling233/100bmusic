@@ -1,12 +1,24 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
-import { ChevronLeft, ChevronRight, Heart, ListFilter, Music2, Play, Search, Square, X } from 'lucide-react'
+import {
+  ArrowDownWideNarrow,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  ListFilter,
+  Music2,
+  Play,
+  Search,
+  Square,
+  X,
+} from 'lucide-react'
 import { rarities, type Melody, type Rarity } from './game'
-import { describeMelody, playMelody } from './melody'
+import { describeMelody, melodyDuration, playMelody } from './melody'
 import { colors } from './packInfo'
 import { CardFace } from './CardFace'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
 import { SaveTrack } from './PlaylistActions'
+import { useSearchShortcut } from './useSearchShortcut'
 import './melodies.css'
 
 function serial(id: number) {
@@ -152,6 +164,7 @@ export function MelodyDetails({
   onFavorite: () => void
 }) {
   const { title, style, bpm, key } = describeMelody(melody)
+  const duration = melodyDuration(melody)
   return (
     <div className="record-details melody-details">
       <div className="details">
@@ -178,6 +191,10 @@ export function MelodyDetails({
             <div className="meta-row">
               <dt>速度</dt>
               <dd>{bpm} BPM</dd>
+            </div>
+            <div className="meta-row">
+              <dt>时长</dt>
+              <dd>{duration.toFixed(1)} 秒</dd>
             </div>
             <div className="meta-row">
               <dt>编号</dt>
@@ -211,6 +228,8 @@ export function MelodyDetails({
 }
 
 const pageSize = 20
+export type MelodySort = 'default' | 'rarity' | 'bpm-desc' | 'bpm-asc' | 'id'
+
 type Props = {
   melodies: Melody[]
   onFavorite: (id: number) => void
@@ -220,20 +239,38 @@ type Props = {
 export function Melodies({ melodies, onFavorite, onSelect }: Props) {
   const [query, setQuery] = useState('')
   const [grade, setGrade] = useState<Rarity | ''>('')
+  const [sort, setSort] = useState<MelodySort>('default')
   const [liked, setLiked] = useState(false)
   const [page, setPage] = useState(1)
   const toolbar = useRef<HTMLDivElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  useSearchShortcut(searchInput, melodies.length > 0)
   const search = query.trim().toLowerCase()
-  const results = useMemo(
-    () =>
-      melodies.filter((m) => {
-        if ((grade && m.rarity !== grade) || (liked && !m.favorite)) return false
-        if (!search) return true
-        const { title, style } = describeMelody(m)
-        return [title, style, serial(m.id)].some((text) => text.includes(search))
-      }),
-    [melodies, grade, liked, search],
-  )
+  const results = useMemo(() => {
+    const filtered = melodies.filter((m) => {
+      if ((grade && m.rarity !== grade) || (liked && !m.favorite)) return false
+      if (!search) return true
+      const { title, style } = describeMelody(m)
+      return [title, style, serial(m.id)].some((text) => text.includes(search))
+    })
+    if (sort === 'default') return filtered
+    const list = [...filtered]
+    if (sort === 'rarity') {
+      list.sort(
+        (a, b) =>
+          rarities.indexOf(b.rarity) - rarities.indexOf(a.rarity) ||
+          b.collectedAt - a.collectedAt ||
+          b.id - a.id,
+      )
+    } else if (sort === 'bpm-desc') {
+      list.sort((a, b) => describeMelody(b).bpm - describeMelody(a).bpm || b.id - a.id)
+    } else if (sort === 'bpm-asc') {
+      list.sort((a, b) => describeMelody(a).bpm - describeMelody(b).bpm || a.id - b.id)
+    } else if (sort === 'id') {
+      list.sort((a, b) => a.id - b.id)
+    }
+    return list
+  }, [melodies, grade, liked, search, sort])
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, pages)
   const visible = results.slice((current - 1) * pageSize, current * pageSize)
@@ -241,10 +278,12 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
     setPage(value)
     toolbar.current?.scrollIntoView?.({ block: 'start' })
   }
+  const hasFilters = !!query.trim() || grade !== '' || sort !== 'default' || liked
   function clear() {
     setQuery('')
     setLiked(false)
     setGrade('')
+    setSort('default')
     setPage(1)
   }
   if (!melodies.length) {
@@ -261,6 +300,7 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
         <label>
           <Search size={18} />
           <input
+            ref={searchInput}
             type="search"
             placeholder="搜索旋律、音色或编号"
             aria-label="搜索旋律、音色或编号"
@@ -268,6 +308,9 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
             onChange={(e) => {
               setQuery(e.target.value)
               setPage(1)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.blur()
             }}
           />
           {query && (
@@ -295,6 +338,22 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
             setPage(1)
           }}
         />
+        <CosmicSelect
+          ariaLabel="旋律排序方式"
+          icon={<ArrowDownWideNarrow size={15} />}
+          value={sort}
+          options={[
+            { value: 'default', label: '默认排序' },
+            { value: 'rarity', label: '稀有度从高到低' },
+            { value: 'bpm-desc', label: 'BPM 由快到慢' },
+            { value: 'bpm-asc', label: 'BPM 由慢到快' },
+            { value: 'id', label: '编号由小到大' },
+          ]}
+          onChange={(v) => {
+            setSort(v as MelodySort)
+            setPage(1)
+          }}
+        />
         <button
           type="button"
           aria-pressed={liked}
@@ -306,45 +365,51 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
           <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
           喜欢
         </button>
+        {hasFilters && (
+          <button type="button" className="mel-reset" onClick={clear}>
+            <X size={14} aria-hidden="true" />
+            重置筛选
+          </button>
+        )}
         <span role="status">{results.length} 张</span>
       </div>
       {visible.length ? (
         <div className="mel-grid">
-          {visible.map((m) => (
-            <article key={m.id}>
-              {onSelect ? (
-                <button
-                  type="button"
-                  className="mel-card-btn"
-                  aria-label={'查看 ' + describeMelody(m).title + ' ' + serial(m.id)}
-                  onClick={(e) => {
-                    captureDetailOrigin(e.currentTarget)
-                    onSelect(m)
-                  }}
-                >
+          {visible.map((m) => {
+            const { title } = describeMelody(m)
+            const code = serial(m.id)
+            return (
+              <article key={m.id}>
+                {onSelect ? (
+                  <button
+                    type="button"
+                    className="mel-card-btn"
+                    aria-label={'查看 ' + title + ' ' + code}
+                    onClick={(e) => {
+                      captureDetailOrigin(e.currentTarget)
+                      onSelect(m)
+                    }}
+                  >
+                    <MelodyCard melody={m} />
+                  </button>
+                ) : (
                   <MelodyCard melody={m} />
-                </button>
-              ) : (
-                <MelodyCard melody={m} />
-              )}
-              <div className="mel-actions">
-                <PlayMelody melody={m} />
-                <SaveTrack
-                  item={{ seed: m.seed }}
-                  title={describeMelody(m).title + ' ' + serial(m.id)}
-                  compact
-                />
-                <button
-                  onClick={() => onFavorite(m.id)}
-                  className="mel-love"
-                  aria-pressed={m.favorite}
-                  aria-label={'喜欢 ' + describeMelody(m).title + ' ' + serial(m.id)}
-                >
-                  <Heart size={17} fill={m.favorite ? 'currentColor' : 'none'} />
-                </button>
-              </div>
-            </article>
-          ))}
+                )}
+                <div className="mel-actions">
+                  <PlayMelody melody={m} />
+                  <SaveTrack item={{ seed: m.seed }} title={title + ' ' + code} compact />
+                  <button
+                    onClick={() => onFavorite(m.id)}
+                    className="mel-love"
+                    aria-pressed={m.favorite}
+                    aria-label={'喜欢 ' + title + ' ' + code}
+                  >
+                    <Heart size={17} fill={m.favorite ? 'currentColor' : 'none'} />
+                  </button>
+                </div>
+              </article>
+            )
+          })}
         </div>
       ) : (
         <div className="mel-empty">

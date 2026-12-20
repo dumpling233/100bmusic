@@ -24,6 +24,19 @@ export type ArtistIndex<T extends RecordingIndex = RecordingIndex> = {
   list: ArtistGroup<T>[]
 }
 
+export type FacetCounts = {
+  genre: [string, number][]
+  region: [string, number][]
+  decade: [string, number][]
+}
+
+export type TopicCombo = {
+  region: string
+  genre: string
+  decade: number
+  ids: string[]
+}
+
 export type CatalogMeta<T extends RecordingIndex = RecordingIndex> = {
   byId: Map<string, T>
   positionById: Map<string, number>
@@ -37,6 +50,8 @@ export type CatalogMeta<T extends RecordingIndex = RecordingIndex> = {
   packBuckets: (pack: Pack, albums: readonly Album[]) => PackBucketSplit<T>
   bySongId: () => Map<string, T[]>
   artistGroups: () => ArtistIndex<T>
+  baseFacets: () => FacetCounts
+  topicCombos: () => TopicCombo[]
 }
 
 const tierLookup = new Map<string, number>(rarities.map((r, i) => [r, i]))
@@ -154,6 +169,8 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
   const albumKeyCache = new WeakMap<readonly Album[], { key: string; targets: Set<string> }>()
   let songMap: Map<string, T[]> | undefined
   let artists: ArtistIndex<T> | undefined
+  let cachedFacets: FacetCounts | undefined
+  let cachedCombos: TopicCombo[] | undefined
 
   function getAlbumInfo(albums: readonly Album[]) {
     let info = albumKeyCache.get(albums)
@@ -288,6 +305,42 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
     return artists
   }
 
+  function baseFacets(): FacetCounts {
+    if (cachedFacets) return cachedFacets
+    const genreMap = new Map<string, number>()
+    const regionMap = new Map<string, number>()
+    const decadeMap = new Map<string, number>()
+    for (let i = 0; i < len; i++) {
+      const r = catalog[i]
+      if (r.genre !== undefined) genreMap.set(r.genre, (genreMap.get(r.genre) ?? 0) + 1)
+      if (r.region !== undefined) regionMap.set(r.region, (regionMap.get(r.region) ?? 0) + 1)
+      const decKey = String(Math.floor(r.year / 10) * 10)
+      decadeMap.set(decKey, (decadeMap.get(decKey) ?? 0) + 1)
+    }
+    cachedFacets = {
+      genre: [...genreMap].sort(([a], [b]) => a.localeCompare(b, 'zh-CN')),
+      region: [...regionMap].sort(([a], [b]) => a.localeCompare(b, 'zh-CN')),
+      decade: [...decadeMap].sort(([a], [b]) => Number(b) - Number(a)),
+    }
+    return cachedFacets
+  }
+
+  function topicCombos(): TopicCombo[] {
+    if (cachedCombos) return cachedCombos
+    const byKey = new Map<string, TopicCombo>()
+    for (let i = 0; i < len; i++) {
+      const r = catalog[i]
+      if (!r.region || !r.genre) continue
+      const decade = Math.floor(r.year / 10) * 10
+      const key = r.region + '\0' + r.genre + '\0' + decade
+      const hit = byKey.get(key)
+      if (hit) hit.ids.push(r.recordingId)
+      else byKey.set(key, { region: r.region, genre: r.genre, decade, ids: [r.recordingId] })
+    }
+    cachedCombos = [...byKey.values()]
+    return cachedCombos
+  }
+
   const meta: CatalogMeta<T> = {
     byId,
     positionById,
@@ -301,6 +354,8 @@ export function getCatalogMeta<T extends RecordingIndex>(catalog: readonly T[]):
     packBuckets,
     bySongId,
     artistGroups,
+    baseFacets,
+    topicCombos,
   }
   cache.set(catalog, meta as CatalogMeta)
   return meta

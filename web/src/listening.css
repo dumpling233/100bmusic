@@ -288,6 +288,46 @@ dialog[open]::backdrop {
   font-size: 14px;
   margin: 0;
 }
+.record-details .detail-artist-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 1px 0 0 -6px;
+  padding: 2px 7px 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  max-width: calc(100% + 6px);
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.record-details .detail-artist-link span {
+  overflow-wrap: anywhere;
+}
+.record-details .detail-artist-link svg {
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease;
+}
+.record-details .detail-artist-link:hover {
+  color: #f3ebff;
+  background: #ffffff10;
+  border-color: #d6bcff2e;
+}
+.record-details .detail-artist-link:hover svg {
+  opacity: 1;
+  transform: translateX(2px);
+}
 .record-details .detail-meta {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -316,6 +356,40 @@ dialog[open]::backdrop {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.record-details .detail-topic-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -2px 0 -2px -5px;
+  padding: 2px 6px 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #dfceff;
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.record-details .detail-topic-link svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease;
+}
+.record-details .detail-topic-link:hover {
+  color: #ffffff;
+  background: #ffffff12;
+  border-color: #d6bcff36;
+}
+.record-details .detail-topic-link:hover svg {
+  opacity: 1;
+  transform: translateX(2px);
 }
 .record-details .versions {
   margin-bottom: 8px;

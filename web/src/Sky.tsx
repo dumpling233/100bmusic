@@ -45,7 +45,7 @@ function observeSky(sky: HTMLDivElement) {
   // 持续动效交给 CSS。只有鼠标移动时才为两层视差安排一次更新。
   function move(e: PointerEvent) {
     if (e.pointerType !== 'mouse' || !visible || document.hidden || motion?.matches) return
-    if (e.target instanceof Element && e.target.closest('dialog')) return
+    if (e.target instanceof Element && e.target.closest('dialog, [data-modal-open="true"]')) return
     x = (0.5 - e.clientX / window.innerWidth) * 20
     y = (0.5 - e.clientY / window.innerHeight) * 14
     frame ??= requestAnimationFrame(() => {

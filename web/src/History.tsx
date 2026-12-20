@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChartNoAxesColumn, ChevronRight, Clock3, ListFilter } from 'lucide-react'
+import { ChartNoAxesColumn, ChevronDown, ChevronRight, Clock3, ListFilter } from 'lucide-react'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
 import { getCatalogMeta } from './catalogIndex'
-import { rarities, type Game, type Rarity } from './game'
+import { rarities, type Game, type Melody, type Rarity } from './game'
 import type { Recording } from './library'
 import { describeMelody, stopMelody } from './melody'
 import { PlayMelody } from './Melodies'
@@ -14,6 +14,8 @@ import { recordingIndex, useSession } from './session'
 import './history.css'
 
 const pageSize = 8
+const batchPreviewLimit = 8
+const batchCollapseThreshold = 10
 const timeFormat = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'short',
   timeStyle: 'medium',
@@ -63,13 +65,20 @@ function Distribution({ game }: { game: Game }) {
   )
 }
 
-export function History({ show }: { show: (record: Recording) => void }) {
+export function History({
+  show,
+  showMelody,
+}: {
+  show: (record: Recording) => void
+  showMelody?: (melody: Melody) => void
+}) {
   const catalog = useSession(recordingIndex)
   const history = useSession((s) => s.history)
   const melodies = useSession((s) => s.melodies)
   const game = useSession((s) => s.game)
   const [grade, setGrade] = useState<Rarity | ''>('')
   const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const toolbar = useRef<HTMLDivElement>(null)
 
   const tunes = useMemo(() => new Map(melodies.map((m) => [m.seed, m])), [melodies])
@@ -89,7 +98,14 @@ export function History({ show }: { show: (record: Recording) => void }) {
     const seen = new Set<string>()
     const list = []
     for (const log of visible) {
-      for (const card of log.cards) {
+      const autoExpand =
+        !!grade && log.cards.slice(batchPreviewLimit).some((card) => card.rarity === grade)
+      const limit =
+        log.cards.length > batchCollapseThreshold && !expanded[log.id] && !autoExpand
+          ? batchPreviewLimit
+          : log.cards.length
+      for (let i = 0; i < limit; i++) {
+        const card = log.cards[i]
         if (!('recordingId' in card) || seen.has(card.recordingId)) continue
         seen.add(card.recordingId)
         const entry = byId.get(card.recordingId)
@@ -97,7 +113,7 @@ export function History({ show }: { show: (record: Recording) => void }) {
       }
     }
     return list
-  }, [catalog, visible])
+  }, [catalog, visible, expanded, grade])
   const { records: rows, status } = useRecordings(neededEntries)
   const records = useMemo(() => new Map(rows.map((r) => [r.recordingId, r])), [rows])
 
@@ -140,57 +156,99 @@ export function History({ show }: { show: (record: Recording) => void }) {
           </div>
         )}
         {status ??
-          visible.map((log) => (
-            <article className="history-batch" key={log.id}>
-              <div className="history-meta">
-                <h3>
-                  {log.label}
-                  {log.quantity > 1 && ' × ' + log.quantity}
-                </h3>
-                <time>{timeFormat.format(log.openedAt)}</time>
-                <b>+{log.xp} XP</b>
-              </div>
-              <ul>
-                {log.cards.map((card, i) => {
-                  const record = 'recordingId' in card && records.get(card.recordingId)
-                  const melody = 'seed' in card && tunes.get(card.seed)
-                  return (
-                    <li key={i}>
-                      <b style={{ color: colors[card.rarity] }}>{card.rarity}</b>
-                      {record ? (
-                        <button
-                          className="history-track"
-                          onClick={(e) => {
-                            stopMelody()
-                            captureDetailOrigin(e.currentTarget)
-                            show(record)
-                          }}
-                        >
-                          <span>
-                            <strong>{record.title}</strong>
-                            <small>
-                              {record.artist} · {record.version}
-                            </small>
-                          </span>
-                          <ChevronRight size={17} />
-                        </button>
-                      ) : melody ? (
-                        <>
-                          <span>
-                            <strong>{describeMelody(melody).title}</strong>
-                            <small>原创旋律 #{String(melody.id).padStart(5, '0')}</small>
-                          </span>
-                          <PlayMelody melody={melody} />
-                        </>
-                      ) : (
-                        <small>{'recordingId' in card ? '录音已下架' : '未找到旋律'}</small>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </article>
-          ))}
+          visible.map((log) => {
+            const collapsible = log.cards.length > batchCollapseThreshold
+            const autoExpand =
+              !!grade && log.cards.slice(batchPreviewLimit).some((card) => card.rarity === grade)
+            const isExpanded = !!expanded[log.id] || autoExpand
+            const shownCards = collapsible && !isExpanded ? log.cards.slice(0, batchPreviewLimit) : log.cards
+            const hiddenCount = log.cards.length - shownCards.length
+            return (
+              <article className="history-batch" key={log.id}>
+                <div className="history-meta">
+                  <h3>
+                    {log.label}
+                    {log.quantity > 1 && ' × ' + log.quantity}
+                  </h3>
+                  {log.cards.length > 1 && <span className="history-card-count">{log.cards.length} 张</span>}
+                  <time>{timeFormat.format(log.openedAt)}</time>
+                  <b>+{log.xp} XP</b>
+                </div>
+                <ul>
+                  {shownCards.map((card, i) => {
+                    const record = 'recordingId' in card && records.get(card.recordingId)
+                    const melody = 'seed' in card && tunes.get(card.seed)
+                    return (
+                      <li key={i}>
+                        <b style={{ color: colors[card.rarity] }}>{card.rarity}</b>
+                        {record ? (
+                          <button
+                            className="history-track"
+                            onClick={(e) => {
+                              stopMelody()
+                              captureDetailOrigin(e.currentTarget)
+                              show(record)
+                            }}
+                          >
+                            <span>
+                              <strong>{record.title}</strong>
+                              <small>
+                                {record.artist} · {record.version}
+                              </small>
+                            </span>
+                            <ChevronRight size={17} />
+                          </button>
+                        ) : melody ? (
+                          <>
+                            {showMelody ? (
+                              <button
+                                type="button"
+                                className="history-melody"
+                                onClick={(e) => {
+                                  stopMelody()
+                                  captureDetailOrigin(e.currentTarget)
+                                  showMelody(melody)
+                                }}
+                              >
+                                <span>
+                                  <strong>{describeMelody(melody).title}</strong>
+                                  <small>原创旋律 #{String(melody.id).padStart(5, '0')}</small>
+                                </span>
+                              </button>
+                            ) : (
+                              <span>
+                                <strong>{describeMelody(melody).title}</strong>
+                                <small>原创旋律 #{String(melody.id).padStart(5, '0')}</small>
+                              </span>
+                            )}
+                            <PlayMelody melody={melody} />
+                          </>
+                        ) : (
+                          <small>{'recordingId' in card ? '录音已下架' : '未找到旋律'}</small>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {collapsible && (
+                  <button
+                    type="button"
+                    className={'history-expand-btn' + (isExpanded ? ' is-open' : '')}
+                    aria-expanded={isExpanded}
+                    onClick={() =>
+                      setExpanded((prev) => ({
+                        ...prev,
+                        [log.id]: !prev[log.id],
+                      }))
+                    }
+                  >
+                    {isExpanded ? '收起部分卡片' : `展开其余 ${hiddenCount} 张`}
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                )}
+              </article>
+            )
+          })}
         {pages > 1 && (
           <div className="record-pages" role="group" aria-label="开包记录分页">
             <button disabled={current === 1} onClick={() => changePage(current - 1)}>

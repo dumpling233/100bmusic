@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ListPlus, Plus } from 'lucide-react'
-import { addPlaylistItems, createPlaylist, deletePlaylist, renamePlaylist } from './library'
+import { addPlaylistItems, createPlaylist, deletePlaylist, removePlaylistItem, renamePlaylist } from './library'
 import { itemKey, PLAYLIST_NAME_LIMIT, type Playlist, type PlaylistItem } from './playlist'
 import { useSession } from './session'
 import { Modal } from './Modal'
@@ -75,11 +75,18 @@ export function PlaylistDialog({ list, remove, track, close, saved }: EditProps)
                   return (
                     <button
                       key={dest.id}
-                      disabled={added || pending}
+                      type="button"
+                      className={added ? 'is-added' : undefined}
+                      aria-pressed={added}
+                      disabled={pending}
                       onClick={() =>
                         write(async () => {
-                          await addPlaylistItems(dest.id, [track.item])
-                          saved(dest.id)
+                          if (added) {
+                            await removePlaylistItem(dest.id, track.item)
+                          } else {
+                            await addPlaylistItems(dest.id, [track.item])
+                            saved(dest.id)
+                          }
                         })
                       }
                     >
@@ -148,16 +155,18 @@ export function SaveTrack({
   compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [lastId, setLastId] = useState('')
-  const added = useSession(
-    (s) =>
-      !!lastId && s.playlists.find((l) => l.id === lastId)?.items.some((i) => itemKey(i) === itemKey(item)),
+  const key = itemKey(item)
+  const count = useSession((s) =>
+    s.playlists.reduce((n, l) => n + (l.items.some((i) => itemKey(i) === key) ? 1 : 0), 0),
   )
-  const label = added ? '已加入歌单' : '加入歌单'
+  const added = count > 0
+  const label = count > 1 ? `已入 ${count} 个歌单` : added ? '已加入歌单' : '加入歌单'
   return (
     <>
       <button
+        type="button"
         className={compact ? 'add-to-mix' : 'secondary add-song'}
+        aria-pressed={added}
         aria-label={label + ' ' + title}
         title={label}
         onClick={() => setOpen(true)}
@@ -170,9 +179,8 @@ export function SaveTrack({
           <PlaylistDialog
             track={{ item, title }}
             close={() => setOpen(false)}
-            saved={(id) => {
+            saved={() => {
               setOpen(false)
-              setLastId(id)
             }}
           />,
           document.body,

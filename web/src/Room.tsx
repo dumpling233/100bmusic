@@ -18,6 +18,7 @@ import { openPack, useSession } from './session'
 import { chime } from './sound'
 import type { Recording } from './library'
 import type { Melody } from './game'
+import type { Facets } from './topics'
 import './room.css'
 
 const tabs = [
@@ -38,12 +39,22 @@ export function Room({
   show,
   showMelody,
   showAlbum,
+  showArtist,
+  initialArtist,
+  artistJumpSeq,
+  topicFacets,
+  onTopicFacetsChange,
 }: {
   tab: RoomTab
   select: (tab: RoomTab) => void
   show: (record: Recording) => void
   showMelody?: (melody: Melody) => void
   showAlbum: (id: string) => void
+  showArtist?: (artist: string) => void
+  initialArtist?: string
+  artistJumpSeq?: number
+  topicFacets?: Facets
+  onTopicFacetsChange?: (next: Facets) => void
 }) {
   const busy = useSession((s) => s.busy)
   const sound = useSession((s) => s.sound)
@@ -67,17 +78,23 @@ export function Room({
         </div>
       </div>
       {tab === 'showcase' ? (
-        <Showcase show={show} showMelody={showMelody} showAlbum={showAlbum} />
+        <Showcase show={show} showMelody={showMelody} showAlbum={showAlbum} showArtist={showArtist} />
       ) : tab === 'playlists' ? (
-        <Playlists />
+        <Playlists show={show} showMelody={showMelody} />
       ) : tab === 'topics' ? (
-        <Topics show={show} target={target} />
+        <Topics show={show} target={target} facets={topicFacets} onFacetsChange={onTopicFacetsChange} />
       ) : tab === 'backup' ? (
         <SaveManager />
       ) : tab === 'history' ? (
-        <History show={show} />
+        <History show={show} showMelody={showMelody} />
       ) : (
-        <Artists mode={tab} show={show} target={target} />
+        <Artists
+          mode={tab}
+          show={show}
+          target={target}
+          initialArtist={initialArtist}
+          artistJumpSeq={artistJumpSeq}
+        />
       )}
     </main>
   )

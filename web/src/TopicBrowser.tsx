@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRightCircle,
   CalendarDays,
@@ -19,7 +19,7 @@ import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
 import type { Target } from './profile'
 import { recordingIndex, useSession } from './session'
-import { countUniqueSongs } from './catalogIndex'
+import { countUniqueSongs, getCatalogMeta } from './catalogIndex'
 import { decadeOf, matchesTopic, topicLabel, type Facets } from './topics'
 import './topics.css'
 
@@ -30,8 +30,11 @@ const dimensions = [
 ] as const
 const pageSize = 16
 
-// 单遍扫描同时计算三列在另外两项条件下的计数，保留零命中的选项，便于了解曲库覆盖范围。
+// 单遍扫描同时计算三列在另外两项条件下的计数；空筛选直接复用 WeakMap 缓存免扫描全库。
 function allFacetOptions(catalog: RecordingIndex[], facets: Facets) {
+  if (facets.genre === undefined && facets.region === undefined && facets.decade === undefined) {
+    return getCatalogMeta(catalog).baseFacets()
+  }
   const genreMap = new Map<string, number>()
   const regionMap = new Map<string, number>()
   const decadeMap = new Map<string, number>()
@@ -60,18 +63,21 @@ function allFacetOptions(catalog: RecordingIndex[], facets: Facets) {
   }
 }
 
-// 推荐只取仍可收集的完整组合。在同一份曲库和进度下，按首次出现顺序循环。
+// 推荐只取仍可收集的完整组合。复用缓存的组合列表，每个组合命中首条未拥有录音即返回，避免每次收藏变更全库扫描。
 function buildRecommendations(catalog: RecordingIndex[], seen: Set<string>) {
-  const picks = new Map<string, Facets>()
-  for (let i = 0; i < catalog.length; i++) {
-    const record = catalog[i]
-    const { region, genre, recordingId } = record
-    if (!region || !genre || seen.has(recordingId)) continue
-    const decade = decadeOf(record)
-    const key = region + '\0' + genre + '\0' + decade
-    if (!picks.has(key)) picks.set(key, { region, genre, decade })
+  const combos = getCatalogMeta(catalog).topicCombos()
+  const picks: Facets[] = []
+  for (let i = 0; i < combos.length; i++) {
+    const combo = combos[i]
+    const ids = combo.ids
+    for (let j = 0; j < ids.length; j++) {
+      if (!seen.has(ids[j])) {
+        picks.push({ region: combo.region, genre: combo.genre, decade: combo.decade })
+        break
+      }
+    }
   }
-  return [...picks.values()]
+  return picks
 }
 
 function nextRecommendation(choices: Facets[], facets: Facets) {
@@ -85,17 +91,26 @@ function nextRecommendation(choices: Facets[], facets: Facets) {
 export function Topics({
   show,
   target,
+  facets: controlledFacets,
+  onFacetsChange,
 }: {
   show: (record: Recording) => void
   target: (value: Target) => void
+  facets?: Facets
+  onFacetsChange?: (next: Facets) => void
 }) {
   const catalog = useSession(recordingIndex)
   const owned = useSession((s) => s.owned)
   const busy = useSession((s) => s.busy)
-  const [facets, setFacets] = useState<Facets>({})
+  const [localFacets, setLocalFacets] = useState<Facets>(() => controlledFacets ?? {})
+  const facets = controlledFacets ?? localFacets
   const [missing, setMissing] = useState(false)
   const [page, setPage] = useState(1)
   const listHead = useRef<HTMLDivElement>(null)
+  const facetsKey = `${facets.genre ?? ''}\0${facets.region ?? ''}\0${facets.decade ?? ''}`
+  useEffect(() => {
+    setPage(1)
+  }, [facetsKey])
   const seen = useMemo(() => new Set(owned?.map((r) => r.recordingId)), [owned])
   const selected = Object.keys(facets).length > 0
   const facetOptions = useMemo(() => allFacetOptions(catalog, facets), [catalog, facets])
@@ -116,7 +131,8 @@ export function Topics({
   const complete = all.length > 0 && !left.length
 
   function choose(value: Facets) {
-    setFacets(value)
+    if (onFacetsChange) onFacetsChange(value)
+    else setLocalFacets(value)
     setPage(1)
   }
   function change(field: keyof Facets, value: string) {

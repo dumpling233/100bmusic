@@ -96,9 +96,32 @@ dialog:has(.queue-player) {
 .queue-player .recording-data {
   margin-block: 18px;
 }
+.queue-melody-progress {
+  margin-top: 14px;
+}
+.queue-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #ffffff18;
+  overflow: hidden;
+}
+.queue-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #a792ff, #f0b5ff);
+  box-shadow: 0 0 10px #c79cff66;
+}
+.queue-progress-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: #b7a9d6;
+}
 .queue-status {
   text-align: center;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 .queue-next {
   border-top: 1px solid #ffffff1c;
@@ -115,6 +138,103 @@ dialog:has(.queue-player) {
   color: #eee6ff;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.queue-list-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid #d7c3ff36;
+  background: #ffffff0a;
+  color: #e4d9ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.queue-list-toggle svg {
+  transition: transform 160ms ease;
+}
+.queue-list-toggle.is-open svg {
+  transform: rotate(180deg);
+}
+.queue-list-toggle:hover {
+  background: #c7abff1e;
+  border-color: #d7c3ff80;
+}
+.queue-drawer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff1c;
+  max-height: 210px;
+  overflow-y: auto;
+  display: grid;
+  gap: 5px;
+  list-style: none;
+}
+.queue-drawer-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #ffffff06;
+  color: #d4cce8;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease;
+}
+.queue-drawer-item:hover {
+  background: #c7abff18;
+  color: #ffffff;
+}
+.queue-drawer-item.is-active {
+  background: #a580ff29;
+  border-color: #cca8ff66;
+  color: #ffffff;
+}
+.queue-drawer-idx {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #b7a9d6;
+  min-width: 20px;
+}
+.queue-drawer-item.is-active .queue-drawer-idx {
+  color: #e6d1ff;
+}
+.queue-drawer-item svg {
+  flex-shrink: 0;
+  color: var(--lilac);
+}
+.queue-drawer-text {
+  min-width: 0;
+  flex: 1;
+}
+.queue-drawer-text strong,
+.queue-drawer-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-drawer-text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.queue-drawer-text small {
+  font-size: 11.5px;
+  color: var(--sub);
 }
 @media (max-width: 480px) {
   .queue-player {

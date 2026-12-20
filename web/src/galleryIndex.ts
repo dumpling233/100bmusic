@@ -157,6 +157,52 @@ export function searchGallery(
 }
 
 const tierSet = new Set<string>(rarities)
+const tierRank: Record<Rarity, number> = {
+  N: 0,
+  UC: 1,
+  R: 2,
+  SR: 3,
+  SSR: 4,
+  UR: 5,
+  SP: 6,
+  SSP: 7,
+  SEC: 8,
+}
+
+export type GallerySort = 'default' | 'rarity' | 'popularity' | 'year-desc' | 'year-asc'
+
+export function sortGallery(
+  rows: ReturnType<typeof orderGallery>['rows'],
+  sort: GallerySort,
+): ReturnType<typeof orderGallery>['rows'] {
+  if (sort === 'default' || rows.length < 2) return rows
+  const copy = rows.slice()
+  const rankOf = (row: (typeof rows)[number]) => {
+    const t = effectiveTier(row.record, row.item)
+    return t && tierSet.has(t) ? tierRank[t] : -1
+  }
+  const popOf = (row: (typeof rows)[number]) => row.record.popularity ?? -1
+  if (sort === 'rarity') {
+    copy.sort(
+      (a, b) =>
+        rankOf(b) - rankOf(a) ||
+        popOf(b) - popOf(a) ||
+        (b.item?.collectedAt ?? 0) - (a.item?.collectedAt ?? 0),
+    )
+  } else if (sort === 'popularity') {
+    copy.sort(
+      (a, b) =>
+        popOf(b) - popOf(a) ||
+        rankOf(b) - rankOf(a) ||
+        (b.item?.collectedAt ?? 0) - (a.item?.collectedAt ?? 0),
+    )
+  } else if (sort === 'year-desc') {
+    copy.sort((a, b) => b.record.year - a.record.year || popOf(b) - popOf(a))
+  } else if (sort === 'year-asc') {
+    copy.sort((a, b) => a.record.year - b.record.year || popOf(b) - popOf(a))
+  }
+  return copy
+}
 
 export function countGalleryTiers(
   rows: ReturnType<typeof orderGallery>['rows'],

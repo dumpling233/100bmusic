@@ -30,6 +30,9 @@ function subscribeOnline(refresh: () => void) {
 
 function AlbumPlayer({ album, path }: { album: Album; path: string }) {
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine !== false)
+  const [loadedSrc, setLoadedSrc] = useState('')
+  const src = 'https://embed.music.apple.com/' + path + '?theme=dark'
+  const loading = online && loadedSrc !== src
   return (
     <div className="album-preview">
       <div className="album-preview-heading">
@@ -39,12 +42,20 @@ function AlbumPlayer({ album, path }: { album: Album; path: string }) {
         </p>
       </div>
       {online ? (
-        <iframe
-          src={'https://embed.music.apple.com/' + path + '?theme=dark'}
-          title={'Apple Music 专辑试听 · ' + album.title}
-          allow="autoplay; encrypted-media"
-          referrerPolicy="strict-origin-when-cross-origin"
-        />
+        <div className={'album-preview-frame' + (loading ? ' is-loading' : '')}>
+          <iframe
+            src={src}
+            title={'Apple Music 专辑试听 · ' + album.title}
+            allow="autoplay; encrypted-media"
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => setLoadedSrc(src)}
+          />
+          {loading && (
+            <div className="music-loading" aria-hidden="true">
+              <span>正在连接 Apple Music…</span>
+            </div>
+          )}
+        </div>
       ) : (
         <p role="status">当前离线，联网后可查看封面和试听。</p>
       )}

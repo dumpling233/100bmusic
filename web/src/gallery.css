@@ -25,6 +25,26 @@
 }
 .collection .collection-bar {
   margin-bottom: 12px;
+  gap: 12px;
+}
+.collection .library-selects {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.collection .library-selects .ui-select-trigger {
+  height: 38px;
+  padding: 0 11px 0 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  color: #e4ddfb;
+  background: rgba(36, 31, 58, 0.72);
+  border-color: rgba(212, 198, 255, 0.22);
+}
+.collection .library-selects .ui-select-trigger:hover {
+  background: rgba(50, 42, 82, 0.88);
+  border-color: rgba(204, 182, 255, 0.52);
 }
 .record-range,
 .record-pages,
@@ -53,6 +73,35 @@
 .record-range b {
   color: #e7deff;
   margin-right: 10px;
+}
+.record-range-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.library-reset-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid #d5bcff38;
+  background: #a580ff18;
+  color: #e6d8ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.library-reset-pill:hover {
+  background: #a580ff2c;
+  border-color: #d5bcff80;
+  color: #ffffff;
 }
 .record-jump {
   color: #d5c5ff;
@@ -129,6 +178,20 @@
 @media (max-width: 760px) {
   .collection .collection-bar {
     margin-bottom: 6px;
+  }
+  .collection .library-selects {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .collection .library-selects .ui-select {
+    width: 100%;
+  }
+  .collection .library-selects .ui-select-trigger {
+    width: 100%;
+    height: 36px;
+    font-size: 13px;
   }
   .record-range {
     font-size: 13px;
