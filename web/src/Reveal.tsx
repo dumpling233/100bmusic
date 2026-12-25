@@ -116,10 +116,13 @@ const RevealSlot = memo(function RevealSlot({
       : entry?.artist ?? '录音'
   const canOpen = front && (!!activeRecord || (isMelody && !!liveMelody))
   const canLike = front && (!!activeRecord || !!entry || isMelody)
+  // 翻页或切换筛选时，已经正面朝上的卡不再发牌、翻面或重放特效。
+  const [alreadyRevealed] = useState(front)
 
   return (
     <div
       className="dealt-slot"
+      data-restored={alreadyRevealed || undefined}
       data-charge={charging ? 'true' : undefined}
       style={
         {
@@ -129,7 +132,7 @@ const RevealSlot = memo(function RevealSlot({
         } as CSSProperties
       }
     >
-      <div className="turn" data-front={front} data-instant={instant ? 'true' : undefined}>
+      <div className="turn" data-front={front} data-instant={instant || alreadyRevealed || undefined}>
         <button
           className="back"
           onClick={() => onTurn(id)}
@@ -139,26 +142,25 @@ const RevealSlot = memo(function RevealSlot({
         >
           <CardBack index={id} />
         </button>
-        <div
-          className={'face' + (canOpen ? ' face-clickable' : '')}
-          aria-hidden={!front}
-          onClick={
-            canOpen
-              ? (e) => {
-                  if ((e.target as HTMLElement).closest('button')) return
-                  if (activeRecord) onOpenRecord(activeRecord, e.currentTarget)
-                  else if (isMelody && liveMelody) onOpenMelody(liveMelody, e.currentTarget)
-                }
-              : undefined
-          }
-        >
-          {activeRecord ? (
-            <Card record={activeRecord} rarity={card.rarity} thumb={dense} eager={eager} />
-          ) : isMelody ? (
-            <MelodyCard melody={card.melody} />
-          ) : (
-            <PendingCard entry={entry!} rarity={card.rarity} />
-          )}
+        <div className="face" aria-hidden={!front}>
+          <button
+            type="button"
+            disabled={!canOpen}
+            className={canOpen ? 'face-content face-clickable' : 'face-content'}
+            aria-label={canOpen ? '查看详情 ' + title : undefined}
+            onClick={(e) => {
+              if (activeRecord) onOpenRecord(activeRecord, e.currentTarget)
+              else if (liveMelody) onOpenMelody(liveMelody, e.currentTarget)
+            }}
+          >
+            {activeRecord ? (
+              <Card record={activeRecord} rarity={card.rarity} thumb={dense} eager={eager} />
+            ) : isMelody ? (
+              <MelodyCard melody={card.melody} />
+            ) : (
+              <PendingCard entry={entry!} rarity={card.rarity} />
+            )}
+          </button>
           <button
             className="like"
             disabled={!canLike}
@@ -174,7 +176,7 @@ const RevealSlot = memo(function RevealSlot({
           </button>
         </div>
       </div>
-      {front && <RevealFx rarity={card.rarity} />}
+      {front && !alreadyRevealed && <RevealFx rarity={card.rarity} />}
     </div>
   )
 })
@@ -581,35 +583,40 @@ export function Reveal({
         (items.length > 5 ? ' two-rows' : '')
       }
     >
-      {showTierStrip && (
-        <div className="reveal-tier-strip" role="group" aria-label="按稀有度筛选本批卡片">
-          <button
-            type="button"
-            className={'reveal-tier-pill' + (tierFilter === '' ? ' is-active' : '')}
-            aria-pressed={tierFilter === ''}
-            onClick={() => selectTier('')}
-          >
-            <span>全部</span>
-            <b>{batch.length}</b>
-          </button>
-          {batchTierCounts.map(({ rarity, count }) => (
-            <button
-              key={rarity}
-              type="button"
-              className={'reveal-tier-pill' + (tierFilter === rarity ? ' is-active' : '')}
-              aria-pressed={tierFilter === rarity}
-              style={{ '--tier-color': colors[rarity] } as CSSProperties}
-              onClick={() => selectTier(tierFilter === rarity ? '' : rarity)}
-            >
-              <i aria-hidden="true" />
-              <span>{rarity}</span>
-              <b>{count}</b>
-            </button>
-          ))}
+      {musicAbove && complete && (
+        <div className="reveal-tools">
+          <div>
+            {showTierStrip && (
+              <div className="reveal-tier-strip" role="group" aria-label="按稀有度筛选本批卡片">
+                <button
+                  type="button"
+                  className={'reveal-tier-pill' + (tierFilter === '' ? ' is-active' : '')}
+                  aria-pressed={tierFilter === ''}
+                  onClick={() => selectTier('')}
+                >
+                  <span>全部</span>
+                  <b>{batch.length}</b>
+                </button>
+                {batchTierCounts.map(({ rarity, count }) => (
+                  <button
+                    key={rarity}
+                    type="button"
+                    className={'reveal-tier-pill' + (tierFilter === rarity ? ' is-active' : '')}
+                    aria-pressed={tierFilter === rarity}
+                    style={{ '--tier-color': colors[rarity] } as CSSProperties}
+                    onClick={() => selectTier(tierFilter === rarity ? '' : rarity)}
+                  >
+                    <i aria-hidden="true" />
+                    <span>{rarity}</span>
+                    <b>{count}</b>
+                  </button>
+                ))}
+              </div>
+            )}
+            {music}
+          </div>
         </div>
       )}
-
-      {musicAbove && music}
       <div ref={deck} key={tierFilter + ':' + current} className={'dealt count-' + items.length}>
         {items.map(({ card: r, index: id }, i) => {
           const front = tierFilter !== '' || turned.has(id)

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { ChartNoAxesColumn, ChevronDown, ChevronRight, Clock3, ListFilter } from 'lucide-react'
 import { CosmicSelect } from './CosmicSelect'
 import { BatchMusic, useBatchLibrary } from './BatchMusic'
@@ -26,6 +26,8 @@ const timeFormat = new Intl.DateTimeFormat('zh-CN', {
 function Distribution({ game }: { game: Game }) {
   // A merged library can contain cards from several saves. Only the active game has cumulative counts.
   const total = rarities.reduce((n, r) => n + game.counts[r], 0)
+  const [expanded, setExpanded] = useState(false)
+  const distributionId = useId()
   return (
     <section className="history-stats" aria-label="稀有度统计">
       <h2>
@@ -45,7 +47,16 @@ function Distribution({ game }: { game: Game }) {
           </b>
         </span>
       </div>
-      <ul>
+      <button
+        className="history-stats-toggle"
+        aria-expanded={expanded}
+        aria-controls={distributionId}
+        aria-label="成长统计"
+        onClick={() => setExpanded(!expanded)}
+      >
+        统计 <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      <ul id={distributionId}>
         {rarities.map((r) => {
           const n = game.counts[r]
           const ratio = total ? (100 * n) / total : 0
@@ -61,7 +72,8 @@ function Distribution({ game }: { game: Game }) {
           )
         })}
       </ul>
-      <p>按当前成长进度统计。合并存档时，开包次数和卡片数量不会相加。</p>
+      <p>合并存档后，累计数字按当前成长进度统计。</p>
+      <p>保留最近 {HISTORY_LIMIT} 批。基础包每批最多 10 包，其他包每包一批。</p>
     </section>
   )
 }
@@ -88,24 +100,26 @@ export function History({
   )
   const pages = Math.ceil(results.length / pageSize)
   const current = Math.min(page, Math.max(pages, 1))
-  const visible = useMemo(
-    () => results.slice((current - 1) * pageSize, current * pageSize),
-    [results, current],
-  )
+  const visible = useMemo(() => {
+    const logs = results.slice((current - 1) * pageSize, current * pageSize)
+    return logs.map((log) => {
+      const key = grade + ':' + log.id
+      const collapsible = log.cards.length > batchCollapseThreshold
+      // 用户可以收起自动展开的匹配批次，其他筛选条件下仍保留各自的展开状态。
+      const isExpanded = expanded[key] ?? (
+        !!grade && collapsible && log.cards.slice(batchPreviewLimit).some((card) => card.rarity === grade)
+      )
+      const shownCards = collapsible && !isExpanded ? log.cards.slice(0, batchPreviewLimit) : log.cards
+      return { log, key, collapsible, isExpanded, shownCards }
+    })
+  }, [results, current, grade, expanded])
 
   const neededEntries = useMemo(() => {
     const { byId } = getCatalogMeta(catalog)
     const seen = new Set<string>()
     const list = []
-    for (const log of visible) {
-      const autoExpand =
-        !!grade && log.cards.slice(batchPreviewLimit).some((card) => card.rarity === grade)
-      const limit =
-        log.cards.length > batchCollapseThreshold && !expanded[log.id] && !autoExpand
-          ? batchPreviewLimit
-          : log.cards.length
-      for (let i = 0; i < limit; i++) {
-        const card = log.cards[i]
+    for (const { shownCards } of visible) {
+      for (const card of shownCards) {
         if (!('recordingId' in card) || seen.has(card.recordingId)) continue
         seen.add(card.recordingId)
         const entry = byId.get(card.recordingId)
@@ -113,7 +127,7 @@ export function History({
       }
     }
     return list
-  }, [catalog, visible, expanded, grade])
+  }, [catalog, visible])
   const { records: rows, status } = useRecordings(neededEntries)
   const records = useMemo(() => new Map(rows.map((r) => [r.recordingId, r])), [rows])
 
@@ -147,7 +161,6 @@ export function History({
             }}
           />
         </div>
-        <p>保留最近 {HISTORY_LIMIT} 批明细。基础包每批最多 10 包，其他包种按包记录。合并存档后可查看双方的记录。</p>
         {!visible.length && (
           <div className="mel-empty">
             <Clock3 size={32} />
@@ -156,12 +169,7 @@ export function History({
           </div>
         )}
         {status ??
-          visible.map((log) => {
-            const collapsible = log.cards.length > batchCollapseThreshold
-            const autoExpand =
-              !!grade && log.cards.slice(batchPreviewLimit).some((card) => card.rarity === grade)
-            const isExpanded = !!expanded[log.id] || autoExpand
-            const shownCards = collapsible && !isExpanded ? log.cards.slice(0, batchPreviewLimit) : log.cards
+          visible.map(({ log, key, collapsible, isExpanded, shownCards }) => {
             const hiddenCount = log.cards.length - shownCards.length
             return (
               <article className="history-batch" key={log.id}>
@@ -238,7 +246,7 @@ export function History({
                     onClick={() =>
                       setExpanded((prev) => ({
                         ...prev,
-                        [log.id]: !prev[log.id],
+                        [key]: !isExpanded,
                       }))
                     }
                   >

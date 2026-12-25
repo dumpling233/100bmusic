@@ -143,9 +143,9 @@ function Summary({
           </div>
         </dl>
       </div>
-      <div className="showcase-charts">
-        <h3>收藏录音最多的歌手</h3>
-        {report.artists.length ? (
+      {report.artists.length > 0 && (
+        <div className="showcase-charts">
+          <h3>收藏录音最多的歌手</h3>
           <ol>
             {report.artists.map(({ name, count }, i) => {
               const bar = (
@@ -180,10 +180,8 @@ function Summary({
               )
             })}
           </ol>
-        ) : (
-          <p>收集第一张录音卡后，这里会按收藏数量列出前三位歌手。</p>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -305,7 +303,7 @@ function Wall({
           }}
         />
       </div>
-      <p>喜欢的卡片排在前面，同组按获得时间从新到旧展示。</p>
+      {filtered.length > 1 && <p>{mode !== 'liked' && '喜欢优先 · '}最近收藏在前</p>}
       {status ??
         (filtered.length ? (
           <ul className="showcase-wall">
@@ -332,10 +330,6 @@ function Wall({
                     }}
                   >
                     <Card record={card.record} favorite={card.item.favorite} rarity={card.item.rarity} />
-                    <span>
-                      查看详情
-                      <ChevronRight size={14} />
-                    </span>
                   </button>
                 </li>
               ) : (
@@ -429,7 +423,7 @@ function Mementos({ report, show, showAlbum, showArtist }: { report: Report } & 
           }}
         />
       </div>
-      <p>集齐歌手或专辑的指定录音即可点亮。以当前曲库为准，新增曲目后需要补齐。</p>
+      {awards.length > 0 && <p>集齐当前曲库中指定的录音即可点亮。</p>}
       {awards.length ? (
         <ul className="showcase-awards">
           {awards.slice(page.start, page.start + pageSize).map(({ title, album, tracks, completed }) => (
@@ -470,7 +464,7 @@ function Mementos({ report, show, showAlbum, showArtist }: { report: Report } & 
               ? '还没有集齐专辑。'
               : mode === 'artist'
                 ? '还没有集齐歌手录音。'
-                : '还没有纪念卡，去歌手图鉴或专辑图鉴看看缺少哪些录音吧。'}
+                : '还没有纪念卡。集齐歌手或专辑的指定录音即可点亮。'}
           </span>
           {report.awards.length > 0 && mode !== 'all' && (
             <button

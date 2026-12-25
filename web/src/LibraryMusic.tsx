@@ -1,33 +1,15 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronRight, Headphones, ListMusic, ListPlus, Shuffle } from 'lucide-react'
+import { Headphones, ListMusic, ListPlus, Shuffle } from 'lucide-react'
 import { BatchPlaylistDialog } from './PlaylistActions'
 import { QueuePlayer } from './QueuePlayer'
 import { stopMelody } from './melody'
 import type { PlaylistItem } from './playlist'
-import { useSession } from './session'
+import { SavedPlaylist } from './PlaylistLink'
 import { shuffleTracks, type Track } from './tracks'
 import './batch-music.css'
 
-export const OpenPlaylistContext = createContext<((id: string) => void) | null>(null)
-
-function SavedPlaylist({ id, disabled }: { id: string; disabled: boolean }) {
-  const open = useContext(OpenPlaylistContext)
-  // 同名歌单可共存。等新建歌单同步后再显示入口，跨页删除后自动撤下。
-  const name = useSession((s) => s.playlists.find((list) => list.id === id)?.name)
-  if (!name) return null
-  return (
-    <div className="batch-saved">
-      <Check size={14} aria-hidden="true" />
-      <span role="status" title={name}>已保存到「{name}」</span>
-      {open && (
-        <button type="button" disabled={disabled} onClick={() => open(id)}>
-          查看歌单 <ChevronRight size={14} aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  )
-}
+export { OpenPlaylistContext } from './PlaylistLink'
 
 type Selection = {
   count: number
@@ -114,10 +96,10 @@ export function MusicActions({
   )
 }
 
-export function LibraryMusic({ scope, ...selection }: Selection & { scope: '录音' | '旋律' | '专辑' }) {
+export function LibraryMusic({ scope, ...selection }: Selection & { scope: '录音' | '旋律' | '专辑' | '歌手' }) {
   const { count } = selection
   const summary = '已收集 ' + count + ' 首'
-  const title = scope === '专辑' ? '按专辑曲序' : '全部筛选结果'
+  const title = scope === '专辑' ? '按专辑曲序' : scope === '歌手' ? '按清单顺序' : '全部筛选结果'
   return (
     <MusicActions {...selection} gallery label={scope + '，' + summary} title={title + ' · ' + summary}>
       <span className="batch-music-count" title={title}>

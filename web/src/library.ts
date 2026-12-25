@@ -20,10 +20,10 @@ import {
   type Rarity,
   type StockPack,
 } from './game'
-import { awardTrophies } from './trophies'
+import { awardTrophies, TrophyStats, trophyStats } from './trophies'
 import { newAchievements } from './achievements'
 import { mergeBackup, parseBackupFile } from './backup'
-import { stockInfo, stockPacks } from './packInfo'
+import { previewPackConversion, stockInfo, stockPacks } from './packInfo'
 import { packs } from './themes'
 import { getCatalogMeta, type TierIndexBuckets } from './catalogIndex'
 import { matchesTopic, topicLabel } from './topics'
@@ -299,6 +299,7 @@ export async function loadGame(): Promise<StoredGame> {
     ...stored,
     counts: { ...emptyCounts(), ...stored.counts },
     stock: { ...fresh.stock, ...stored.stock },
+    openedByPack: { ...fresh.openedByPack, ...stored.openedByPack },
     goldSupplyAt: stored.goldSupplyAt ?? 0,
     tickets: stored.tickets ?? 0,
   }
@@ -357,7 +358,7 @@ export async function restoreBackup(
       await playlists.bulkAdd(next.playlists)
       const seen = new Set(next.owned.map((r) => r.recordingId))
       await unlockAlbums(albums, seen)
-      awardTrophies(next.game, ownedCount(catalog, seen))
+      awardTrophies(next.game, trophyStats(catalog, seen))
       await gameStore.put(next.game, profile)
       return previous
     })
@@ -513,22 +514,13 @@ async function unlockAlbums(albums: Album[], seen: Set<string>) {
   if (earned.length) await rewards.bulkAdd(earned)
 }
 
-function ownedCount(catalog: RecordingIndex[], seen: Set<string>): number {
-  if (!seen.size || !catalog.length) return 0
-  const { byId } = getCatalogMeta(catalog)
-  let n = 0
-  for (const id of seen) {
-    if (byId.has(id)) n++
-  }
-  return n
-}
-
-// 升级旧存档或使用专辑自选时，只补记唱片收藏成就，不虚构过去的开包数和稀有度。
+// 升级或专辑自选时用当前名录重算收藏，历史包种不从截断的明细推断。
 async function syncTrophies(catalog: RecordingIndex[], seen: Set<string>) {
   const game = await loadGame()
   const before = game.trophies.length
-  awardTrophies(game, ownedCount(catalog, seen))
+  awardTrophies(game, trophyStats(catalog, seen))
   if (game.trophies.length !== before) await gameStore.put(game, profile)
+  return game.trophies.slice(before)
 }
 
 export async function syncRewards(albums: Album[], catalog?: RecordingIndex[]): Promise<void> {
@@ -547,11 +539,11 @@ export async function redeemAlbum(
   albumId: string,
   recordingId: string,
   catalog?: RecordingIndex[],
-): Promise<void> {
+): Promise<string[]> {
   const album = albums.find((a) => a.albumId === albumId)
   if (!album?.recordingIds.includes(recordingId)) throw new Error('请选择本专辑中的录音。')
 
-  await db
+  return db
     .transaction('rw', [owned, rewards, gameStore, wishes], async () => {
       const reward = await rewards.get(albumId)
       if (!reward) throw new ClaimError('专辑自选机会尚未解锁。')
@@ -565,7 +557,7 @@ export async function redeemAlbum(
       await rewards.put({ ...reward, claimedAt, claimedRecordingId: recordingId })
       seen.add(recordingId)
       await unlockAlbums(albums, seen)
-      if (catalog) await syncTrophies(catalog, seen)
+      return catalog ? syncTrophies(catalog, seen) : []
     })
     .catch((cause: unknown) => {
       if (cause instanceof ClaimError) throw cause
@@ -998,16 +990,17 @@ async function drawTransaction<T extends RecordingIndex>(
       // 一次 O(seen.size) 统计各档已拥有计数，便于未拥有档位直接 O(1) 虚拟抽卡零数组复制。
       const seenByTier = new Uint32Array(rarities.length)
       let seenUnrated = 0
-      let priorCount = 0
+      const stats = new TrophyStats()
       for (const id of seen) {
         const pos = meta.positionById.get(id)
         if (pos === undefined) continue
-        priorCount++
+        stats.add(catalog[pos])
         const tIdx = meta.tierOf[pos]
         if (tIdx < rarities.length) seenByTier[tIdx]++
         else seenUnrated++
       }
 
+      const priorCount = stats.uniqueRecords
       let themeSource: TierIndexBuckets<T> | null = null
       let remainingPool = catalog.length - priorCount
 
@@ -1090,6 +1083,7 @@ async function drawTransaction<T extends RecordingIndex>(
               const { recordingId } = entry
               records.push({ recordingId, collectedAt, rarity, favorite: false })
               seen.add(recordingId)
+              stats.add(entry)
               const pos = meta.positionById.get(recordingId)
               if (pos !== undefined) {
                 const tIdx = meta.tierOf[pos]
@@ -1109,7 +1103,8 @@ async function drawTransaction<T extends RecordingIndex>(
             gainCard(game, rarity, kind)
           }
           game.opened++
-          awardTrophies(game, priorCount + records.length)
+          game.openedByPack[kind]++
+          awardTrophies(game, stats)
           // 保留原存档的一批最多 10 张规则。基础包可合并，其余按包分组。
           packsInLog++
           if (kind !== 'basic' || packsInLog === 10 || i === count - 1) {
@@ -1228,36 +1223,23 @@ export function exchangePacks(
   })
 }
 
-export function convertAllPacksTo(target: StockPack): Promise<{
-  recycledPacks: number
-  gainedTickets: number
-  received: number
-  spentTickets: number
-  remainingTickets: number
-}> {
+export function convertAllPacksTo(target: StockPack, previewed?: Pick<Game, 'stock' | 'tickets'>) {
   return updateInventory((game) => {
     if (!Object.hasOwn(packExchangeCost, target)) throw new ClaimError('未知目标卡包。')
-    let recycledPacks = 0
-    let gainedTickets = 0
-    for (const kind of stockPacks) {
-      if (kind === target) continue
-      const qty = game.stock[kind]
-      if (qty > 0) {
-        recycledPacks += qty
-        gainedTickets += qty * packRecycleValue[kind]
-      }
+    // 跨标签页更新后不能按过期的预览回收新入库的包。
+    if (previewed && (game.tickets !== previewed.tickets || stockPacks.some((k) => game.stock[k] !== previewed.stock[k]))) {
+      throw new ClaimError('库存或券数已变化，请核对数量后重试。')
     }
-    const totalTickets = game.tickets + gainedTickets
-    const cost = packExchangeCost[target]
-    const received = Math.floor(totalTickets / cost)
-    if (received < 1) throw new ClaimError(`其余卡包与兑换券合计 ${totalTickets} 券，不足兑换 1 包（需 ${cost} 券）。`)
+    const result = previewPackConversion(game, target)
+    if (result.received < 1) {
+      throw new ClaimError(`其余卡包与兑换券合计 ${result.remainingTickets} 券，不足兑换 1 包（需 ${packExchangeCost[target]} 券）。`)
+    }
     for (const kind of stockPacks) {
       if (kind !== target) game.stock[kind] = 0
     }
-    const spentTickets = received * cost
-    game.tickets = totalTickets - spentTickets
-    game.stock[target] += received
-    return { recycledPacks, gainedTickets, received, spentTickets, remainingTickets: game.tickets }
+    game.tickets = result.remainingTickets
+    game.stock[target] += result.received
+    return result
   })
 }
 

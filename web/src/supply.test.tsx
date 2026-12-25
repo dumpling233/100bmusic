@@ -3,7 +3,6 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newGame, shelfPacks, type StockPack } from './game'
-import { stockInfo, stockPacks } from './packInfo'
 import * as library from './library'
 import { PlayerBar, SupplyMarket, TrophyPage } from './PlayerPanel'
 import { update, useSession } from './session'
@@ -29,7 +28,7 @@ afterEach(() => {
 
 const cells = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.shelf button'))
 const daily = () => host.querySelector<HTMLButtonElement>('.daily-pack button')!
-const received = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.supply-receipt button'))
+const inventory = () => host.querySelector<HTMLButtonElement>('.market-stock')!
 
 function mount(xp = 10) {
   const close = vi.fn()
@@ -53,7 +52,8 @@ it('未达 2 级可领基础包，六格展示但锁定，倒计时结束不会�
   await act(async () => daily().click())
   expect(daily().disabled).toBe(true)
   expect(daily().textContent).toContain('5:00')
-  expect(received()[0].textContent).toContain('基础包 ×5')
+  expect(inventory().textContent).toContain('我的卡包 · 15')
+  expect(host.querySelector('.supply-receipt')).toBeNull()
   act(() => {
     vi.advanceTimersByTime(299_000)
   })
@@ -64,12 +64,12 @@ it('未达 2 级可领基础包，六格展示但锁定，倒计时结束不会�
   expect(daily().disabled).toBe(false)
   expect(grant).toHaveBeenCalledTimes(1)
   expect(close).not.toHaveBeenCalled()
-  act(() => received()[0].click())
+  act(() => inventory().click())
   expect(close).toHaveBeenCalledOnce()
   expect(useSession.getState()).toMatchObject({ pack: 'basic', game: { opened: 0, stock: { basic: 15 } } })
 })
 
-it('一格写入中仍可点另一格，忽略连点，保留全部领取结果供选择且不拆包', async () => {
+it('一格写入中仍可点另一格，忽略连点，到账只更新库存和对应格，不追加跳转按钮', async () => {
   let finish!: (pack: StockPack) => void
   const first = new Promise<StockPack>((resolve) => {
     finish = resolve
@@ -106,20 +106,18 @@ it('一格写入中仍可点另一格，忽略连点，保留全部领取结果�
   expect(host.textContent).toContain('已领 3/6')
   expect(one.textContent).toContain('已领取')
   expect(two.disabled).toBe(true)
-  const expectedCounts: Partial<Record<StockPack, number>> = {}
-  for (const idx of [0, 1, 3]) {
-    const p = shelfPacks(slot)[idx]
-    expectedCounts[p] = (expectedCounts[p] ?? 0) + 1
+  expect(one.textContent?.match(/已领取/g)).toHaveLength(1)
+  for (const i of [0, 1, 3]) {
+    const pack = shelfPacks(slot)[i]
+    expect(useSession.getState().game.stock[pack]).toBe(newGame().stock[pack] + 1)
   }
-  const ordered = stockPacks.filter((p) => expectedCounts[p])
-  expect(received().map((button) => button.textContent?.trim())).toEqual(
-    ordered.map((p) => `前往${stockInfo[p].label}包 ×${expectedCounts[p]}`),
-  )
+  expect(inventory().textContent).toContain('我的卡包 · 13')
+  expect(host.textContent).not.toContain('前往')
   expect(close).not.toHaveBeenCalled()
   expect(useSession.getState().pack).toBe('theme')
-  act(() => received()[1].click())
+  act(() => inventory().click())
   expect(close).toHaveBeenCalledOnce()
-  expect(useSession.getState()).toMatchObject({ pack: ordered[1], game: { opened: 0 } })
+  expect(useSession.getState()).toMatchObject({ pack: 'basic', game: { opened: 0 } })
 })
 
 it('货架整轮切换，旧轮领取状态不沿用，失败可原地重试', async () => {
@@ -139,21 +137,20 @@ it('货架整轮切换，旧轮领取状态不沿用，失败可原地重试', a
   expect(cells().every((cell) => !cell.disabled)).toBe(true)
   await act(async () => cells()[0].click())
   expect(host.querySelector('[role=alert]')?.textContent).toContain('货架已更新')
-  expect(received()).toHaveLength(0)
+  expect(inventory().textContent).toContain('我的卡包 · 10')
   await act(async () => cells()[0].click())
   expect(grant).toHaveBeenLastCalledWith(slot + 1, 0)
   expect(host.querySelector('[role=alert]')).toBeNull()
-  expect(received()).toHaveLength(1)
-  // 库存尚未同步到当前会话时，不允许切换到空包。
-  expect(received()[0].disabled).toBe(true)
+  // 只展示已同步的真实库存，写入回执不额外加一次。
+  expect(inventory().textContent).toContain('我的卡包 · 10')
   const { game } = useSession.getState()
   act(() => update({ game: { ...game, stock: { ...game.stock, mix: 1 } } }))
-  expect(received()[0].disabled).toBe(false)
+  expect(inventory().textContent).toContain('我的卡包 · 11')
 })
 
 it('从录音专题返回我的卡包时选中基础包，退出后停止倒计时', () => {
   const close = mount()
-  act(() => host.querySelector<HTMLButtonElement>('.supply-toolbar button')!.click())
+  act(() => inventory().click())
   expect(close).toHaveBeenCalledOnce()
   expect(useSession.getState().pack).toBe('basic')
   act(() => root.render(null))
@@ -274,7 +271,7 @@ it('返回主页后在经验条右侧播放经验增量与升级宝箱动画，�
     expect(useSession.getState().homeFeedback).toBeNull()
     expect(host.querySelector('.xp-row .xp-gain-pop')?.textContent).toBe('+34 XP')
     expect(host.querySelector('.home-milestone')?.textContent).toContain('升至 Lv. 34 · 宝箱 +3')
-    expect(host.querySelector('.home-milestone')?.textContent).toContain('唱针落下')
+    expect(host.querySelector('.home-milestone')?.textContent).not.toContain('唱针落下')
     expect(host.querySelector('.home-milestone')?.textContent).toContain('初次入藏')
     act(() => {
       vi.advanceTimersByTime(4100)

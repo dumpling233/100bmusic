@@ -698,25 +698,46 @@ dt {
   min-width: unset;
 }
 .help {
-  max-width: 390px;
+  width: min(440px, 72vw);
 }
-.help > div {
+.help h2 {
+  margin: 0 0 18px;
+}
+.help details {
+  border-top: 1px solid #ded3ff21;
+}
+.help summary {
   display: flex;
-  align-items: flex-start;
-  gap: 15px;
-  margin-top: 23px;
-  line-height: 1.7;
+  gap: 10px;
+  align-items: center;
+  padding: 13px 0;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.help summary::-webkit-details-marker {
+  display: none;
 }
 .help svg {
   color: #c3a9fd;
   flex-shrink: 0;
-  margin-top: 2px;
 }
-.help b {
-  color: white;
-  display: block;
-  font-size: 16px;
-  margin-bottom: 3px;
+.help summary svg:last-child {
+  margin-left: auto;
+}
+.help details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.help details[open] summary,
+.help summary:hover {
+  color: #ddc4ff;
+}
+.help p {
+  font-size: 14px;
+  color: #d2cce4;
+  margin: 0 0 12px;
+  line-height: 1.75;
 }
 .help footer {
   color: #9e91bd;

@@ -1,14 +1,15 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowUp,
   Award,
   Check,
   ChevronRight,
   CircleCheck,
   Disc3,
   Gift,
-  ListMusic,
   LockKeyhole,
   PackageOpen,
+  Search,
   Sparkles,
 } from 'lucide-react'
 import { AlbumArt } from './AlbumArt'
@@ -22,7 +23,7 @@ import { getCatalogMeta } from './catalogIndex'
 import { redeemAlbum, type Owned, type Recording, type Theme } from './library'
 import type { AlbumProgress } from './progress'
 import { useRecordings } from './RecordingData'
-import { recordingIndex, useSession } from './session'
+import { recordingIndex, update, useSession } from './session'
 import { chime } from './sound'
 import { hashId, packs } from './themes'
 import { recordingTrack } from './tracks'
@@ -43,7 +44,7 @@ function ChooseCard({
 }: {
   goal: AlbumProgress
   tracks: Recording[]
-  close: () => void
+  close: (redeemed: boolean) => void
 }) {
   const { album, missing, canChoose } = goal
   const albums = useSession((s) => s.albums)
@@ -52,6 +53,12 @@ function ChooseCard({
   const [selection, setSelection] = useState(missing[0])
   const [saving, setSaving] = useState(false)
   const [success, setSuccess] = useState(false)
+  const awards = useRef<string[]>([])
+  function finish() {
+    if (saving) return
+    if (success && awards.current.length) update({ trophyCelebration: awards.current })
+    close(success)
+  }
   const [error, setError] = useState('')
   const current = tracks.find((r) => r.recordingId === selection)!
   const valid = canChoose && missing.includes(selection)
@@ -60,7 +67,7 @@ function ChooseCard({
     setSaving(true)
     setError('')
     try {
-      await redeemAlbum(albums, album.albumId, selection, catalog)
+      awards.current = await redeemAlbum(albums, album.albumId, selection, catalog)
       setSuccess(true)
       if (sound) chime('open')
     } catch (e) {
@@ -72,9 +79,7 @@ function ChooseCard({
   return (
     <Modal
       title="专辑自选"
-      close={() => {
-        if (!saving) close()
-      }}
+      close={finish}
     >
       <div className="choose-card">
         <div className="chosen-art">
@@ -91,7 +96,7 @@ function ChooseCard({
               <p>
                 《{current.title}》{current.version}已保存。本专辑的自选机会已使用。
               </p>
-              <button className="cta" onClick={close}>
+              <button className="cta" onClick={finish}>
                 <Check size={18} />
                 返回专辑
               </button>
@@ -132,7 +137,7 @@ function ChooseCard({
                 <Sparkles size={18} />
                 {saving ? '正在保存…' : '确认收下'}
               </button>
-              <button className="defer" disabled={saving} onClick={close}>
+              <button className="defer" disabled={saving} onClick={() => close(false)}>
                 {canChoose ? '稍后再选' : '返回专辑'}
               </button>
             </>
@@ -148,10 +153,16 @@ function AlbumView({
   owned,
   show,
   explore,
-}: Pick<AlbumProps, 'owned' | 'show' | 'explore'> & { goal: AlbumProgress }) {
+  choosing,
+  setChoosing,
+}: Pick<AlbumProps, 'owned' | 'show' | 'explore'> & {
+  goal: AlbumProgress
+  choosing: boolean
+  setChoosing: (open: boolean, redeemed?: boolean) => void
+}) {
   const { album, count, threshold, missing, complete, canChoose, reward } = goal
-  const [onlyMissing, setOnlyMissing] = useState(false)
-  const [choosing, setChoosing] = useState(false)
+  const [filterMissing, setOnlyMissing] = useState(false)
+  const onlyMissing = filterMissing && !complete
   const catalog = useSession(recordingIndex)
   const meta = getCatalogMeta(catalog)
   const albumEntries = useMemo(
@@ -159,7 +170,6 @@ function AlbumView({
     [album.recordingIds, meta],
   )
   const { records: tracks, status: loading } = useRecordings(albumEntries)
-  if (loading) return loading
   const missingIds = new Set(missing)
   // 复用专辑已加载的指定版本和曲序，不能用同名歌曲或其他版本补位。
   const collected = tracks.filter(({ recordingId }) => !missingIds.has(recordingId) && owned?.has(recordingId))
@@ -170,13 +180,11 @@ function AlbumView({
     .find((p) =>
       tracks.some((t) => missingIds.has(t.recordingId) && t.themes.some((theme) => theme === p.id)),
     )
-  const status = complete
-    ? '整张专辑已集齐'
-    : canChoose
-      ? '可自选 1 张缺失录音'
-      : reward?.claimedRecordingId
-        ? '已使用自选机会'
-        : '再收集 ' + (threshold - count) + ' 张可自选 1 张'
+  const status = canChoose
+    ? '可自选 1 张缺失录音'
+    : reward?.claimedRecordingId
+      ? '已使用自选机会'
+      : '再收集 ' + (threshold - count) + ' 张可自选 1 张'
   const songVersions = meta.bySongId()
   const hasAlternateVersion =
     !complete &&
@@ -194,10 +202,8 @@ function AlbumView({
               {album.artist}
               <span>·</span>
               {album.year}
-              <span>·</span>
-              {album.trackCount} 首
             </p>
-            <AlbumPreview album={album} tracks={tracks} />
+            {!loading && <AlbumPreview album={album} tracks={tracks} />}
           </div>
         </div>
         <div className="album-stats">
@@ -221,50 +227,54 @@ function AlbumView({
               <span key={id} className={i < count ? 'filled' : ''} />
             ))}
           </div>
-          <div className="album-reward" aria-live="polite">
-            {complete ? <Award /> : reward?.claimedRecordingId ? <CircleCheck /> : <Gift />}
-            <div>
-              <strong>{status}</strong>
-              <p>
-                {claimed
-                  ? '已选择《' + claimed.title + '》'
-                  : complete
-                    ? '本专辑的所有指定录音均已收藏'
-                    : canChoose
-                      ? '每张专辑仅限一次，可以留到以后使用'
-                      : '收集满 70%（' + threshold + '/' + album.trackCount + '）解锁一次自选'}
-              </p>
+          {(!complete || claimed) && (
+            <div className="album-reward" aria-live="polite">
+              {reward?.claimedRecordingId ? <CircleCheck /> : <Gift />}
+              <div>
+                <strong>{status}</strong>
+                {claimed && <p>已选择《{claimed.title}》</p>}
+                {!reward?.claimedRecordingId && (
+                  <p>{canChoose ? '每张专辑仅限一次，可稍后再选' : '集满 70%（' + threshold + '/' + album.trackCount + '）解锁'}</p>
+                )}
+              </div>
             </div>
-          </div>
-          {canChoose && (
-            <button className="cta" onClick={() => setChoosing(true)}>
-              <Gift size={18} />
-              自选 1 张
-            </button>
           )}
-          {pack && (
-            <button
-              className={canChoose ? 'album-link pack-shortcut' : 'cta'}
-              onClick={() => explore(pack.id)}
-            >
-              <PackageOpen size={18} />
-              前往{pack.label}包<ChevronRight size={17} />
-            </button>
+          {!loading && (canChoose || pack) && (
+            <div className="album-actions">
+              {canChoose && (
+                <button className="cta" onClick={() => setChoosing(true)}>
+                  <Gift size={18} />
+                  自选 1 张
+                </button>
+              )}
+              {pack && (
+                <button
+                  className={canChoose ? 'album-link pack-shortcut' : 'cta'}
+                  onClick={() => explore(pack.id)}
+                >
+                  <PackageOpen size={18} />
+                  前往{pack.label}包<ChevronRight size={17} />
+                </button>
+              )}
+            </div>
           )}
         </div>
       </section>
       <section className="track-panel" aria-label="专辑曲目">
         <div className="tracks-title">
           <h2>专辑曲目</h2>
-          <div role="group" aria-label="曲目筛选">
-            <button aria-pressed={!onlyMissing} onClick={() => setOnlyMissing(false)}>
-              全部
-            </button>
-            <button aria-pressed={onlyMissing} onClick={() => setOnlyMissing(true)}>
-              未收集 {missing.length}
-            </button>
-          </div>
+          {!complete && (
+            <div role="group" aria-label="曲目筛选">
+              <button aria-pressed={!onlyMissing} onClick={() => setOnlyMissing(false)}>
+                全部
+              </button>
+              <button aria-pressed={onlyMissing} onClick={() => setOnlyMissing(true)}>
+                未收集 {missing.length}
+              </button>
+            </div>
+          )}
         </div>
+        {loading}
         {!onlyMissing && owned && (
           <LibraryMusic
             scope="专辑"
@@ -306,14 +316,17 @@ function AlbumView({
             )
           })}
         </ol>
-        {onlyMissing && complete && (
-          <p className="track-empty">
-            <Award />
-            已集齐全部 {album.trackCount} 首
-          </p>
-        )}
       </section>
-      {choosing && <ChooseCard goal={goal} tracks={tracks} close={() => setChoosing(false)} />}
+      {choosing && !loading && (
+        <ChooseCard
+          goal={goal}
+          tracks={tracks}
+          close={(redeemed) => {
+            if (redeemed) setOnlyMissing(false)
+            setChoosing(false, redeemed)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -322,6 +335,7 @@ type AlbumFilter = 'all' | 'choose' | 'active' | 'done'
 
 export function Albums({ progress, owned, selected, select, show, explore }: AlbumProps) {
   const [albumFilter, setAlbumFilter] = useState<AlbumFilter>('all')
+  const [choosingId, setChoosingId] = useState<string>()
   const counts = useMemo(() => {
     let choose = 0
     let active = 0
@@ -340,15 +354,35 @@ export function Albums({ progress, owned, selected, select, show, explore }: Alb
     if (albumFilter === 'done') return progress.filter((p) => p.complete)
     return progress
   }, [progress, albumFilter])
+  // 自选写入会立刻改变「可自选」和「进行中」结果，先保留弹窗所属专辑。
   const active =
+    (choosingId ? progress.find((p) => p.album.albumId === choosingId) : undefined) ??
     filtered.find((p) => p.album.albumId === selected) ??
-    filtered[0] ??
-    (albumFilter === 'all' ? progress[0] : undefined)
-  const directoryValue = active?.album.albumId ?? progress[0]?.album.albumId ?? ''
+    filtered[0]
+  const directoryValue = active?.album.albumId ?? ''
   const currentTab = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
-    currentTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
-  }, [active?.album.albumId])
+    // 筛选变化时只移动横向列表，保留页面的垂直位置。
+    const tab = currentTab.current
+    const strip = tab?.parentElement
+    if (!tab || !strip) return
+    const box = strip.getBoundingClientRect()
+    const rect = tab.getBoundingClientRect()
+    if (rect.left < box.left || rect.right > box.right) {
+      strip.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2
+    }
+  }, [directoryValue, albumFilter])
+
+  function toggleChoice(open: boolean, redeemed = false) {
+    // 本地事务完成后，存档订阅可能尚未推送最新进度。
+    const leavesFilter = redeemed && (albumFilter === 'choose' ||
+      (albumFilter === 'active' && active?.canChoose && active.missing.length === 1))
+    if (!open && choosingId && (leavesFilter || !filtered.some((p) => p.album.albumId === choosingId))) {
+      setAlbumFilter('all')
+      select(choosingId)
+    }
+    setChoosingId(open ? directoryValue : undefined)
+  }
 
   function switchFilter(next: AlbumFilter) {
     setAlbumFilter(next)
@@ -404,7 +438,7 @@ export function Albums({ progress, owned, selected, select, show, explore }: Alb
               ariaLabel="专辑目录"
               variant="directory"
               menuAlign="right"
-              icon={<ListMusic size={17} />}
+              icon={<Search size={17} />}
               triggerLabel="专辑目录"
               value={directoryValue}
               options={progress.map(({ album, count, complete, canChoose }) => ({
@@ -463,7 +497,29 @@ export function Albums({ progress, owned, selected, select, show, explore }: Alb
         </div>
       )}
       {active ? (
-        <AlbumView key={active.album.albumId} goal={active} owned={owned} show={show} explore={explore} />
+        <>
+          <AlbumView
+            key={active.album.albumId}
+            goal={active}
+            owned={owned}
+            show={show}
+            explore={explore}
+            choosing={choosingId === directoryValue}
+            setChoosing={toggleChoice}
+          />
+          {progress.length > 1 && (
+            <button
+              className="album-back"
+              type="button"
+              onClick={() => {
+                currentTab.current?.scrollIntoView?.({ block: 'start', inline: 'nearest' })
+                currentTab.current?.focus({ preventScroll: true })
+              }}
+            >
+              <ArrowUp size={16} /> 返回专辑列表
+            </button>
+          )}
+        </>
       ) : (
         <div className="album-filter-empty" role="status">
           <Disc3 size={30} />

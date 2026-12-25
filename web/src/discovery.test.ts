@@ -76,14 +76,16 @@ describe('新卡包与旧存档', () => {
     expect((await store.loadLibrary()).every((row) => row.rarity === 'N')).toBe(true)
     expect((await store.drawPacks(tracks, [album], 'asia', 'theme', 1, low)).batch).toHaveLength(1)
     const saved = await store.loadGame()
-    expect(saved).toMatchObject({ opened: 2, melodyCount: 0, stock: newGame().stock })
+    expect(saved).toMatchObject({
+      opened: 2, openedByPack: { ...newGame().openedByPack, theme: 2 }, melodyCount: 0, stock: newGame().stock,
+    })
     expect((await store.drawPacks(tracks, [album], 'asia', 'theme', 1)).batch).toEqual([])
     expect(await store.loadGame()).toEqual(saved)
   })
 
   it('专辑自选获得的录音也能点亮数量奖杯，不补发稀有度', async () => {
     await store.collect(tracks.slice(1, 10), 'all', 9, [album])
-    await store.redeemAlbum([album], album.albumId, 'r0', tracks)
+    await expect(store.redeemAlbum([album], album.albumId, 'r0', tracks)).resolves.toEqual(['a-side'])
     expect(await store.loadGame()).toMatchObject({ opened: 0, trophies: ['a-side'] })
     expect((await store.loadLibrary()).find((entry) => entry.recordingId === 'r0')?.rarity).toBeUndefined()
   })

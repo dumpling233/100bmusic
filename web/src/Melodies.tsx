@@ -213,19 +213,22 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
     return list
   }, [melodies, grade, liked, search, sort])
   const pages = Math.ceil(results.length / pageSize)
-  const current = Math.min(page, pages)
+  const current = Math.min(page, Math.max(1, pages))
   const visible = results.slice((current - 1) * pageSize, current * pageSize)
   function changePage(value: number) {
     setPage(value)
     toolbar.current?.scrollIntoView?.({ block: 'start' })
   }
   const hasFilters = !!query.trim() || grade !== '' || sort !== 'default' || liked
-  function clear() {
-    setQuery('')
+  function clearFilters() {
     setLiked(false)
     setGrade('')
-    setSort('default')
     setPage(1)
+  }
+  function clear() {
+    clearFilters()
+    setQuery('')
+    setSort('default')
   }
   if (!melodies.length) {
     return (
@@ -238,8 +241,8 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
   return (
     <section aria-label="原创旋律">
       <div className="mel-tools" ref={toolbar}>
-        <label>
-          <Search size={18} />
+        <div className="search-input mel-search">
+          <Search size={18} aria-hidden="true" />
           <input
             ref={searchInput}
             type="search"
@@ -259,13 +262,25 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
               onClick={() => {
                 setQuery('')
                 setPage(1)
+                searchInput.current?.focus()
               }}
               aria-label="清空搜索"
             >
               <X size={16} />
             </button>
           )}
-        </label>
+        </div>
+        <button
+          type="button"
+          aria-pressed={liked}
+          onClick={() => {
+            setLiked(!liked)
+            setPage(1)
+          }}
+        >
+          <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
+          喜欢
+        </button>
         <CosmicSelect
           ariaLabel="旋律稀有度"
           icon={<ListFilter size={15} />}
@@ -295,17 +310,6 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
             setPage(1)
           }}
         />
-        <button
-          type="button"
-          aria-pressed={liked}
-          onClick={() => {
-            setLiked(!liked)
-            setPage(1)
-          }}
-        >
-          <Heart size={16} fill={liked ? 'currentColor' : 'none'} />
-          喜欢
-        </button>
         {hasFilters && (
           <button type="button" className="mel-reset" onClick={clear}>
             <X size={14} aria-hidden="true" />
@@ -361,8 +365,12 @@ export function Melodies({ melodies, onFavorite, onSelect }: Props) {
         </div>
       ) : (
         <div className="mel-empty">
-          没有符合条件的旋律
-          <button onClick={clear}>清除筛选</button>
+          {liked && !search && !grade ? '还没有喜欢的旋律' : '没有符合条件的旋律'}
+          {search && (liked || grade) ? (
+            <button type="button" onClick={clearFilters}>在全部旋律中搜索</button>
+          ) : (
+            <button type="button" onClick={clear}>查看全部旋律</button>
+          )}
         </div>
       )}
       {pages > 1 && (

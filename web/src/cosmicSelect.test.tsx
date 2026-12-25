@@ -22,6 +22,52 @@ describe('CosmicSelect 统一暗夜星穹自定义下拉框', () => {
     vi.unstubAllGlobals()
   })
 
+  it('专辑目录本地匹配标题和歌手，支持清空、输入法确认与方向键选曲', () => {
+    const onChange = vi.fn()
+    const options = [
+      { value: 'a', label: '秋日', meta: 'Alicia · 3/8' },
+      { value: 'b', label: '星夜', meta: 'Leo · 1/8' },
+      { value: 'c', label: '星海', meta: 'Leo · 6/9' },
+    ]
+    act(() =>
+      root.render(
+        <CosmicSelect variant="directory" ariaLabel="专辑目录" value="a" options={options} onChange={onChange} />,
+      ),
+    )
+    const trigger = host.querySelector<HTMLButtonElement>('button[role="combobox"]')!
+    const input = () => document.querySelector<HTMLInputElement>('.album-search input')!
+    const write = (text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), text)
+      input().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const key = (key: string, isComposing = false) => act(() => {
+      input().dispatchEvent(new KeyboardEvent('keydown', { key, isComposing, bubbles: true }))
+    })
+    act(() => trigger.click())
+    expect(document.activeElement).toBe(input())
+    write('不存在')
+    key('Enter')
+    expect(document.querySelector('.album-menu [role=status]')?.textContent).toContain('没有匹配')
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="清空专辑搜索"]')!.click())
+    expect(document.querySelectorAll('[role=option]')).toHaveLength(3)
+    expect(document.activeElement).toBe(input())
+    write('星 ＬＥＯ')
+    expect(document.querySelectorAll('[role=option]')).toHaveLength(2)
+    key('Escape', true)
+    key('Enter', true)
+    key(' ')
+    expect(onChange).not.toHaveBeenCalled()
+    key('ArrowDown')
+    key('Enter')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('c')
+    expect(document.activeElement).toBe(trigger)
+    act(() => trigger.click())
+    expect(input().value).toBe('')
+    key('Escape')
+    expect(document.activeElement).toBe(trigger)
+    expect(document.querySelector('.album-menu')).toBeNull()
+  })
+
   it('支持展开弹层、点击选项、跳过禁用项与 Escape 关闭', () => {
     const onChange = vi.fn()
     const options = [

@@ -210,6 +210,7 @@ it('卡包兑换页展示实时持有库存徽标，兑换券充足时提供快�
   expect(badges).toContain('持有 ×10')
   expect(badges).toContain('持有 ×4')
 
+  act(() => host.querySelectorAll<HTMLButtonElement>('.exchange-modes button')[1].click())
   const midButtons = host.querySelectorAll<HTMLButtonElement>('.exchange-mid')
   expect(midButtons.length).toBeGreaterThan(0)
   expect(midButtons[0].textContent?.trim()).toBe('换 5 包')

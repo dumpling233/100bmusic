@@ -112,32 +112,87 @@
   flex: 1;
   text-align: left;
 }
-.mix-batch,
-.mix-batch .mix-destinations {
+.mix-add,
+.mix-add .mix-destinations {
   grid-template-columns: minmax(0, 1fr);
 }
-.mix-batch > p {
-  margin-top: -12px;
+.mix-add {
+  gap: 14px;
 }
-.mix-batch .mix-destinations button {
+.mix-add > h2 + p {
+  margin-top: -8px;
+}
+.mix-destination-search {
+  display: flex;
+  align-items: center;
+  background: #100e22;
+  border: 1px solid #d4caff45;
+  border-radius: 12px;
+  padding-inline: 12px 4px;
+  color: #c7b6eb;
+}
+.mix-destination-search:focus-within {
+  border-color: var(--lilac);
+  box-shadow: 0 0 0 2px #c5abff22;
+}
+.mix-dialog .mix-destination-search input[type='search'] {
+  background: none;
+  padding: 0 8px;
+  flex: 1;
+  outline: none;
+  border: 0;
+  height: 44px;
+}
+.mix-destination-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.mix-destination-search button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+.mix-destination-search button:hover {
+  background: #d7c3ff1c;
+}
+.mix-add .mix-destinations {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.mix-add .mix-destinations button {
   min-height: 44px;
 }
-.mix-batch .mix-destinations button span {
+.mix-add .mix-destinations button span {
   min-width: 0;
 }
-.mix-batch .mix-destinations small {
+.mix-add .mix-destinations small {
   white-space: nowrap;
   font-size: 13px;
   color: var(--lilac);
 }
-.mix-batch .mix-destinations .is-added:disabled {
+.mix-add .mix-destinations .is-added:disabled {
   opacity: 0.85;
 }
-.mix-batch .is-added small {
+.mix-add .is-added small {
   color: inherit;
 }
-.mix-batch .mix-destinations button:focus-visible {
+.mix-add .mix-destinations button:focus-visible {
   outline-offset: -3px;
+}
+@media (max-width: 480px) {
+  .modal-content:has(> .mix-dialog) {
+    padding: 20px 16px;
+  }
+  .mix-dialog {
+    width: calc(94vw - 36px);
+  }
+  .mix-dialog input:not([type='checkbox']) {
+    font-size: 16px;
+  }
+  .mix-destinations button {
+    padding-inline: 10px;
+  }
 }
 .mix-destinations button.is-added {
   color: #b7f2dc;

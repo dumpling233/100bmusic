@@ -22,7 +22,7 @@ export function useSearchShortcut(ref: RefObject<HTMLInputElement | null>, enabl
         return
       }
       const input = ref.current
-      if (!input) return
+      if (!input || input.closest('[hidden]')) return
       e.preventDefault()
       input.focus()
       input.select()

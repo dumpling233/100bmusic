@@ -17,6 +17,9 @@
     radial-gradient(ellipse at 80% 115%, #a3619a, transparent 58%),
     linear-gradient(108deg, #231c39 6%, #473365 66%, #a78add);
 }
+.showcase-lead:only-child {
+  grid-column: 1 / -1;
+}
 .showcase-vinyl {
   width: min(53%, 335px);
   aspect-ratio: 1;
@@ -70,7 +73,6 @@
 .showcase-heading,
 .showcase-lead dl,
 .showcase-charts li,
-.showcase-wall .catalog-item > span,
 .showcase-listen,
 .showcase-blank,
 .showcase-award-date,
@@ -121,7 +123,6 @@
   font-size: 16px;
   font-weight: 700;
 }
-.showcase-charts p,
 .showcase-section > p,
 .showcase-tracks p {
   color: var(--sub);
@@ -271,15 +272,11 @@
 .showcase-wall .catalog-item {
   width: 100%;
 }
-.showcase-wall .catalog-item > span,
 .showcase-listen {
   justify-content: center;
   height: 36px;
-  margin-top: 10px;
-  color: #d8c7ff;
+  margin-top: 6px;
   font-size: 14px;
-}
-.showcase-listen {
   color: #f59dc9;
 }
 .showcase-blank {
@@ -418,7 +415,20 @@
     margin-top: 10px;
   }
   .showcase-count {
-    margin: 10px 0 12px;
+    margin: 6px 0 10px;
+  }
+  .showcase-charts li:has(.showcase-artist-row) {
+    margin-top: 2px;
+  }
+  .showcase-artist-row {
+    min-height: 40px;
+  }
+  .showcase-section > p {
+    margin-top: 4px;
+  }
+  .showcase-wall,
+  .showcase-awards {
+    margin-top: 10px;
   }
 }
 @media (max-width: 620px) {
@@ -429,7 +439,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .showcase-section {
-    margin-top: 24px;
+    margin-top: 18px;
   }
   .showcase-heading h2 {
     font-size: 18px;
@@ -441,7 +451,8 @@
   }
   .showcase-lead,
   .showcase-charts {
-    padding: 16px;
+    padding: 12px 16px;
+    border-radius: 16px;
   }
   .showcase-count {
     font-size: 14px;
@@ -457,7 +468,6 @@
     font-size: 18px;
   }
   .showcase-section > p,
-  .showcase-charts p,
   .showcase-blank {
     font-size: 13px;
   }
@@ -470,5 +480,19 @@
   }
   .showcase-section .record-pages button {
     padding: 0 6px;
+  }
+}
+@media (max-width: 380px) {
+  .showcase-heading h2 {
+    font-size: 16px;
+  }
+  .showcase-heading h2 svg {
+    display: none;
+  }
+  .showcase-count b {
+    font-size: 36px;
+  }
+  .showcase-charts li span {
+    width: 46%;
   }
 }

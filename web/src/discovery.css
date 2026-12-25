@@ -23,7 +23,6 @@
 .daily-pack,
 .shelf-heading,
 .shelf-heading span,
-.trophy-list > div,
 .rank-counts,
 .library-selects,
 .earned,
@@ -133,7 +132,6 @@
   to { opacity: 1; transform: none; }
 }
 .home-level-chip,
-.home-trophy-chip,
 .home-medal-chip {
   display: inline-flex;
   align-items: center;
@@ -149,11 +147,6 @@
   color: #fff2cf;
   background: linear-gradient(115deg, #4b2f69e8, #2c2046eb);
   border: 1px solid #ffd58870;
-}
-.home-trophy-chip {
-  color: #ffd996;
-  background: #362538e8;
-  border: 1px solid #ffce8252;
 }
 .home-medal-chip {
   color: #a1f5e4;
@@ -549,10 +542,37 @@
 }
 .trophy-page {
   width: min(92%, 880px);
-  margin: clamp(18px, 5svh, 58px) auto 0;
+  margin: clamp(14px, 2.7svh, 28px) auto 0;
 }
-.trophy-page .supply-toolbar > span,
-.trophy-heading span {
+.trophy-breakdown {
+  margin: 9px 0 15px;
+  border-block-end: 1px solid #cabaef21;
+}
+.trophy-breakdown summary,
+.trophy-breakdown summary span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.trophy-breakdown summary {
+  list-style: none;
+  font-size: 14px;
+  color: #d1c9eb;
+  justify-content: space-between;
+  min-height: 42px;
+  cursor: pointer;
+}
+.trophy-breakdown summary::-webkit-details-marker {
+  display: none;
+}
+.trophy-breakdown summary span {
+  font-size: 13px;
+  color: var(--lilac);
+}
+.trophy-breakdown[open] summary svg {
+  transform: rotate(90deg);
+}
+.trophy-page .supply-toolbar > span {
   font-size: 13px;
   color: var(--sub);
 }
@@ -575,47 +595,6 @@
 }
 .trophy-page progress::-webkit-progress-value {
   background: linear-gradient(90deg, #c297fd, #f4cb91);
-}
-.trophy-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 26px 0 12px;
-}
-.trophy-heading h2 {
-  font-size: 17px;
-  font-weight: 700;
-}
-.trophy-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.trophy-list > div {
-  gap: 16px;
-  color: var(--sub);
-  padding: 14px 16px;
-  background: #ffffff05;
-  border: 1px solid #cabaef24;
-  border-radius: 14px;
-}
-.trophy-list .won {
-  color: #ffce82;
-  background: linear-gradient(110deg, #ffba571a, #ffdab907);
-  border-color: #ffce8238;
-}
-.trophy-list strong {
-  color: #efe7ff;
-  font-size: 15px;
-}
-.trophy-list small,
-.trophy-list span {
-  display: block;
-  font-size: 13px;
-}
-.trophy-list span {
-  margin-left: auto;
-  white-space: nowrap;
 }
 .earned {
   flex-wrap: wrap;
@@ -726,7 +705,6 @@
     padding: 0 6px;
   }
   .home-level-chip,
-  .home-trophy-chip,
   .home-medal-chip {
     font-size: 11px;
     padding: 3px 8px;
@@ -745,13 +723,6 @@
   }
   .game-tools svg {
     width: 16px;
-  }
-  .trophy-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .trophy-list > div {
-    padding: 11px 12px;
   }
   .chest-prizes button {
     font-size: 14px;
@@ -883,9 +854,6 @@
   .shelf img {
     height: 55px;
   }
-  .trophy-list > div {
-    gap: 9px;
-  }
 }
 @media (max-width: 560px) {
   .reveal .count-3 .dealt-slot {
@@ -895,9 +863,6 @@
 @media (max-width: 370px) {
   .game-tools button {
     padding-inline: 5px;
-  }
-  .trophy-list small {
-    font-size: 12px;
   }
   .level-card small {
     font-size: 9px;

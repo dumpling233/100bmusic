@@ -12,6 +12,13 @@
 .artist-index .search-input {
   width: 100%;
 }
+.artist-index .search-input button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: -9px;
+}
 .artist-filters,
 .artist-heading,
 .artist-roster button,
@@ -144,6 +151,9 @@
 .artist-pages {
   margin-top: 18px;
 }
+.artist-track-list {
+  scroll-margin-top: 12px;
+}
 .artist-goals li {
   flex: 1;
   justify-content: center;
@@ -234,18 +244,39 @@
 }
 .artist-empty button {
   margin-top: 12px;
-  color: var(--lilac);
+  padding-inline: 15px;
+  min-height: 40px;
+  border: 1px solid #c8a8ff47;
+  border-radius: 12px;
+  color: #e3d5ff;
+  background: #b491ff1c;
 }
 @media (max-width: 800px) {
   .artist-index {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
   .artist-index aside {
     position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+  .artist-index .search-input {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .artist-index .search-input input {
+    font-size: 16px;
+  }
+  .artist-index .ui-select-trigger {
+    height: 44px;
   }
   .artist-roster {
+    grid-column: 1 / -1;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-height: 156px;
+    max-height: 146px;
     padding-right: 2px;
   }
   .artist-roster button {
@@ -258,33 +289,93 @@
     font-size: 14px;
   }
   .artist-filters {
-    margin: 10px 0;
+    margin: 0;
+  }
+  .artist-feature {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .artist-heading {
+    gap: 10px;
+  }
+  .artist-heading h2 {
+    font-size: 19px;
+  }
+  .artist-feature p {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .artist-progress,
+  .artist-goals,
+  .artist-goals + p {
+    margin-top: 8px;
+  }
+  .artist-goals {
+    gap: 4px;
+  }
+  .artist-goals li {
+    padding: 7px 2px;
+    gap: 4px;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .artist-index .artist-switch {
+    margin-top: 12px;
+    padding-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .artist-index .artist-switch button {
+    padding-inline: 10px;
+    min-height: 34px;
   }
 }
 @media (max-width: 540px) {
-  .artist-heading {
-    flex-direction: column;
-    align-items: stretch;
+  .artist-filters [role='status'] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .artist-filters .ui-select-trigger {
+    padding-inline: 9px;
+    gap: 4px;
   }
   .artist-heading .cta {
+    min-width: 0;
+    padding-inline: 10px;
+    gap: 6px;
+    font-size: 13px;
+    height: 40px;
+  }
+  .artist-heading > div {
     min-width: 0;
   }
   .artist-roster {
     grid-template-columns: minmax(0, 1fr);
   }
-  .artist-goals li {
-    flex-direction: column;
-    padding: 8px 2px;
-    gap: 2px;
-    font-size: 13px;
-  }
   .artist-track {
     gap: 7px;
   }
-  .artist-feature p {
-    font-size: 13px;
+  .artist-track strong {
+    font-size: 15px;
   }
-  .artist-index .artist-switch {
-    flex-wrap: wrap;
+}
+@media (max-width: 420px) {
+  .artist-filters .ui-select-icon,
+  .artist-heading .cta svg {
+    display: none;
+  }
+  .artist-goals li svg {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .artist-heading h2 {
+    font-size: 17px;
+  }
+  .artist-count-unit {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }

@@ -57,6 +57,7 @@ type State = {
   playlists: Playlist[]
   receipt: Receipt
   homeFeedback: HomeFeedback | null
+  trophyCelebration: string[]
   arrivedPacks: ArrivedPacks | null
   quantity: number
   sound: boolean
@@ -87,6 +88,7 @@ export const useSession = create<State>(() => ({
   game: newGame(),
   receipt: { xp: 0, level: 1, levelUps: 0, trophies: [], achievements: [] },
   homeFeedback: null,
+  trophyCelebration: [],
   arrivedPacks: null,
   melodies: [],
   quantity: 1,
@@ -100,9 +102,10 @@ export const useSession = create<State>(() => ({
 }))
 export const update = useSession.setState
 
-export function recordArrivedPacks(pack: StockPack, qty = 1) {
+export function recordArrivedPacks(pack: StockPack, qty = 1, mode: 'add' | 'replace' = 'add') {
   if (qty < 1) return
-  const prev = useSession.getState().arrivedPacks
+  // 全部置换后只播报本次换入数量，避免把已经回收的补给也记作新增。
+  const prev = mode === 'add' ? useSession.getState().arrivedPacks : null
   const nextPacks = prev ? [...prev.packs] : []
   if (!nextPacks.includes(pack)) nextPacks.push(pack)
   update({
@@ -315,6 +318,7 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
       update({
         batch: finalBatch,
         receipt,
+        trophyCelebration: [...new Set([...useSession.getState().trophyCelebration, ...receipt.trophies])],
         homeFeedback,
         quantity: opened,
         openedLabel: label,

@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
-  ChevronDown, ChevronLeft, ChevronRight, Disc3, ListMusic, LocateFixed, Music2, Pause, Play, SkipBack, SkipForward, Square,
+  ChevronDown, Disc3, ListMusic, Music2, Pause, Play, SkipBack, SkipForward, Square,
 } from 'lucide-react'
 import { Artwork } from './Artwork'
 import { Listening } from './Listening'
 import { WaveArt } from './WaveArt'
 import { Modal } from './Modal'
 import { QueueCollection } from './QueueCollection'
+import { QueueDrawer } from './QueueDrawer'
+import { SavedPlaylist } from './PlaylistLink'
 import { melodyDuration, playMelody } from './melody'
-import { itemKey } from './playlist'
 import { useRecordings } from './RecordingData'
 import { useSession } from './session'
 import { fillTracks, type Track } from './tracks'
@@ -109,80 +110,6 @@ function MelodyProgress({ duration, cursor, clock, seek }: {
   )
 }
 
-const queuePageSize = 30
-
-function QueueDrawer({ tracks, index, current, select }: {
-  tracks: Track[]
-  index: number
-  current: Track
-  select: (index: number) => void
-}) {
-  const peek = useSession((s) => s.directory?.peek)
-  const pages = Math.ceil(tracks.length / queuePageSize)
-  const currentPage = Math.floor(index / queuePageSize)
-  const [page, setPage] = useState(currentPage)
-  const drawerRef = useRef<HTMLOListElement>(null)
-  const start = page * queuePageSize
-
-  function scrollToCurrent() {
-    drawerRef.current
-      ?.querySelector<HTMLElement>('[aria-current="true"]')
-      ?.scrollIntoView?.({ block: 'nearest' })
-  }
-
-  // 浏览清单不改变播放位置。换曲后跟随当前曲目，即使用户刚浏览过其他页。
-  useLayoutEffect(() => setPage(currentPage), [index, currentPage])
-  useLayoutEffect(() => {
-    if (page === currentPage) scrollToCurrent()
-    else if (drawerRef.current) drawerRef.current.scrollTop = 0
-  }, [index, currentPage, page])
-
-  return (
-    <>
-      {pages > 1 && (
-        <div className="queue-pages" role="group" aria-label="播放队列分页">
-          <button type="button" aria-label="上一页" disabled={page === 0} onClick={() => setPage(page - 1)}>
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <span aria-live="polite" aria-atomic="true">{page + 1} / {pages} 页</span>
-          <button type="button" aria-label="下一页" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => page === currentPage ? scrollToCurrent() : setPage(currentPage)}>
-            <LocateFixed size={15} aria-hidden="true" /> 定位当前
-          </button>
-        </div>
-      )}
-      <ol ref={drawerRef} className="queue-drawer" aria-label="播放队列曲目" start={start + 1}>
-        {tracks.slice(start, start + queuePageSize).map((track, offset) => {
-          const i = start + offset
-          const active = i === index
-          // 只查看当前页的热缓存。未命中时保留歌手名，不触发额外请求。
-          const cached = !active && track.pending && peek?.(track.pending.entry.recordingId)
-          const row = active ? current : cached ? fillTracks([track], [cached])[0] : track
-          return (
-            <li key={itemKey(track.item) + '-' + i} aria-posinset={i + 1} aria-setsize={tracks.length}>
-              <button
-                type="button"
-                className={'queue-drawer-item' + (active ? ' is-active' : '')}
-                aria-current={active ? 'true' : undefined}
-                onClick={() => select(i)}
-              >
-                <b className="queue-drawer-idx">{String(i + 1).padStart(2, '0')}</b>
-                {track.melody ? <Music2 size={14} aria-hidden="true" /> : <Disc3 size={14} aria-hidden="true" />}
-                <span className="queue-drawer-text">
-                  <strong>{row.pending ? row.title + ' · 真实录音' : row.title}</strong>
-                  <small>{row.subtitle}</small>
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ol>
-    </>
-  )
-}
-
 export function QueuePlayer({
   tracks,
   start,
@@ -196,6 +123,7 @@ export function QueuePlayer({
   const { index, mode, offset = 0 } = cursor
   const clock = useRef<(now: number) => number>(() => 0)
   const [showList, setShowList] = useState(false)
+  const [savedId, setSavedId] = useState('')
   const selected = tracks[index]
   const { records, status } = useRecordings(selected?.pending ? [selected.pending.entry] : [])
   const current = selected && fillTracks([selected], records)[0]
@@ -293,6 +221,7 @@ export function QueuePlayer({
             </button>
           )}
         </div>
+        {savedId && <SavedPlaylist id={savedId} closePlayer={close} />}
         <div className="queue-content">
           <div aria-live="polite" aria-atomic="true">
             {status ?? (
@@ -307,7 +236,7 @@ export function QueuePlayer({
               </div>
             )}
           </div>
-          <QueueCollection track={current} />
+          <QueueCollection track={current} onSaved={setSavedId} />
           <div className="queue-controls">
             <button disabled={index === 0} onClick={() => select(index - 1)}>
               <SkipBack size={16} /> 上一首
@@ -349,7 +278,9 @@ export function QueuePlayer({
               <span>{next.pending ? peek?.(next.pending.entry.recordingId)?.title ?? next.title + ' · 真实录音' : next.title}</span>
             </div>
           )}
-          {showList && tracks.length > 1 && <QueueDrawer tracks={tracks} index={index} current={current} select={select} />}
+          {showList && tracks.length > 1 && (
+            <QueueDrawer tracks={tracks} index={index} current={current} select={select} onSaved={setSavedId} />
+          )}
         </div>
       </div>
     </Modal>

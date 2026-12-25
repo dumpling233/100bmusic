@@ -237,7 +237,7 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
       {!themed && (left > 0 || busy) && (
         <button className="tear-hint" disabled={busy} onClick={() => open()} aria-label="拆开卡包">
           <MoveHorizontal size={17} />
-          {busy ? '正在拆包…' : '轻点拆包 · 横划顶封 · 拖拽旋转 3D'}
+          {busy ? '正在拆包…' : '轻点或横划顶封拆包 · 拖动旋转'}
         </button>
       )}
       {themed && (
@@ -380,7 +380,6 @@ export function Explorer({ viewLibrary, viewTopics, onMarket }: ExplorerProps) {
             >
               <Layers size={18} />
               {busy ? '正在拆包…' : '打开所有包'}
-              <b>剩余 {totalStock} 包</b>
             </button>
           </div>
         </div>

@@ -140,7 +140,7 @@ it('我的歌单支持曲目行直开卡片详情，添加曲目弹窗支持全�
   }
 })
 
-it('奖杯页支持按达成状态筛选胶囊切换、展示待领经验总额，概率面板展示九档可视化概率条', () => {
+it('奖杯页按达成状态筛选并展示剩余奖杯经验总额，概率面板展示九档可视化概率条', () => {
   const game = newGame()
   game.trophies = [trophies[0].id, trophies[1].id]
   update({ game, owned: [], catalog: catalog.slice(0, 5), pack: 'basic', busy: false })
@@ -149,7 +149,12 @@ it('奖杯页支持按达成状态筛选胶囊切换、展示待领经验总额�
   const expectedRemainingXp = trophies
     .filter((t) => !game.trophies.includes(t.id))
     .reduce((sum, t) => sum + t.xp, 0)
-  expect(host.querySelector('.trophy-heading')?.textContent).toContain(`待领 +${expectedRemainingXp} XP`)
+  expect(host.querySelector('.trophy-heading')?.textContent).toContain(`剩余奖杯共 +${expectedRemainingXp} XP`)
+  const counts = host.querySelector<HTMLDetailsElement>('.trophy-breakdown')!
+  expect(counts.open).toBe(false)
+  counts.querySelector('summary')!.click()
+  expect(counts.open).toBe(true)
+  expect(counts.querySelectorAll('.rank-counts span')).toHaveLength(9)
 
   const pills = [...host.querySelectorAll<HTMLButtonElement>('.trophy-filter-pill')]
   expect(pills.map((p) => p.textContent?.trim())).toEqual([
@@ -157,15 +162,15 @@ it('奖杯页支持按达成状态筛选胶囊切换、展示待领经验总额�
     `进行中 ${trophies.length - 2}`,
     '已达成 2',
   ])
-  expect(host.querySelectorAll('.trophy-list > div')).toHaveLength(trophies.length)
+  expect(host.querySelectorAll('.trophy-list > button')).toHaveLength(trophies.length)
 
   // 切到「已达成」仅显示 2 项
   act(() => pills[2].click())
-  expect(host.querySelectorAll('.trophy-list > div')).toHaveLength(2)
+  expect(host.querySelectorAll('.trophy-list > button')).toHaveLength(2)
 
   // 切到「进行中」仅显示剩余未达成项
   act(() => pills[1].click())
-  expect(host.querySelectorAll('.trophy-list > div')).toHaveLength(trophies.length - 2)
+  expect(host.querySelectorAll('.trophy-list > button')).toHaveLength(trophies.length - 2)
 
   // 验证概率面板 9 档概率条正常渲染且不破坏文本数值
   const proto = HTMLDialogElement.prototype

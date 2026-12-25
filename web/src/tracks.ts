@@ -78,21 +78,11 @@ export function fillTracks(queue: Track[], records: Recording[], start = 0) {
 }
 
 export type TrackFilter = '全部' | '真实录音' | '原创旋律' | '喜欢'
-export function filterTracks(
-  tracks: Track[],
-  text: string,
-  filter: TrackFilter,
-  columns?: [string, string, string][],
-) {
+
+// 歌单和播放队列共用匹配规则。队列只筛出位置，仍按打开时的顺序连播。
+export function trackTextMatcher(text: string, columns?: [string, string, string][]) {
   const words = text.trim().normalize('NFKC').toLowerCase().split(/\s+/)
-  if (!words[0] && filter === '全部') return tracks
-  return tracks.filter((t) => {
-    if (
-      (filter === '真实录音' && t.melody) ||
-      (filter === '原创旋律' && !t.melody) ||
-      (filter === '喜欢' && !t.favorite)
-    )
-      return false
+  return (t: Track) => {
     if (!words[0]) return true
     const row = t.pending && columns?.[t.pending.position]
     const label = row && t.pending
@@ -100,6 +90,25 @@ export function filterTracks(
       : t.title + ' ' + t.subtitle
     const info = label.normalize('NFKC').toLowerCase()
     return words.every((word) => info.includes(word))
+  }
+}
+
+export function filterTracks(
+  tracks: Track[],
+  text: string,
+  filter: TrackFilter,
+  columns?: [string, string, string][],
+) {
+  if (!text.trim() && filter === '全部') return tracks
+  const matches = trackTextMatcher(text, columns)
+  return tracks.filter((t) => {
+    if (
+      (filter === '真实录音' && t.melody) ||
+      (filter === '原创旋律' && !t.melody) ||
+      (filter === '喜欢' && !t.favorite)
+    )
+      return false
+    return matches(t)
   })
 }
 

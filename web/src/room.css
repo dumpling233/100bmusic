@@ -1,7 +1,23 @@
 .room {
   width: min(1200px, 92vw);
   margin: 0 auto;
-  padding: clamp(26px, 4vw, 54px) 0 65px;
+  padding: clamp(16px, 2.2vw, 34px) 0 30px;
+}
+.playlist-return {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 6px;
+  padding: 0 14px;
+  color: #dacbff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.playlist-return:hover {
+  color: white;
+}
+.playlist-return:focus-visible {
+  outline-offset: -3px;
 }
 .room-head,
 .room-tabs,
@@ -46,6 +62,9 @@
   color: #ffda8b;
   font-size: 13px;
 }
+.room-short {
+  display: none;
+}
 .room-tabs button:hover,
 .room-tabs button[aria-pressed='true'] {
   background: #29233e;
@@ -82,6 +101,11 @@
 }
 .save-local .cta {
   margin-top: auto;
+}
+.save-local summary {
+  color: var(--lilac);
+  cursor: pointer;
+  padding-block: 6px;
 }
 .save-box h2 svg,
 .save-pick svg,
@@ -225,8 +249,15 @@
   .room-head {
     flex-direction: column;
     align-items: start;
-    gap: 18px;
     margin-bottom: 16px;
+  }
+  /* 上一级导航已标明收藏室，窄屏留出查看曲目的空间。 */
+  .room-head h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .room-tabs {
     width: 100%;
@@ -244,33 +275,66 @@
   }
 }
 @media (max-width: 760px) {
-  .room-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
+  .room {
+    padding-top: 10px;
   }
-  .room-tabs button:nth-child(5) {
-    grid-column: span 2;
+  .room-head {
+    margin-bottom: 10px;
   }
-}
-@media (max-width: 500px) {
   .room-tabs {
     padding: 4px;
-    gap: 1px;
+    gap: 2px;
   }
   .room-tabs button {
-    gap: 3px;
-    font-size: 13px;
+    min-height: 40px;
+    padding-block: 6px;
+    gap: 4px;
+    font-size: 14px;
   }
   .room-tabs button svg {
-    width: 14px;
+    display: none;
   }
   .room-tabs button b {
     font-size: 12px;
   }
+}
+@media (max-width: 540px) {
+  .room-tabs {
+    padding: 3px;
+    gap: 1px;
+    border-radius: 13px;
+  }
+  .room-tabs button {
+    position: relative;
+    min-width: 0;
+    border-radius: 10px;
+  }
+  .room-label,
+  .room-tabs button b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .room-short {
+    display: inline;
+  }
+  .room-tabs button:has(b)::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #ffda8b;
+  }
+}
+@media (max-width: 500px) {
   .save-box {
-    gap: 14px;
-    padding: 18px;
+    gap: 10px;
+    padding: 16px;
   }
   .save-box .cta {
     width: 100%;
@@ -286,10 +350,5 @@
   .save-box p,
   .save-confirm p {
     font-size: 13px;
-  }
-}
-@media (max-width: 370px) {
-  .room-tabs button svg {
-    display: none;
   }
 }

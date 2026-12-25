@@ -1,4 +1,4 @@
-import { emptyCounts, hasURPlus, newGame, rarities, type Melody, type Rarity } from './game'
+import { emptyCounts, hasURPlus, newGame, packSizes, rarities, type Melody, type Rarity } from './game'
 import type { Album, Owned, RecordingIndex } from './library'
 import { appendUniqueItems, isPlaylistItem, isPlaylistName, itemKey } from './playlist'
 import { HISTORY_LIMIT, type Snapshot } from './profile'
@@ -10,6 +10,7 @@ const legacyFields = ['owned', 'rewards', 'melodies', 'game', 'wishes', 'history
 const maxSeed = 0xffffffff
 const gameFields = [...Object.keys(newGame()), 'melodySalt']
 const stockFields = Object.keys(newGame().stock)
+const packFields = Object.keys(packSizes)
 const coreStockFields = ['basic', 'mix', 'rare', 'studio', 'gold', 'mega'] as const
 const coreRarityFields = ['N', 'R', 'SR', 'SSR', 'UR'] as const
 
@@ -78,6 +79,16 @@ function validateGame(game: unknown, melodyCount: number) {
   }
   game.stock = normalizedStock
   check(integer(game.opened) && integer(game.xp) && integer(game.chests), '成长数值')
+  // 旧版没有逐包种计数。最近百批历史可能不完整，也可能合并自不同存档。
+  if (game.openedByPack === undefined) game.openedByPack = newGame().openedByPack
+  const openedByPack = game.openedByPack
+  fields(openedByPack, packFields, '包种统计')
+  let remaining = game.opened
+  for (const pack of packFields) {
+    const count = openedByPack[pack]
+    check(integer(count, remaining), '包种统计')
+    remaining -= count
+  }
   check(integer(game.urMisses, 499) && (!hasURPlus(normalizedCounts) || !game.urMisses), '成长进度')
   check(
     game.melodyCount === melodyCount &&

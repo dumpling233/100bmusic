@@ -29,6 +29,7 @@ type Distribution = Record<Rarity, number>
 export type Game = {
   xp: number
   opened: number
+  openedByPack: Record<Pack, number>
   counts: Record<Rarity, number>
   urMisses: number
   chests: number
@@ -168,6 +169,7 @@ export function newGame(): Game {
   return {
     xp: 0,
     opened: 0,
+    openedByPack: { ...emptyStock(), theme: 0 },
     counts: emptyCounts(),
     urMisses: 0,
     chests: 0,

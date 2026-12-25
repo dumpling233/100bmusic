@@ -1,7 +1,8 @@
-import { useDeferredValue, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowDownWideNarrow,
   Search,
+  SlidersHorizontal,
   Star,
   X,
   Heart,
@@ -53,6 +54,13 @@ type LibraryProps = {
   setMode: (value: boolean) => void
 }
 const filters = ['全部卡片', '已收集', '未收集', '喜欢']
+const sorting = [
+  { value: 'default', label: '默认排序' },
+  { value: 'rarity', label: '稀有度从高到低' },
+  { value: 'popularity', label: '热度从高到低' },
+  { value: 'year-desc', label: '年份由新到旧' },
+  { value: 'year-asc', label: '年份由旧到新' },
+]
 const pageSize = 20
 
 export function Collection({ show, showMelody, owned, explore, melodiesMode, setMode }: LibraryProps) {
@@ -69,6 +77,9 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
   const [grade, setGrade] = useState('')
   const [sort, setSort] = useState<GallerySort>('default')
   const [page, setPage] = useState(1)
+  const [expanded, setExpanded] = useState(false)
+  const advancedId = useId()
+  const toggle = useRef<HTMLButtonElement>(null)
   const range = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   useSearchShortcut(searchInput, !melodiesMode)
@@ -112,75 +123,103 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
     setPage(1)
   }
 
-  const hasFilters = !!query.trim() || filter !== 0 || theme !== 0 || grade !== '' || sort !== 'default'
-  function resetAllFilters() {
-    setQuery('')
+  const advanced = [
+    { label: theme ? packs[theme].label : '', remove: () => setTheme(0) },
+    { label: sort === 'default' ? '' : sorting.find((s) => s.value === sort)?.label, remove: () => setSort('default') },
+    { label: grade, remove: () => setGrade('') },
+  ].filter((item) => item.label)
+  const hasFilters = !!query.trim() || filter !== 0 || advanced.length > 0
+  const restricted = latestOnly || filter !== 0 || theme !== 0 || !!grade
+  function clearRestrictions() {
     setFilter(0)
     setTheme(0)
     setGrade('')
-    setSort('default')
     setPage(1)
   }
 
+  function resetAllFilters() {
+    clearRestrictions()
+    setQuery('')
+    setSort('default')
+    setExpanded(false)
+  }
+
   return (
-    <main className="collection">
+    <main className="collection" data-filters-open={expanded}>
       <div className="collection-head">
-        <div>
+        <div className="collection-title">
           <h1>收藏图鉴</h1>
           <p>
-            歌曲 <b>{gallery.songs}</b> / {index.songs}
-            <span />
-            录音 <b>{gallery.count}</b> / {catalog.length}
+            <span>歌曲 <b>{gallery.songs}</b> / {index.songs}</span>
+            <span>录音 <b>{gallery.count}</b> / {catalog.length}</span>
           </p>
         </div>
-        {!melodiesMode && (
-          <div className="search-input">
-            <Search size={19} />
-            <input
-              ref={searchInput}
-              type="search"
-              placeholder="搜索歌曲、歌手或专辑"
-              aria-label="搜索歌曲、歌手或专辑"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') e.currentTarget.blur()
-              }}
-            />
-            {query && (
-              <button onClick={() => search('')} aria-label="清空搜索">
-                <X size={17} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="shelf-switch lib-switch" role="group" aria-label="图鉴分类">
-        <button
-          aria-pressed={!melodiesMode && !latestOnly}
-          onClick={() => {
-            setMode(false)
-            if (latestOnly) setPage(1)
-            setArrivals(false)
-          }}
-        >
-          真实录音 <b>{gallery.count}</b>
-        </button>
-        <button aria-pressed={melodiesMode} onClick={() => setMode(true)}>
-          原创旋律 <b>{melodies.length}</b>
-        </button>
-        {!!latest?.size && (
+        <div className="shelf-switch lib-switch" role="group" aria-label="图鉴分类">
           <button
-            className="arrivals"
-            aria-pressed={!melodiesMode && latestOnly}
+            aria-pressed={!melodiesMode && !latestOnly}
             onClick={() => {
               setMode(false)
-              setArrivals(true)
-              setPage(1)
+              if (latestOnly) setPage(1)
+              setArrivals(false)
             }}
           >
-            本期上新 <b>{latest.size}</b>
+            真实录音 <b>{gallery.count}</b>
           </button>
+          <button aria-pressed={melodiesMode} onClick={() => setMode(true)}>
+            原创旋律 <b>{melodies.length}</b>
+          </button>
+          {!!latest?.size && (
+            <button
+              className="arrivals"
+              aria-pressed={!melodiesMode && latestOnly}
+              onClick={() => {
+                setMode(false)
+                setArrivals(true)
+                setPage(1)
+              }}
+            >
+              本期上新 <b>{latest.size}</b>
+            </button>
+          )}
+        </div>
+        {!melodiesMode && (
+          <div className="gallery-query">
+            <div className="search-input">
+              <Search size={18} aria-hidden="true" />
+              <input
+                ref={searchInput}
+                type="search"
+                placeholder="搜索歌曲、歌手或专辑"
+                aria-label="搜索歌曲、歌手或专辑"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') e.currentTarget.blur()
+                }}
+              />
+              {query && (
+                <button type="button" aria-label="清空搜索" onClick={() => {
+                  search('')
+                  searchInput.current?.focus()
+                }}>
+                  <X size={17} />
+                </button>
+              )}
+            </div>
+            <button
+              ref={toggle}
+              className="gallery-filter-toggle"
+              type="button"
+              aria-label="筛选与排序"
+              aria-controls={advancedId + '-selects ' + advancedId + '-tiers'}
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              {expanded ? '收起' : '筛选'}
+              {!!advanced.length && <b>{advanced.length}</b>}
+            </button>
+          </div>
         )}
       </div>
       {melodiesMode ? (
@@ -207,7 +246,7 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                 </button>
               ))}
             </div>
-            <section className="library-selects">
+            <section className="library-selects" id={advancedId + '-selects'}>
               <CosmicSelect
                 ariaLabel="按主题筛选"
                 icon={<LayoutGrid size={16} />}
@@ -228,13 +267,7 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                 icon={<ArrowDownWideNarrow size={15} />}
                 value={sort}
                 menuAlign="right"
-                options={[
-                  { value: 'default', label: '默认排序' },
-                  { value: 'rarity', label: '稀有度从高到低' },
-                  { value: 'popularity', label: '热度从高到低' },
-                  { value: 'year-desc', label: '年份由新到旧' },
-                  { value: 'year-asc', label: '年份由旧到新' },
-                ]}
+                options={sorting}
                 onChange={(v) => {
                   setSort(v as GallerySort)
                   setPage(1)
@@ -242,7 +275,20 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
               />
             </section>
           </div>
-          <div className="tier-pills" role="group" aria-label="按稀有度筛选录音">
+          {!expanded && advanced.length > 0 && (
+            <div className="gallery-applied" role="group" aria-label="生效的筛选与排序">
+              {advanced.map(({ label, remove }) => (
+                <button key={label} type="button" aria-label={'移除' + label} onClick={() => {
+                  remove()
+                  setPage(1)
+                  toggle.current?.focus({ preventScroll: true })
+                }}>
+                  {label} <X size={14} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="tier-pills" role="group" aria-label="按稀有度筛选录音" id={advancedId + '-tiers'}>
             <button
               type="button"
               className="tier-pill tier-all"
@@ -390,20 +436,35 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                   )}
                 </RecordingRows>
               ) : (
-                <div className="empty">
+                <div className="empty gallery-empty">
                   <BookOpen size={44} />
                   <h2>
-                    {query
-                      ? '没有找到相关歌曲'
+                    {query.trim()
+                      ? restricted ? '当前范围没有匹配的歌曲' : '没有找到相关歌曲'
                       : filter === 3
                         ? '暂无喜欢的卡片'
                         : filter === 2
                           ? '没有未收集的卡片'
                           : '暂无符合条件的卡片'}
                   </h2>
-                  {hasFilters ? (
-                    <button className="secondary" onClick={resetAllFilters}>
-                      清除筛选
+                  {query.trim() && restricted ? (
+                    <button className="secondary" onClick={() => {
+                      clearRestrictions()
+                      setArrivals(false)
+                      setExpanded(false)
+                    }}>
+                      在全部录音中搜索
+                    </button>
+                  ) : query.trim() ? (
+                    <button className="secondary" onClick={() => searchInput.current?.select()}>
+                      修改搜索词
+                    </button>
+                  ) : hasFilters && gallery.count > 0 ? (
+                    <button className="secondary" onClick={() => {
+                      resetAllFilters()
+                      setArrivals(false)
+                    }}>
+                      查看全部录音
                     </button>
                   ) : (
                     <button className="secondary" onClick={explore}>

@@ -7,7 +7,7 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.batch-music:has(+ .dealt) {
+.reveal-tools .batch-music {
   margin-bottom: 16px;
 }
 .reveal .dealt + .batch-music ~ .reveal-actions {
@@ -72,7 +72,7 @@
 .batch-saved {
   color: #91e5cd;
   font-weight: 500;
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 6px;
 }
 .batch-saved span {
@@ -86,7 +86,7 @@
 .batch-saved button {
   display: inline-flex;
   align-items: center;
-  min-height: 30px;
+  min-height: 36px;
   padding: 0 5px 0 9px;
   border-radius: 9px;
   color: #dbcaff;

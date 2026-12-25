@@ -45,7 +45,7 @@ function QueueFavorite({ favorite, title, toggle }: {
   )
 }
 
-export function QueueCollection({ track }: { track: Track }) {
+export function QueueCollection({ track, onSaved }: { track: Track; onSaved: (id: string) => void }) {
   const { item, title, pending } = track
   // 队列保留原来的顺序。喜欢状态和旋律本地编号则以最新存档为准。
   const live = useSession((s) => 'recordingId' in item
@@ -62,7 +62,7 @@ export function QueueCollection({ track }: { track: Track }) {
           toggle={() => 'seed' in live ? toggleMelody(live.id, live.seed) : toggleFavorite(live.recordingId)}
         />
       )}
-      <SaveTrack item={item} title={title} />
+      <SaveTrack item={item} title={title} onSaved={onSaved} />
     </div>
   )
 }

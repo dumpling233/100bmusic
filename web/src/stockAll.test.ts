@@ -80,6 +80,7 @@ it('打开所有包优先选中类型，按包保留各自张数和经验，不�
   const saved = await db.loadProfile()
   expect(saved.game).toMatchObject({
     opened: 18,
+    openedByPack: { basic: 13, mix: 1, rare: 1, studio: 1, mega: 1, gold: 1, theme: 0 },
     stock: { basic: 0, mix: 0, rare: 0, studio: 0, mega: 0, gold: 1 },
     chests: before.game.chests + result.receipt.levelUps,
   })
@@ -103,10 +104,32 @@ it('一个操作超过历史条数上限，仍完整保存每一张卡，历史�
   const result = await db.drawPacks([], [], 'all', 'rare', 'all', low)
   const saved = await db.loadProfile()
   expect(saved.game.opened).toBe(HISTORY_LIMIT + 1)
+  expect(saved.game.openedByPack.rare).toBe(HISTORY_LIMIT + 1)
+  expect(result.receipt.trophies.filter((id) => id === 'pack-rare')).toHaveLength(1)
   expect(saved.melodies).toHaveLength(3 * result.quantity)
   expect(saved.history).toHaveLength(HISTORY_LIMIT)
   expect(saved.history[0].cards[2]).toHaveProperty('seed', saved.melodies[0].seed)
   expect(parseBackupFile(serializeBackup(saved), tracks, []).snapshot).toEqual(saved)
+})
+
+it('定向包和曲风在同一包达标，轻索引提交即发奖，恢复、同步或再次开包不重发', async () => {
+  const jazz = Array.from({ length: 130 }, (_, i) => ({
+    ...tracks[0], songId: 'jazz-' + i, recordingId: 'r' + i, genre: '爵士',
+  }))
+  const before = await db.loadProfile()
+  before.owned = jazz.slice(0, 119).map(({ recordingId }) => ({ recordingId, collectedAt: 1, favorite: false }))
+  before.game.opened = before.game.openedByPack.acoustic = 79
+  before.game.stock.acoustic = 2
+  await db.restoreBackup(serializeBackup(before), 'overwrite', jazz, [])
+  const result = await db.drawInstantIndexedPacks(jazz, [], 'all', 'acoustic', 1, low)
+  expect(result.receipt.trophies).toEqual(['pack-acoustic', 'genre-jazz'])
+  const after = await db.loadProfile()
+  expect(after.game.openedByPack.acoustic).toBe(80)
+  expect(after.history[0].xp).toBe(result.receipt.xp)
+  await db.restoreBackup(serializeBackup(after), 'merge', jazz, [])
+  await db.syncRewards([], jazz)
+  expect(await db.loadGame()).toEqual(after.game)
+  expect((await db.drawPacks(jazz, [], 'all', 'acoustic', 1, low)).receipt.trophies).toEqual([])
 })
 
 it('跨多种包的分片预选与整库全开顺序一致，成长和档位等同逐包开启', async () => {

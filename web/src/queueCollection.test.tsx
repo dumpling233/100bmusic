@@ -6,6 +6,7 @@ import catalog from '../public/catalog.json'
 import * as storage from './library'
 import * as audio from './melody'
 import { QueuePlayer } from './QueuePlayer'
+import { OpenPlaylistContext } from './PlaylistLink'
 import { update, useSession } from './session'
 import { libraryTracks } from './tracks'
 
@@ -43,6 +44,38 @@ afterEach(() => {
 const open = (start = 0) => act(() => root.render(<QueuePlayer tracks={tracks} start={start} close={vi.fn()} />))
 const favorite = () => host.querySelector<HTMLButtonElement>('.queue-favorite')!
 const save = () => host.querySelector<HTMLButtonElement>('.add-song')!
+
+it.each(['单曲', '完整队列'])('%s保存后保持试听和清单，主动查看才关闭播放器并打开对应歌单', async (kind) => {
+  const visit = vi.fn()
+  const close = vi.fn()
+  vi.spyOn(storage, 'addPlaylistItems').mockResolvedValue()
+  update({ playlists: [list, { ...list, id: 'second' }] })
+  act(() => root.render(
+    <OpenPlaylistContext.Provider value={visit}>
+      <QueuePlayer tracks={tracks} start={0} close={close} />
+    </OpenPlaylistContext.Provider>,
+  ))
+  if (kind === '完整队列') {
+    act(() => host.querySelector<HTMLButtonElement>('.queue-list-toggle')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.queue-save')!.click())
+  } else act(() => save().click())
+  await act(async () => document.querySelectorAll<HTMLButtonElement>('.mix-destinations button')[1].click())
+  expect(close).not.toHaveBeenCalled()
+  expect(visit).not.toHaveBeenCalled()
+  expect(stop).not.toHaveBeenCalled()
+  expect(host.querySelector('.queue-saved')?.textContent).toContain('在路上')
+  if (kind === '完整队列') {
+    expect(host.querySelector('.queue-drawer')).not.toBeNull()
+    act(() => host.querySelector<HTMLButtonElement>('.queue-list-toggle')!.click())
+  }
+  const direct = host.querySelector<HTMLButtonElement>('.queue-saved button')!
+  act(() => update({ busy: true }))
+  expect(direct.disabled).toBe(true)
+  act(() => update({ busy: false }))
+  act(() => direct.click())
+  expect(close).toHaveBeenCalledOnce()
+  expect(visit).toHaveBeenCalledExactlyOnceWith('second')
+})
 
 it('按种子定位重编号后的旋律，保存中防连点，跟随实时喜欢状态且不重启播放', async () => {
   const toggle = vi.spyOn(storage, 'toggleMelody').mockResolvedValue()

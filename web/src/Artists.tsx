@@ -4,11 +4,13 @@ import { getCatalogMeta } from './catalogIndex'
 import { CosmicSelect } from './CosmicSelect'
 import { captureDetailOrigin } from './DetailOverlay'
 import { packSizes } from './game'
+import { LibraryMusic } from './LibraryMusic'
 import { RecordingRows } from './RecordingData'
-import type { Recording, RecordingIndex } from './library'
+import type { Owned, Recording, RecordingIndex } from './library'
 import type { Target } from './profile'
 import { recordingIndex, useSession, wish } from './session'
 import { hashId } from './themes'
+import { recordingTrack } from './tracks'
 import { useSearchShortcut } from './useSearchShortcut'
 import './artists.css'
 
@@ -19,16 +21,16 @@ type Actions = {
 type TrackProps = {
   tracks: RecordingIndex[]
   show: Actions['show']
-  seen: Set<string>
+  seen: Map<string, Owned>
   wanted: Set<string>
   busy: boolean
 }
 const filters = ['全部歌手', '可定向', '未开始', '已集齐']
 
-function groupArtists(catalog: RecordingIndex[], seen: Set<string>) {
+function groupArtists(catalog: RecordingIndex[], seen: Map<string, Owned>) {
   const meta = getCatalogMeta(catalog)
   const ownedByArtist = new Map<string, number>()
-  for (const id of seen) {
+  for (const id of seen.keys()) {
     const rec = meta.byId.get(id)
     if (rec) ownedByArtist.set(rec.artist, (ownedByArtist.get(rec.artist) ?? 0) + 1)
   }
@@ -51,18 +53,19 @@ function Tracks({ tracks, show, seen, wanted, busy, wishes }: TrackProps & { wis
   const current = Math.min(page, pages)
   const start = (current - 1) * artistPageSize
   const pageTracks = useMemo(() => tracks.slice(start, start + artistPageSize), [tracks, start])
-  const scopeKey = `${tracks.length}:${tracks[0]?.recordingId ?? ''}:${tracks[tracks.length - 1]?.recordingId ?? ''}`
+  // 同一清单移出曲目时保留当前页，仅在末页清空时向前退一页。
   useEffect(() => {
-    setPage(1)
-  }, [scopeKey])
+    setPage((previous) => Math.min(previous, pages))
+  }, [pages])
 
   function changePage(next: number) {
     setPage(next)
-    topRef.current?.scrollIntoView?.({ block: 'nearest' })
+    topRef.current?.focus({ preventScroll: true })
+    topRef.current?.scrollIntoView?.({ block: 'start' })
   }
 
   return (
-    <div ref={topRef}>
+    <div className="artist-track-list" ref={topRef} tabIndex={-1}>
       <RecordingRows entries={pageTracks}>
         {(rows) => (
           <ol className="artist-tracks" start={start + 1}>
@@ -131,17 +134,23 @@ function ArtistDetail({
   target,
   name,
   count,
+  catalog,
+  searching,
   ...props
 }: TrackProps & {
   target: Actions['target']
   name: string
   count: number
+  catalog: RecordingIndex[]
+  searching: boolean
 }) {
   const [missing, setMissing] = useState(false)
   const total = props.tracks.length
   const left = total - count
   const goals = [...new Set([1, Math.ceil(total / 2), total])]
-  const tracks = missing && left ? props.tracks.filter((r) => !props.seen.has(r.recordingId)) : props.tracks
+  const onlyMissing = missing && left > 0
+  const tracks = onlyMissing ? props.tracks.filter((r) => !props.seen.has(r.recordingId)) : props.tracks
+  const collected = () => tracks.filter((r) => props.seen.has(r.recordingId))
   return (
     <section aria-label={name + '的录音'}>
       <div className="artist-feature">
@@ -149,7 +158,7 @@ function ArtistDetail({
           <div>
             <h2>{name}</h2>
             <p>
-              已收集 {count} / {total} 张录音
+              已收集 {count} / {total}<span className="artist-count-unit"> 张录音</span>
             </p>
           </div>
           <button
@@ -189,27 +198,37 @@ function ArtistDetail({
           })}
         </ol>
         {left > 0 && (
-          <p>
-            {!count
-              ? '收集首张后解锁歌手专题。点击星标，可先把喜欢的版本加入心愿单。'
-              : '免费收集这位歌手的未拥有录音，每次最多 ' + packSizes.theme + ' 张，不消耗库存。'}
-          </p>
+          <p>{count ? '免费收集缺少的录音，不消耗卡包。' : '收集首张解锁专题，也可点星标加入心愿单。'}</p>
         )}
       </div>
       <div className="tracks-title artist-switch">
         <h3>录音清单</h3>
         {left > 0 && (
           <div role="group" aria-label="按收藏状态筛选曲目">
-            <button aria-pressed={!missing} onClick={() => setMissing(false)}>
+            <button aria-pressed={!onlyMissing} onClick={() => setMissing(false)}>
               全部
             </button>
-            <button aria-pressed={missing} onClick={() => setMissing(true)}>
+            <button aria-pressed={onlyMissing} onClick={() => setMissing(true)}>
               未收集 {left}
             </button>
           </div>
         )}
       </div>
-      <Tracks {...props} tracks={tracks} />
+      <LibraryMusic
+        scope="歌手"
+        count={onlyMissing ? 0 : count}
+        selectionKey={JSON.stringify([name, onlyMissing])}
+        disabled={props.busy || searching}
+        getItems={() => collected().map(({ recordingId }) => ({ recordingId }))}
+        getTracks={() => {
+          // 搜索列按全库位置排列，不能用歌手清单或当前分页的下标。
+          const { positionById } = getCatalogMeta(catalog)
+          return collected().map((entry) =>
+            recordingTrack(entry, positionById.get(entry.recordingId)!, props.seen.get(entry.recordingId)!),
+          )
+        }}
+      />
+      <Tracks key={onlyMissing ? 'missing' : 'all'} {...props} tracks={tracks} />
     </section>
   )
 }
@@ -249,6 +268,10 @@ function ArtistIndex({
     if (rosterRef.current) rosterRef.current.scrollTop = 0
   }, [term, filter])
   const current = matches.find((g) => g.name === selected) ?? matches[0]
+  function clearSearch() {
+    setQuery('')
+    searchInput.current?.focus()
+  }
   useEffect(() => {
     if (!initialArtist || !current || current.name !== initialArtist) return
     rosterRef.current
@@ -272,7 +295,7 @@ function ArtistIndex({
             }}
           />
           {query && (
-            <button onClick={() => setQuery('')} aria-label="清空歌手搜索">
+            <button onClick={clearSearch} aria-label="清空歌手搜索">
               <X size={17} />
             </button>
           )}
@@ -313,6 +336,8 @@ function ArtistIndex({
           {...props}
           key={current.name}
           name={current.name}
+          catalog={catalog}
+          searching={query !== deferredQuery}
           tracks={current.tracks}
           count={current.count}
           target={target}
@@ -321,14 +346,14 @@ function ArtistIndex({
         <div className="artist-empty">
           <Search size={28} />
           <p>没有符合条件的歌手</p>
-          <button
-            onClick={() => {
-              setQuery('')
+          {term && filter !== 0 ? (
+            <button onClick={() => setFilter(0)}>在全部歌手中搜索</button>
+          ) : (
+            <button onClick={() => {
               setFilter(0)
-            }}
-          >
-            查看全部歌手
-          </button>
+              clearSearch()
+            }}>查看全部歌手</button>
+          )}
         </div>
       )}
     </div>
@@ -339,10 +364,12 @@ export function Artists({
   mode,
   show,
   target,
+  browseArtists,
   initialArtist,
   artistJumpSeq,
 }: Actions & {
   mode: 'artists' | 'wishes'
+  browseArtists?: () => void
   initialArtist?: string
   artistJumpSeq?: number
 }) {
@@ -350,7 +377,7 @@ export function Artists({
   const owned = useSession((s) => s.owned)
   const busy = useSession((s) => s.busy)
   const wishes = useSession((s) => s.wishes)
-  const seen = useMemo(() => new Set(owned?.map((item) => item.recordingId)), [owned])
+  const seen = useMemo(() => new Map(owned?.map((item) => [item.recordingId, item])), [owned])
   const wanted = useMemo(() => new Set(wishes.map((item) => item.recordingId)), [wishes])
   const props = { show, seen, wanted, busy }
   const wishTracks = useMemo(() => {
@@ -373,34 +400,37 @@ export function Artists({
     )
   }
 
+  if (!wishTracks.length) {
+    return (
+      <section className="wish-list artist-empty" aria-label="我的心愿单">
+        <Star size={32} />
+        <strong>心愿单还是空的</strong>
+        <p>在歌手图鉴或录音详情中点星标，加入想收集的版本。</p>
+        {browseArtists && <button disabled={busy} onClick={browseArtists}>去歌手图鉴</button>}
+      </section>
+    )
+  }
+
   const tracks = wishTracks
   return (
-    <section aria-label="我的心愿单">
+    <section className="wish-list" aria-label="我的心愿单">
       <div className="artist-feature artist-wishes">
         <div className="artist-heading">
           <div>
             <h2>心愿单 · {tracks.length} 张</h2>
-            <p>每次免费收集单中至多 {packSizes.theme} 张录音，不消耗库存。已获得的录音自动移出。</p>
+            <p>免费收集，获得后自动移出。</p>
           </div>
           <button
             className="cta"
-            disabled={!tracks.length || busy}
+            disabled={busy}
             onClick={() => target({ kind: 'wishes' })}
           >
             <Star size={17} />
-            开启心愿专题{tracks.length > 0 && ' · ' + Math.min(packSizes.theme, tracks.length) + ' 张'}
+            开启心愿专题 · {Math.min(packSizes.theme, tracks.length)} 张
           </button>
         </div>
       </div>
-      {tracks.length ? (
-        <Tracks {...props} tracks={tracks} wishes />
-      ) : (
-        <div className="artist-empty">
-          <Star size={32} />
-          <strong>心愿单还是空的</strong>
-          <p>在歌手图鉴或录音详情中点亮星标，加入想收集的录音版本。</p>
-        </div>
-      )}
+      <Tracks {...props} tracks={tracks} wishes />
     </section>
   )
 }

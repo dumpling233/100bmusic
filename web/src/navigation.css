@@ -14,6 +14,59 @@ html {
   bottom: var(--dock);
   z-index: 12;
 }
+.playlist-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  min-height: 38px;
+  padding-inline: 12px;
+  color: #dfd3ff;
+  background: #b69cff16;
+  border: 1px solid #cbb8ff24;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.playlist-shortcut:hover {
+  background: #b69cff30;
+}
+@media (max-width: 550px) {
+  .playlist-shortcut {
+    width: 36px;
+    padding: 0;
+    margin-inline: 3px;
+  }
+  .playlist-shortcut span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .utilities:has(.playlist-shortcut) .progress-badge small,
+  .utilities:has(.playlist-shortcut) .divider {
+    display: none;
+  }
+  .utilities:has(.playlist-shortcut) .progress-badge {
+    margin-right: 4px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .top-bar:has(.playlist-shortcut) {
+    padding-inline: 10px;
+  }
+  .top-bar:has(.playlist-shortcut) .logo span {
+    font-size: clamp(17px, 5.3vw, 23px);
+  }
+}
+@media (max-width: 370px) {
+  .top-bar:has(.playlist-shortcut) .logo svg {
+    width: 22px;
+  }
+  .top-bar:has(.playlist-shortcut) .logo {
+    gap: 3px;
+  }
+}
 .game-nav {
   position: fixed;
   z-index: 10;

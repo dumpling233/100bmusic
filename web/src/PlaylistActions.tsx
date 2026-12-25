@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ListPlus, Plus } from 'lucide-react'
+import { Check, ListPlus, Plus, Search, X } from 'lucide-react'
 import { addPlaylistItems, createPlaylist, deletePlaylist, removePlaylistItem, renamePlaylist } from './library'
 import { itemKey, PLAYLIST_NAME_LIMIT, type Playlist, type PlaylistItem } from './playlist'
 import { useSession } from './session'
@@ -45,35 +45,87 @@ type BatchProps = {
   saved: (id: string) => void
 }
 
-export function BatchPlaylistDialog({ items, title, close, saved }: BatchProps) {
+export function BatchPlaylistDialog(props: BatchProps) {
+  return <AddToPlaylistDialog {...props} />
+}
+
+function AddToPlaylistDialog({ items, title, close, saved, single = false }: BatchProps & { single?: boolean }) {
   const { pending, write, alert } = usePlaylistWrite()
   const lists = useSession((s) => s.playlists)
+  const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
   const destinations = useMemo(() => {
     const selected = new Set(items.map(itemKey))
     return lists.map((list) => {
       let missing = selected.size
       for (const item of list.items) {
         if (selected.has(itemKey(item))) missing--
+        if (!missing) break
       }
       return { list, missing }
     })
   }, [items, lists])
 
+  // 输入中若另一个标签页删除了歌单，仍保留当前检索词，直到用户清空。
+  const searchable = lists.length > 4 || !!query
+  const name = query.trim()
+  const needle = name.normalize('NFKC').toLowerCase()
+  const visible = needle
+    ? destinations.filter(({ list }) => list.name.normalize('NFKC').toLowerCase().includes(needle))
+    : destinations
+
+  function create(value: string) {
+    return write(async () => saved(await createPlaylist(value, items)))
+  }
+
   return (
     <Modal title="加入歌单" close={() => !pending && close()}>
-      <div className="mix-dialog mix-batch">
+      <div className={single ? 'mix-dialog mix-add' : 'mix-dialog mix-add mix-batch'}>
         <h2>加入歌单</h2>
         <p>{title}</p>
-        {destinations.length > 0 && (
-          <div className="mix-destinations">
-            {destinations.map(({ list, missing }) => (
+        {searchable && (
+          <div className="mix-destination-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={search}
+              type="search"
+              aria-label="搜索或新建歌单"
+              placeholder="搜索或新建歌单"
+              disabled={pending}
+              maxLength={PLAYLIST_NAME_LIMIT}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="清空歌单搜索"
+                disabled={pending}
+                onClick={() => {
+                  setQuery('')
+                  search.current?.focus()
+                }}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+        {visible.length > 0 && (
+          <div className="mix-destinations" key={needle}>
+            {visible.map(({ list, missing }) => (
               <button
                 key={list.id}
                 type="button"
                 className={!missing ? 'is-added' : undefined}
-                disabled={pending || !missing}
+                aria-pressed={single ? !missing : undefined}
+                disabled={pending || (!single && !missing)}
                 onClick={() =>
                   write(async () => {
+                    if (single && !missing) {
+                      await removePlaylistItem(list.id, items[0])
+                      return
+                    }
                     // 传入完整选择，让事务以最新歌单为准去重，避免跨标签页编辑遗漏曲目。
                     await addPlaylistItems(list.id, items)
                     saved(list.id)
@@ -81,22 +133,33 @@ export function BatchPlaylistDialog({ items, title, close, saved }: BatchProps) 
                 }
               >
                 <span>{list.name}</span>
-                {missing ? <Plus size={16} /> : <Check size={16} />}
-                <small>{missing ? `加入 ${missing} 首` : '全部已加入'}</small>
+                {single && !!missing ? (
+                  <>
+                    <small>{list.items.length} 首</small>
+                    <Plus size={17} aria-label="加入" />
+                  </>
+                ) : (
+                  <>
+                    {missing ? <Plus size={16} /> : <Check size={16} />}
+                    <small>{single ? '已加入 · 移出' : missing ? `加入 ${missing} 首` : '全部已加入'}</small>
+                  </>
+                )}
               </button>
             ))}
           </div>
         )}
-        <PlaylistForm
-          add
-          pending={pending}
-          alert={alert}
-          submit={(name) =>
-            write(async () => {
-              saved(await createPlaylist(name, items))
-            })
-          }
-        />
+        {searchable ? (
+          <>
+            {!visible.length && <p role="status">没有匹配的歌单，可用输入的名称新建。</p>}
+            {alert}
+            {/* 搜索框不放进表单。回车完成输入，只有明确点击才创建。 */}
+            <button type="button" className="mix-btn primary" disabled={pending || !name} onClick={() => create(name)}>
+              <Plus size={17} aria-hidden="true" /> 新建并加入
+            </button>
+          </>
+        ) : (
+          <PlaylistForm add pending={pending} alert={alert} submit={create} />
+        )}
       </div>
     </Modal>
   )
@@ -109,80 +172,35 @@ type EditProps = {
   close: () => void
   saved: (id: string) => void
 }
-export function PlaylistDialog({ list, remove, track, close, saved }: EditProps) {
+export function PlaylistDialog({ track, ...props }: EditProps) {
+  if (track) {
+    return <AddToPlaylistDialog single items={[track.item]} title={track.title} close={props.close} saved={props.saved} />
+  }
+  return <EditPlaylistDialog {...props} />
+}
+
+function EditPlaylistDialog({ list, remove, close, saved }: Omit<EditProps, 'track'>) {
   const { write, pending, alert } = usePlaylistWrite()
-  const lists = useSession((s) => s.playlists)
-  const title = track ? '加入歌单' : remove ? '删除歌单' : list ? '重命名歌单' : '新建歌单'
+  const title = remove ? '删除歌单' : list ? '重命名歌单' : '新建歌单'
   async function submit(name: string) {
     if (list) {
       if (remove) await deletePlaylist(list.id)
       else await renamePlaylist(list.id, name)
       saved(remove ? 'all' : list.id)
     } else {
-      saved(await createPlaylist(name, track ? [track.item] : []))
+      saved(await createPlaylist(name, []))
     }
   }
   return (
-    <Modal
-      title={title}
-      close={() => {
-        if (!pending) close()
-      }}
-    >
+    <Modal title={title} close={() => !pending && close()}>
       <div className="mix-dialog">
         <h2>{title}</h2>
-        {track && (
-          <>
-            <p>{track.title}</p>
-            {lists.length > 0 && (
-              <div className="mix-destinations">
-                {lists.map((dest) => {
-                  const added = dest.items.some((it) => itemKey(it) === itemKey(track.item))
-                  return (
-                    <button
-                      key={dest.id}
-                      type="button"
-                      className={added ? 'is-added' : undefined}
-                      aria-pressed={added}
-                      disabled={pending}
-                      onClick={() =>
-                        write(async () => {
-                          if (added) {
-                            await removePlaylistItem(dest.id, track.item)
-                          } else {
-                            await addPlaylistItems(dest.id, [track.item])
-                            saved(dest.id)
-                          }
-                        })
-                      }
-                    >
-                      <span>{dest.name}</span>
-                      {added ? (
-                        <>
-                          <Check size={16} />
-                          已加入
-                        </>
-                      ) : (
-                        <>
-                          <small>{dest.items.length} 首</small>
-                          <Plus size={17} />
-                        </>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </>
+        {remove && (
+          <p>将删除「{list?.name}」，其中的 {list?.items.length} 首音乐仍在收藏图鉴里。</p>
         )}
-        {remove ? (
-          <p>
-            将删除「{list?.name}」，其中的 {list?.items.length} 首音乐仍在收藏图鉴里。
-          </p>
-        ) : null}
         <PlaylistForm
           initial={list?.name}
-          add={!!track}
+          add={false}
           remove={remove}
           pending={pending}
           alert={alert}
@@ -242,10 +260,12 @@ export function SaveTrack({
   item,
   title,
   compact = false,
+  onSaved,
 }: {
   item: PlaylistItem
   title: string
   compact?: boolean
+  onSaved?: (id: string) => void
 }) {
   // 连播期间可能已经切到下一首，弹窗始终编辑点开时的那首。
   const [target, setTarget] = useState<EditProps['track']>()
@@ -273,7 +293,10 @@ export function SaveTrack({
           <PlaylistDialog
             track={target}
             close={() => setTarget(undefined)}
-            saved={() => setTarget(undefined)}
+            saved={(id) => {
+              setTarget(undefined)
+              onSaved?.(id)
+            }}
           />,
           document.body,
         )}

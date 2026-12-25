@@ -47,6 +47,47 @@ afterEach(() => {
 
 const destination = () => host.querySelector<HTMLButtonElement>('.mix-destinations button')!
 
+function search(value: string) {
+  const input = host.querySelector<HTMLInputElement>('[aria-label="搜索或新建歌单"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  return input
+}
+
+const five = ['夜跑', '通勤', 'City Pop', '放松', '旅行'].map((name, i) => ({ ...list, name, id: 'mix-' + i }))
+
+it('超过四个目标时共用搜索输入框，规范化匹配后按 ID 追加，清空恢复焦点', async () => {
+  act(() => update({ playlists: five.slice(0, 4) }))
+  expect(host.querySelector('.mix-add form')).not.toBeNull()
+  act(() => update({ playlists: five }))
+  const input = search(' ｃｉｔｙ ')
+  expect(destination().textContent).toContain('City Pop')
+  expect(host.querySelectorAll('.mix-destinations button')).toHaveLength(1)
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="清空歌单搜索"]')!.click())
+  expect(document.activeElement).toBe(input)
+  expect(host.querySelectorAll('.mix-destinations button')).toHaveLength(5)
+  search('旅行')
+  await act(async () => destination().click())
+  expect(addPlaylistItems).toHaveBeenCalledExactlyOnceWith('mix-4', items)
+})
+
+it('检索无结果时直接使用输入的名称新建，按回车或目的歌单减少不误提交', async () => {
+  act(() => update({ playlists: five }))
+  const input = search(' 测试名 ')
+  act(() => {
+    update({ playlists: five.slice(0, 3) })
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('没有匹配')
+  expect(input.form).toBeNull()
+  expect(createPlaylist).not.toHaveBeenCalled()
+  await act(async () => host.querySelector<HTMLButtonElement>('.mix-add .primary')!.click())
+  expect(createPlaylist).toHaveBeenCalledExactlyOnceWith('测试名', items)
+  expect(saved).toHaveBeenCalledWith('new-id')
+})
+
 it('实时显示缺少的曲目数，已全部加入时禁止再次点击，绝不移除原有曲目', async () => {
   act(() => update({ playlists: [{ ...list, items }] }))
   expect(destination().textContent).toContain('全部已加入')

@@ -9,6 +9,7 @@ import { parseBackupFile, serializeBackup } from './backup'
 import { GOLD_SUPPLY_COOLDOWN_MS, GOLD_SUPPLY_LEVEL, newGame, rarities } from './game'
 import type { Recording } from './library'
 import { GameNav } from './Navigation'
+import { stockPacks } from './packInfo'
 import { SupplyMarket } from './PlayerPanel'
 import { update } from './session'
 
@@ -87,7 +88,7 @@ describe('V0.12 热度评级抽卡、黄金补给与卡包回收兑换', () => {
     expect(await store.loadGame()).toMatchObject({ tickets: 0, stock: { basic: 6, jpop: 1 } })
 
     // 一键将剩余 6 包基础包（6 券）全部置换为日音专场包（4 券/包）-> +1 包，余 2 券，原有 1 包日音保留！
-    const converted = await store.convertAllPacksTo('jpop')
+    const converted = await store.convertAllPacksTo('jpop', await store.loadGame())
     expect(converted).toEqual({
       recycledPacks: 6,
       gainedTickets: 6,
@@ -103,6 +104,20 @@ describe('V0.12 热度评级抽卡、黄金补给与卡包回收兑换', () => {
     // 剩余 2 券不足以再换 1 包（4 券），拒绝并保持原子性
     await expect(store.convertAllPacksTo('jpop')).rejects.toThrow(/不足兑换/)
     expect(await store.loadGame()).toMatchObject({ tickets: 2, stock: { jpop: 2 } })
+  })
+
+  it('预览后其他页面新领了包或券余额变化时，拒绝整批置换并保留最新库存', async () => {
+    const before = await store.loadGame()
+    await store.claimSupply(1_000)
+    const latest = await store.loadGame()
+    await expect(store.convertAllPacksTo('jpop', before)).rejects.toThrow(/已变化/)
+    await expect(store.convertAllPacksTo('jpop', { ...latest, tickets: 1 })).rejects.toThrow(/已变化/)
+    expect(await store.loadGame()).toEqual(latest)
+    await expect(store.convertAllPacksTo('jpop', latest)).resolves.toMatchObject({
+      recycledPacks: 15,
+      received: 3,
+      remainingTickets: 3,
+    })
   })
 
   it('兼容旧版 5 档稀有度存档备份并自动补全 9 档与兑换券字段', () => {
@@ -161,7 +176,7 @@ describe('V0.12 市场徽标与卡包兑换界面', () => {
     expect(host.querySelector('.nav-badge')).toBeNull()
   })
 
-  it('市场支持切换到卡包兑换页并实时计算一键置换日音专场包数量', () => {
+  it('进入卡包兑换直接显示所有目标，按最新库存预估新增量和余券', () => {
     const game = newGame()
     game.stock.basic = 10 // 10 券
     game.stock.rare = 2 // 6 券 -> 合计 16 券 = 4 包日音专场包
@@ -172,8 +187,14 @@ describe('V0.12 市场徽标与卡包兑换界面', () => {
       b.textContent?.includes('卡包兑换'),
     )!
     act(() => exchangeTab.click())
-    expect(host.textContent).toContain('一键全部置换')
-    expect(host.textContent).toContain('可换得 日音专场包 ×4')
-    expect(host.querySelector<HTMLButtonElement>('.convert-all-btn')?.disabled).toBe(false)
+    expect(host.querySelector('.exchange-modes [aria-pressed="true"]')?.textContent).toContain('全部置换')
+    expect(host.querySelectorAll('.exchange-grid .convert-all-btn')).toHaveLength(stockPacks.length)
+    const target = host.querySelector<HTMLButtonElement>('button[aria-label^="全部换成日音专场包"]')!
+    expect(target.disabled).toBe(false)
+    expect(target.textContent).toContain('+4 包')
+    expect(target.textContent).toContain('回收 12 包')
+    act(() => update({ game: { ...game, tickets: 5, stock: { ...game.stock, jpop: 3 } } }))
+    expect(target.textContent).toContain('+5 包')
+    expect(target.textContent).toContain('余 1 券')
   })
 })

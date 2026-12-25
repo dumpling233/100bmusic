@@ -1,4 +1,4 @@
-import { type Rarity, type StockPack } from './game'
+import { packExchangeCost, packRecycleValue, type Game, type Rarity, type StockPack } from './game'
 
 export const stockInfo: Record<
   StockPack,
@@ -23,6 +23,23 @@ export const stockInfo: Record<
   album: { label: '整专拼图', tint: '#d4a6ff', hue: 16, note: '三张 R+，优先完整目标专辑曲目', tag: '目标专辑', frame: 'purple' },
 }
 export const stockPacks = Object.keys(stockInfo) as StockPack[]
+
+// 预览和写入使用同一套计算。同类包原样保留，received 只表示新增量。
+export function previewPackConversion(game: Pick<Game, 'stock' | 'tickets'>, target: StockPack) {
+  let recycledPacks = 0
+  let gainedTickets = 0
+  for (const kind of stockPacks) {
+    if (kind === target) continue
+    recycledPacks += game.stock[kind]
+    gainedTickets += game.stock[kind] * packRecycleValue[kind]
+  }
+  const total = game.tickets + gainedTickets
+  const cost = packExchangeCost[target]
+  const received = Math.floor(total / cost)
+  const spentTickets = received * cost
+  return { recycledPacks, gainedTickets, received, spentTickets, remainingTickets: total - spentTickets }
+}
+
 export const colors: Record<Rarity, string> = {
   N: '#cad0e1',
   UC: '#8fdcbf',

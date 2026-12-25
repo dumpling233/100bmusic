@@ -10,6 +10,9 @@ main.reveal {
 .reveal.bulk-reveal .dealt-slot {
   animation: deal-card 280ms var(--deal-delay) cubic-bezier(0.2, 0.86, 0.24, 1) backwards;
 }
+.reveal .dealt-slot[data-restored] {
+  animation: none;
+}
 /* 待翻卡提示只做柔光呼吸，不覆盖入场位移动画，彻底杜绝闪现/消失观感 */
 .reveal .dealt-slot[data-charge='true'] .card-back {
   box-shadow:
@@ -29,7 +32,6 @@ main.reveal {
 /* 统一所有开包（单包、专题、批量）的物理翻卡动效：原地浮起 -> 3D 翻面 -> 轻柔落位 */
 .reveal .turn {
   transform: translate3d(0, 0, 0) rotateY(0deg);
-  will-change: transform;
 }
 .reveal .turn[data-front='true'] {
   transform: translate3d(0, 0, 0) rotateY(180deg);
@@ -64,8 +66,12 @@ main.reveal {
 .reveal .turn[data-front='false'] .face {
   pointer-events: none;
 }
-.reveal .face-clickable {
-  cursor: pointer;
+.reveal .face-content {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 7%/5%;
+  text-align: inherit;
 }
 .reveal .face-clickable:active .music-card,
 .reveal .face-clickable:active .mel-card {
@@ -148,6 +154,19 @@ main.reveal {
   width: min(1220px, 100%);
   gap: 10px;
 }
+.reveal-tools {
+  display: grid;
+  width: 100%;
+  animation: reveal-tools-in 260ms 180ms ease-out backwards;
+}
+.reveal-tools > div {
+  min-height: 0;
+}
+/* 留出翻到正面的时间，再平滑展开结果工具，避免瞬间推走整排卡片。 */
+@keyframes reveal-tools-in {
+  from { grid-template-rows: 0fr; opacity: 0; overflow: clip; }
+  to { grid-template-rows: 1fr; opacity: 1; overflow: clip; }
+}
 .reveal .reveal-tier-strip {
   display: flex;
   align-items: center;
@@ -156,7 +175,6 @@ main.reveal {
   gap: 8px;
   width: min(1160px, 100%);
   margin: 0 auto 14px;
-  animation: reveal-actions-in 240ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
 }
 .reveal .reveal-tier-pill {
   display: inline-flex;

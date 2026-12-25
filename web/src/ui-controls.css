@@ -666,27 +666,39 @@ dialog {
 main.collection,
 main.albums,
 main.trophy-page,
-main.supply-market,
-main.room,
-.exchange-board,
 .showcase,
 .mix-layout,
 .topic-panel,
 .artist-index,
+.wish-list,
 .open-history,
 .save-manager {
-  animation: ui-fade-slide 210ms var(--ui-ease-smooth) both;
+  animation: ui-fade-slide 175ms var(--ui-ease-smooth);
 }
 
 @keyframes ui-fade-slide {
   from {
-    opacity: 0;
-    transform: translateY(7px);
+    opacity: 0.6;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
+}
+
+/* 两个市场栏目只淡入内容，切换时标题、库存与页签保持静止。 */
+.exchange-board,
+.fixed-supplies,
+.supply-market .shelf,
+.exchange-section,
+.trophy-page .rank-counts {
+  animation: ui-content-in 160ms ease-out;
+}
+
+@keyframes ui-content-in {
+  from { opacity: 0.65; }
+  to { opacity: 1; }
 }
 
 /* Unified tactile micro-press on pill & tab buttons (bottom nav stays rock-steady with zero displacement) */
@@ -695,21 +707,8 @@ main.room,
 }
 .room-tabs button:active:not(:disabled),
 .market-tabs button:active:not(:disabled),
-.tier-pill:active:not(:disabled),
-.quick-target-pill:active:not(:disabled) {
+.tier-pill:active:not(:disabled) {
   transform: scale(0.96);
-}
-
-/* PackExchange target select integration */
-.convert-select .ui-select {
-  flex: 1;
-  min-width: 0;
-}
-
-.convert-select .ui-select-trigger {
-  height: 40px;
-  background: rgba(35, 30, 59, 0.9);
-  border-color: rgba(201, 185, 255, 0.28);
 }
 
 /* Showcase & Melodies select sizing harmony */

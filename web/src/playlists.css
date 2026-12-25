@@ -58,22 +58,30 @@
 .mix-side button[aria-pressed='true'] svg {
   color: #d7b8ff;
 }
+.mix-title-block {
+  scroll-margin-block: 16px 90px;
+}
 .mix-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: clamp(25px, 4vw, 58px);
-  padding: clamp(20px, 2.6vw, 34px);
+  gap: 14px 12px;
+  padding: clamp(16px, 2vw, 26px);
   background:
     radial-gradient(ellipse at top left, #5743898f, transparent 78%),
     linear-gradient(110deg, #372b5d55, #14233270);
   border-bottom: 1px solid #eae1ff14;
 }
 .mix-art {
-  width: clamp(100px, 12vw, 142px);
-  flex-shrink: 0;
+  grid-row: span 2;
+  width: clamp(82px, 10vw, 112px);
+  margin-right: clamp(20px, 3vw, 36px);
   position: relative;
   transform: rotate(-5deg);
   filter: drop-shadow(2px 8px 10px #130a2077);
+}
+.mix-head:not(:has(.mix-controls)) .mix-art {
+  grid-row: auto;
 }
 .mix-art > div {
   position: absolute;
@@ -106,11 +114,44 @@
   min-width: 0;
 }
 .mix-heading h2 {
-  margin: 5px 0 17px;
+  margin: 0 0 5px;
   font-weight: 750;
-  font-size: clamp(23px, 3vw, 34px);
+  font-size: clamp(21px, 2.6vw, 30px);
   overflow-wrap: anywhere;
   line-height: 1.25;
+}
+.mix-head .mix-edit[aria-pressed='true'] {
+  color: #e4d0ff;
+  border-color: #c5aaff99;
+  background: #a481ff30;
+}
+.mix-added,
+.mix-results,
+.mix-reset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.mix-added {
+  color: #a4f0d9;
+  padding: 10px 16px 0;
+}
+.mix-results {
+  justify-content: space-between;
+  color: var(--sub);
+  margin: 0 22px 6px;
+}
+.mix-reset {
+  color: #e3d2ff;
+  background: #c8abff1a;
+  padding-inline: 10px;
+  border-radius: 10px;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+.mix-reset:hover {
+  background: #c8abff30;
 }
 .mix-count {
   color: #d6c7f0;
@@ -118,7 +159,7 @@
 }
 .mix-controls,
 .mix-tools,
-.mix-tools > div,
+.mix-filters,
 .mix-row,
 .mix-row-tools,
 .mix-row-tools button,
@@ -133,6 +174,9 @@
 .mix-controls,
 .mix-tools {
   flex-wrap: wrap;
+}
+.mix-controls {
+  grid-column: 2 / -1;
 }
 .mix-controls button[aria-label] {
   padding: 0;
@@ -167,14 +211,23 @@
   border: none;
   background: none;
 }
-.mix-tools > div {
+.mix-filters {
   gap: 2px;
 }
-.mix-tools button {
+.mix-filters button {
   font-size: 13px;
   color: var(--sub);
   border-radius: 9px;
   padding: 8px 10px;
+  min-height: 38px;
+}
+.mix-query .mix-query-clear {
+  width: 32px;
+  height: 32px;
+  margin: -5px -7px -5px 0;
+}
+.mix-query input {
+  flex: 1;
 }
 .mix-tracks {
   padding: 0 16px 16px;
@@ -184,8 +237,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border-radius: 9px;
   border: 1px solid transparent;
   background: transparent;
@@ -210,7 +263,7 @@
   margin-bottom: 10px;
 }
 .mix-bulk-btn {
-  height: 30px;
+  min-height: 36px;
   padding: 0 11px;
   border-radius: 999px;
   border: 1px solid #d2bcff38;
@@ -297,21 +350,29 @@
   font-size: 13px;
 }
 .mix-row-tools {
-  gap: 1px;
+  gap: 4px;
 }
 .mix-row-tools button {
   border-radius: 10px;
   color: #c3bbd5;
-  width: 34px;
-  height: 36px;
+  min-width: 40px;
+  height: 40px;
   justify-content: center;
+  background: #d4c3ff0a;
 }
 .mix-row-tools button:disabled {
   opacity: 0.25;
 }
-.mix-row-tools button:last-child:hover,
+.mix-row-tools button:last-child,
 .mix-missing button {
   color: #ffb4cb;
+  font-size: 13px;
+  flex-shrink: 0;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.mix-row-tools button:last-child:enabled:hover {
+  background: #ffc9df14;
 }
 .mix-empty {
   padding: 55px 20px;
@@ -390,7 +451,13 @@
 }
 .mix-dialog.mix-picker {
   width: min(540px, calc(94vw - 56px));
+  display: flex;
+  flex-direction: column;
+  max-height: calc(90svh - 54px);
   gap: 12px;
+}
+.mix-picker .mix-results {
+  margin: 0;
 }
 .mix-picker .mix-tools,
 .mix-picker .mix-tracks {
@@ -408,10 +475,12 @@
 .mix-picker .mix-tracks {
   overflow: auto;
   max-height: 42svh;
+  min-height: min(96px, 22svh);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .mix-picker .pick-track {
+  width: 100%;
   padding: 9px 12px;
   border-radius: 10px;
 }
@@ -433,6 +502,10 @@
   }
   .mix-side > div {
     display: flex;
+    min-width: 0;
+  }
+  .mix-side > .mix-btn {
+    flex-shrink: 0;
   }
   .mix-side button,
   .mix-side > div button {
@@ -448,59 +521,75 @@
   }
 }
 @media (max-width: 620px) {
-  .mix-head {
-    padding: 18px;
-    display: grid;
-    grid-template-columns: 66px 1fr;
-    gap: 16px 25px;
+  /* 从试听或图鉴跳入时，让首曲和操作栏一起留在底部导航上方。 */
+  .mix-title-block:has(.playlist-return) {
+    scroll-margin-block-end: min(48svh, 320px);
   }
-  .mix-heading {
-    display: contents;
+  .mix-head {
+    padding: 12px 14px;
+    gap: 10px 8px;
+  }
+  .mix-head .mix-edit {
+    padding-inline: 10px;
+    font-size: 14px;
   }
   .mix-art {
-    width: 66px;
-    grid-row: span 2;
+    width: 56px;
+    margin-right: 14px;
+    grid-row: auto;
   }
   .mix-count {
-    font-size: 12px;
-    align-self: end;
-  }
-  .mix-heading h2 {
-    margin: -10px 0 0;
-    align-self: start;
+    font-size: 13px;
+    line-height: 1.4;
   }
   .mix-controls {
-    grid-column: span 2;
-    gap: 5px;
+    grid-column: 1 / -1;
+    gap: 6px;
   }
   .mix-controls .mix-btn {
     padding-inline: 9px;
-    font-size: 13px;
+    font-size: 14px;
     gap: 4px;
   }
-  .mix-controls button[aria-label] {
-    width: 35px;
+  .mix-controls .mix-btn:not([aria-label]) {
+    flex-grow: 1;
   }
   .mix-tools {
-    padding: 14px 14px 6px;
+    padding: 10px 14px 4px;
+    row-gap: 5px;
   }
   .mix-query {
     max-width: none;
     flex-basis: 100%;
   }
-  .mix-tools > div {
+  .mix-query input,
+  .mix-dialog .mix-query input[type='search'] {
+    font-size: 16px;
+  }
+  .mix-filters {
     width: 100%;
     justify-content: space-between;
   }
-  .mix-tools button {
-    padding-inline: 7px;
+  .mix-filters button {
+    flex: auto;
+    padding-inline: 4px;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  .mix-results {
+    margin-inline: 14px;
   }
   .mix-tracks {
     padding: 0 7px 10px;
   }
   .mix-row {
     padding-right: 2px;
-    gap: 6px;
+    gap: 4px;
+  }
+  .mix-row .add-to-mix {
+    width: 40px;
+    height: 40px;
+    flex: none;
   }
   .mix-row .mix-cover {
     width: 34px;
@@ -513,14 +602,24 @@
   .mix-number {
     display: none;
   }
-  .track-label strong {
-    font-size: 14px;
+  .mix-track {
+    position: relative;
   }
-  .track-label small {
-    font-size: 12px;
+  .mix-track > .lucide-play {
+    position: absolute;
+    left: 25px;
+    bottom: 8px;
+    box-sizing: content-box;
+    width: 10px;
+    height: 10px;
+    padding: 4px;
+    border-radius: 50%;
+    color: white;
+    background: #100b23cc;
+    border: 1px solid #ddd0ff70;
   }
-  .mix-row-tools button {
-    width: 30px;
+  .mix-row-tools {
+    gap: 3px;
   }
   .mix-side button,
   .mix-side > div button {
@@ -532,30 +631,28 @@
   }
 }
 @media (max-width: 400px) {
-  .mix-controls .mix-btn:not([aria-label]) svg {
+  .mix-heading h2 {
+    font-size: 18px;
+    margin-bottom: 3px;
+  }
+  .mix-controls .mix-btn:not([aria-label]) svg,
+  .mix-head .mix-edit svg {
     display: none;
   }
   .mix-controls {
     gap: 4px;
   }
-  .mix-controls button[aria-label] {
-    width: 32px;
-  }
 }
 @media (max-width: 358px) {
   .mix-head {
     padding-inline: 12px;
-    grid-template-columns: 52px 1fr;
-    column-gap: 19px;
   }
   .mix-art {
-    width: 52px;
+    width: 42px;
+    margin-right: 10px;
   }
   .mix-controls .mix-btn {
     padding-inline: 5px;
-    font-size: 12px;
-  }
-  .mix-controls {
-    gap: 3px;
+    font-size: 13px;
   }
 }

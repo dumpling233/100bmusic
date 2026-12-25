@@ -28,7 +28,7 @@ export function GameNav({ page, go, busy, reward, marketCount = 0 }: Props) {
     <nav className="game-nav" aria-label="游戏导航">
       {primary.map(([id, title, Icon]) => (
         <button key={id} disabled={busy} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
-          <Icon aria-hidden="true" />
+          <Icon aria-hidden="true" data-trophy-dock={id === 'trophies' ? '' : undefined} />
           {title}
           {id === 'collection' && reward && <i className="nav-dot" aria-hidden="true" />}
           {id === 'supply' && marketCount > 0 && (

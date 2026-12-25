@@ -146,3 +146,43 @@ it('只有 SR 及以上在翻面时附加装饰层，各档星光数量递增', 
     expect(host.querySelectorAll('path')).toHaveLength([4, 6, 8, 9, 10, 10][index - 3])
   }
 })
+
+it('窄屏统计按需展开，保留累计数字与原始明细', () => {
+  update({ history: [log] })
+  act(() => root.render(<History show={vi.fn()} />))
+  const toggle = host.querySelector<HTMLButtonElement>('.history-stats-toggle')!
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(toggle.getAttribute('aria-controls')).toBe(host.querySelector('.history-stats ul')?.id)
+  const batch = host.querySelector('article')
+  expect(batch).not.toBeNull()
+  click('.history-stats-toggle')
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  click('.history-stats-toggle')
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(host.querySelector('article')).toBe(batch)
+  expect(host.querySelector('.history-totals')).not.toBeNull()
+})
+
+it('按稀有度自动展开后允许手动收起，不影响其他筛选中的展开状态', () => {
+  const cards = Array.from({ length: 12 }, (_, i) => ({ seed: i, rarity: i === 11 ? 'UR' as const : 'N' as const }))
+  update({ history: [{ ...log, cards }] })
+  act(() => root.render(<History show={vi.fn()} />))
+  const select = host.querySelector('select')!
+  function filter(grade: string) {
+    act(() => {
+      select.value = grade
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+  click('.history-expand-btn')
+  filter('UR')
+  expect(host.querySelectorAll('article li')).toHaveLength(12)
+  click('.history-expand-btn')
+  expect(host.querySelectorAll('article li')).toHaveLength(8)
+  filter('')
+  expect(host.querySelectorAll('article li')).toHaveLength(12)
+  filter('UR')
+  expect(host.querySelectorAll('article li')).toHaveLength(8)
+  click('.history-expand-btn')
+  expect(host.querySelectorAll('article li')).toHaveLength(12)
+})

@@ -113,7 +113,7 @@ it('claimAllMarket 按等级原子领取全部可用补给与货架，并发调�
   expect(after.goldSupplyAt).toBe(now + GOLD_SUPPLY_COOLDOWN_MS)
 })
 
-it('SupplyMarket 可领 >= 2 项时显示一键全领条，点击后汇总全部到账卡包并自动隐藏', async () => {
+it('市场可领至少两项时显示一键全领，到账后仅更新库存、冷却和货架状态', async () => {
   vi.useFakeTimers()
   const slot = 3
   const now = slot * 900_000
@@ -150,15 +150,17 @@ it('SupplyMarket 可领 >= 2 项时显示一键全领条，点击后汇总全部
     act(() => root.render(<SupplyMarket close={vi.fn()} />))
     const btn = host.querySelector<HTMLButtonElement>('.market-claim-all-btn')!
     expect(btn).toBeTruthy()
-    expect(btn.textContent).toContain('一键领取全部 (8)')
+    expect(btn.getAttribute('aria-label')).toBe('一键领取全部 8 项免费补给')
 
     await act(async () => {
       btn.click()
     })
     expect(spy).toHaveBeenCalledOnce()
-    expect(host.querySelector('.market-claim-all-bar')).toBeNull()
+    expect(host.querySelector('.market-claim-all-btn')).toBeNull()
     expect(host.textContent).toContain('已领 6/6')
-    expect(host.querySelector('.supply-receipt')?.textContent).toContain('黄金包')
+    expect(host.querySelector('.supply-toolbar [aria-live]')?.textContent).toContain('我的卡包 · 22')
+    expect(host.querySelector('.supply-receipt')).toBeNull()
+    expect(host.querySelector('.gold-supply button')?.textContent).toContain('60:00')
   } finally {
     act(() => root.unmount())
     host.remove()

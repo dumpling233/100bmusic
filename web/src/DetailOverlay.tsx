@@ -44,7 +44,7 @@ let capturedOrigin: { origin: DetailOrigin; at: number } | null = null
 
 export function captureDetailOrigin(el?: HTMLElement | null) {
   const origin = originFromElement(el)
-  if (origin) capturedOrigin = { origin, at: Date.now() }
+  capturedOrigin = origin ? { origin, at: Date.now() } : null
 }
 
 export function consumeCapturedOrigin(): DetailOrigin | null {
@@ -96,18 +96,14 @@ function computeFlipMetrics(
   if (!stageBox.width || !stageBox.height) return null
   // 优先读取元素实时坐标（关闭时即便窗口缩放或滚动也能精准原路飞回原卡牌位置）
   let rect: { left: number; top: number; width: number; height: number } = origin
-  if (origin.element?.isConnected) {
+  if (origin.element) {
+    // 取消喜欢、翻页或跳转后，原卡可能已被移除。不要飞向另一张卡或空白处。
+    if (!origin.element.isConnected) return null
     const live = origin.element.getBoundingClientRect()
-    if (live.width > 0 && live.height > 0) {
-      const vw = document.documentElement.clientWidth || window.innerWidth
-      const vh = document.documentElement.clientHeight || window.innerHeight
-      const inView =
-        live.bottom > -240 &&
-        live.top < vh + 240 &&
-        live.right > -240 &&
-        live.left < vw + 240
-      if (inView) rect = live
-    }
+    const vw = document.documentElement.clientWidth || window.innerWidth
+    const vh = document.documentElement.clientHeight || window.innerHeight
+    if (!live.width || !live.height || live.bottom <= 0 || live.top >= vh || live.right <= 0 || live.left >= vw) return null
+    rect = live
   }
   const dx = rect.left + rect.width / 2 - (stageBox.left + stageBox.width / 2)
   const dy = rect.top + rect.height / 2 - (stageBox.top + stageBox.height / 2)
@@ -126,7 +122,9 @@ function computeFlipMetrics(
   }
 }
 
-const OPEN_MS = 460
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+// 优先以实际过渡结束为准。时间上限用于过渡被取消或浏览器未触发 transitionend 时兜底。
+const OPEN_MS = 490
 const CLOSE_HERO_MS = 390
 const CLOSE_SIMPLE_MS = 210
 
@@ -147,7 +145,6 @@ export function DetailOverlay({
   heroFront?: ReactNode
   children: ReactNode
 }) {
-  const hasHero = Boolean(heroFront)
   const [phase, setPhase] = useState<Phase>(() => (open ? 'entering' : 'closed'))
   const [metrics, setMetrics] = useState<FlipMetrics | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -156,10 +153,9 @@ export function DetailOverlay({
   const wasOpenRef = useRef(false)
   const closeRef = useRef(close)
   closeRef.current = close
-  const hasHeroRef = useRef(hasHero)
-  hasHeroRef.current = hasHero
+  // 详情里切换录音版本时，返回动画仍使用入场时的卡面。
+  const sourceFace = useRef(heroFront)
   const originRef = useRef<DetailOrigin | null>(origin)
-  if (origin) originRef.current = origin
   const hiddenElRef = useRef<HTMLElement | null>(null)
 
   const restoreSource = () => {
@@ -179,20 +175,28 @@ export function DetailOverlay({
     }
   }
 
-  useEffect(() => () => restoreSource(), [])
+  useLayoutEffect(() => () => restoreSource(), [])
+
+  const finishClose = () => {
+    restoreSource()
+    setMetrics(null)
+    setPhase('closed')
+  }
 
   // 打开/关闭一镜到底 3D 翻面状态机
   useLayoutEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const reduced = window.matchMedia?.(REDUCED_MOTION).matches
     if (open) {
       if (!wasOpenRef.current) {
         wasOpenRef.current = true
         const activeEl = document.activeElement
-        prevFocusRef.current =
-          activeEl instanceof HTMLElement && activeEl !== document.body ? activeEl : null
+        prevFocusRef.current = origin?.element?.closest<HTMLElement>('button, a[href]') ??
+          (activeEl instanceof HTMLElement && activeEl !== document.body ? activeEl : null)
       }
+      sourceFace.current = heroFront
       originRef.current = origin
       if (reduced) {
+        restoreSource()
         setMetrics(null)
         setPhase('open')
         return
@@ -201,18 +205,17 @@ export function DetailOverlay({
       return
     }
     if (phase === 'closed') return
-    if (reduced) {
-      restoreSource()
-      setPhase('closed')
+    if (reduced || (phase === 'entering' && metrics)) {
+      finishClose()
       return
     }
     const activeOrigin = originRef.current
-    if (activeOrigin && hasHeroRef.current && stageRef.current) {
-      hideSource(activeOrigin)
+    if (activeOrigin && sourceFace.current && stageRef.current) {
       const nextMetrics = computeFlipMetrics(activeOrigin, stageRef.current)
       if (nextMetrics) {
         setMetrics(nextMetrics)
-        setPhase('closing-prep')
+        // 进入中直接反向过渡，只有已展平的详情才需要重建 180° 起手帧。
+        setPhase(phase === 'flipping-in' ? 'closing' : 'closing-prep')
         return
       }
       restoreSource()
@@ -221,26 +224,41 @@ export function DetailOverlay({
     setPhase('closing')
   }, [open])
 
+  const visible = phase !== 'closed'
+  useEffect(() => {
+    if (!visible) return
+    const media = window.matchMedia?.(REDUCED_MOTION)
+    const settle = () => {
+      if (!media?.matches) return
+      restoreSource()
+      setMetrics(null)
+      setPhase(open ? 'open' : 'closed')
+    }
+    media?.addEventListener?.('change', settle)
+    return () => media?.removeEventListener?.('change', settle)
+  }, [visible, open])
+
   // 测量并驱动进入动画：Frame 0 精准贴合原卡牌 -> Frame 1 放大至屏幕中央并 3D 翻面
   useLayoutEffect(() => {
-    if (phase !== 'entering') return
+    if (!open || phase !== 'entering' || window.matchMedia?.(REDUCED_MOTION).matches) return
     const activeOrigin = originRef.current
+    const hasHero = Boolean(sourceFace.current)
     if (activeOrigin && hasHero) hideSource(activeOrigin)
-    const measured = computeFlipMetrics(activeOrigin, stageRef.current)
+    const measured = hasHero ? computeFlipMetrics(activeOrigin, stageRef.current) : null
     setMetrics(measured)
-    if (!measured || !hasHero) restoreSource()
+    if (!measured) restoreSource()
 
     let raf2 = 0
     const raf1 = window.requestAnimationFrame(() => {
       raf2 = window.requestAnimationFrame(() => {
-        setPhase(measured && hasHero ? 'flipping-in' : 'open')
+        setPhase(measured ? 'flipping-in' : 'open')
       })
     })
     return () => {
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
     }
-  }, [phase, hasHero])
+  }, [phase, open])
 
   // 3D 翻面落地后切换为扁平静止态（保证 Apple Music iframe 与文字 100% 锐利）
   useEffect(() => {
@@ -267,35 +285,56 @@ export function DetailOverlay({
   }, [phase])
 
   // 等待关闭动画落地后卸载并恢复原卡牌可见
-  const isHero = !!metrics && hasHero
+  const isHero = !!metrics
   useEffect(() => {
     if (phase !== 'closing') return
     const duration = isHero ? CLOSE_HERO_MS : CLOSE_SIMPLE_MS
-    const timer = window.setTimeout(() => {
-      restoreSource()
-      setMetrics(null)
-      setPhase('closed')
-    }, duration)
+    const timer = window.setTimeout(finishClose, duration)
     return () => window.clearTimeout(timer)
   }, [phase, isHero])
 
   useEffect(() => {
-    if (!open) return
+    if (!visible) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return
-      e.preventDefault()
-      closeRef.current()
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape' && open) {
+        e.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const stage = stageRef.current
+      if (phase !== 'open' || !stage) {
+        e.preventDefault()
+        return
+      }
+      // 内层歌单弹窗使用原生 dialog；此处只处理详情自身的焦点边界。
+      const controls = Array.from(stage.querySelectorAll<HTMLElement>(
+        'button, a[href], iframe, input, select, textarea, [tabindex]',
+      )).filter((el) =>
+        el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[hidden], [inert]') &&
+        el.getClientRects().length > 0,
+      )
+      const first = controls[0] ?? closeBtn.current
+      const last = controls.at(-1) ?? first
+      if (!stage.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault()
+        const target = e.shiftKey ? last : first
+        target?.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  }, [visible, open, phase])
 
   useEffect(() => {
-    if (phase === 'open') {
-      closeBtn.current?.focus({ preventScroll: true })
+    if (open && phase === 'open') {
+      if (!stageRef.current?.contains(document.activeElement) && !document.querySelector('dialog[open]')) {
+        closeBtn.current?.focus({ preventScroll: true })
+      }
       return
     }
-    if (phase === 'closed' && wasOpenRef.current) {
+    if (!open && phase === 'closed' && wasOpenRef.current) {
       wasOpenRef.current = false
       const target = prevFocusRef.current
       prevFocusRef.current = null
@@ -303,7 +342,7 @@ export function DetailOverlay({
         target.focus({ preventScroll: true })
       }
     }
-  }, [phase])
+  }, [open, phase])
 
   if (!keepMounted && phase === 'closed') return null
 
@@ -322,9 +361,9 @@ export function DetailOverlay({
       className={'detail-overlay' + (isHero ? ' is-hero-flip' : '')}
       data-state={phase}
       data-origin={metrics ? (metrics.isCard ? 'card' : 'row') : undefined}
-      data-modal-open={active ? 'true' : undefined}
+      data-modal-open={visible ? 'true' : undefined}
       role={phase === 'closed' ? undefined : 'dialog'}
-      aria-modal={active ? 'true' : undefined}
+      aria-modal={visible ? 'true' : undefined}
       aria-label={title}
       aria-hidden={phase === 'closed' || undefined}
       inert={phase === 'closed' ? true : undefined}
@@ -333,10 +372,19 @@ export function DetailOverlay({
         if (e.target === e.currentTarget && active) close()
       }}
     >
-      <div ref={stageRef} className="detail-flip-stage">
+      <div
+        ref={stageRef}
+        className="detail-flip-stage"
+        inert={!active}
+        onTransitionEnd={(event) => {
+          if (event.target !== event.currentTarget || event.propertyName !== 'transform') return
+          if (phase === 'flipping-in' && open) setPhase('open')
+          if (phase === 'closing' && !open) finishClose()
+        }}
+      >
         {showHeroFace && (
           <div className="detail-hero-front" aria-hidden="true">
-            <div className="detail-hero-card">{heroFront}</div>
+            <div className="detail-hero-card">{sourceFace.current}</div>
           </div>
         )}
         <div className="detail-sheet modal-content">

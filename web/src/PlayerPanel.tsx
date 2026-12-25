@@ -6,7 +6,6 @@ import {
   ArrowRightLeft,
   Award,
   ChartNoAxesColumn,
-  Check,
   ChevronRight,
   Clock3,
   Crown,
@@ -15,7 +14,6 @@ import {
   PackagePlus,
   ShoppingBag,
   Sparkles,
-  Trophy,
 } from 'lucide-react'
 import {
   baseOdds,
@@ -34,7 +32,7 @@ import {
 import { colors, stockInfo, stockPacks } from './packInfo'
 import { claimAllChests, claimAllMarket, claimGoldSupply, claimShelf, claimSupply } from './library'
 import { PackExchange } from './PackExchange'
-import { trophies, trophyProgress } from './trophies'
+export { TrophyPage } from './TrophyPage'
 import { chime } from './sound'
 import { recordArrivedPacks, recordingIndex, update, useSession, type HomeFeedback } from './session'
 import { Modal } from './Modal'
@@ -148,118 +146,6 @@ function Odds() {
   )
 }
 
-type TrophyFilter = 'all' | 'active' | 'won'
-
-export function TrophyPage() {
-  const game = useSession((s) => s.game)
-  const owned = useSession((s) => s.owned)
-  const catalog = useSession(recordingIndex)
-  const [filter, setFilter] = useState<TrophyFilter>('all')
-  const earned = game.trophies.length
-  const remainingCount = Math.max(0, trophies.length - earned)
-  const remainingXp = useMemo(
-    () => trophies.reduce((sum, item) => sum + (game.trophies.includes(item.id) ? 0 : item.xp), 0),
-    [game.trophies],
-  )
-  const visibleTrophies = useMemo(
-    () =>
-      trophies.filter((item) => {
-        if (filter === 'all') return true
-        const won = game.trophies.includes(item.id)
-        return filter === 'won' ? won : !won
-      }),
-    [filter, game.trophies],
-  )
-  const uniqueRecords = useMemo(() => {
-    if (!owned?.length) return 0
-    if (!catalog.length) return owned.length
-    const { byId } = getCatalogMeta(catalog)
-    let count = 0
-    for (let i = 0; i < owned.length; i++) {
-      if (byId.has(owned[i].recordingId)) count++
-    }
-    return count
-  }, [owned, catalog])
-  return (
-    <main className="trophy-page" aria-label="奖杯">
-      <div className="supply-toolbar">
-        <h1><Trophy /> 奖杯</h1>
-        <span>已获得 <strong>{earned}</strong> / {trophies.length}</span>
-      </div>
-      <progress aria-label="奖杯进度" value={earned} max={trophies.length} />
-      <div className="rank-counts" aria-label="累计获得卡片">
-        {rarities.map((r) => (
-          <span key={r}>
-            <b style={{ color: colors[r] }}>{r}</b>
-            {game.counts[r]} 张
-          </span>
-        ))}
-      </div>
-      <div className="trophy-heading">
-        <h2>收藏里程碑</h2>
-        <span>{remainingXp > 0 ? `达成自动计入经验 · 待领 +${remainingXp} XP` : '全部奖杯已达成'}</span>
-      </div>
-      <div className="trophy-filters" role="group" aria-label="按达成状态筛选奖杯">
-        {(
-          [
-            ['all', '全部', trophies.length],
-            ['active', '进行中', remainingCount],
-            ['won', '已达成', earned],
-          ] as const
-        ).map(([id, label, count]) => (
-          <button
-            key={id}
-            type="button"
-            className="trophy-filter-pill"
-            aria-pressed={filter === id}
-            onClick={() => setFilter(id)}
-          >
-            {label} <b>{count}</b>
-          </button>
-        ))}
-      </div>
-      {visibleTrophies.length > 0 ? (
-        <div className="trophy-list">
-          {visibleTrophies.map((item) => {
-            const won = game.trophies.includes(item.id)
-            const prog = trophyProgress(item.id, game, uniqueRecords)
-            const showMeter = !won && prog.target > 1
-            const pct = Math.round((prog.current / prog.target) * 100)
-            return (
-              <div key={item.id} className={won ? 'won' : ''}>
-                {won ? <Trophy size={22} /> : <Award size={22} />}
-                <div>
-                  <strong>{item.title}</strong>
-                  <small>{item.note}</small>
-                  {showMeter && (
-                    <div className="trophy-progress-row">
-                      <span className="trophy-meter" aria-hidden="true">
-                        <i style={{ width: pct + '%' }} />
-                      </span>
-                      <em className="trophy-ratio">
-                        {prog.current} / {prog.target} {prog.unit}
-                      </em>
-                    </div>
-                  )}
-                </div>
-                <span>{won ? '已达成' : '+' + item.xp + ' XP'}</span>
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        <div className="trophy-empty" role="status">
-          <Trophy size={28} />
-          <p>{filter === 'active' ? '所有收藏里程碑都已达成。' : '还没有达成任何奖杯，先去开包试试手气吧。'}</p>
-          <button type="button" className="secondary" onClick={() => setFilter('all')}>
-            查看全部奖杯
-          </button>
-        </div>
-      )}
-    </main>
-  )
-}
-
 function remaining(ms: number) {
   const sec = Math.max(0, Math.ceil(ms / 1000))
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
@@ -269,7 +155,6 @@ export function SupplyMarket({ close }: { close: () => void }) {
   const game = useSession((s) => s.game)
   const [tab, setTab] = useState<'supply' | 'exchange'>('supply')
   const [now, setNow] = useState(Date.now)
-  const [received, setReceived] = useState<Partial<Record<StockPack, number>>>({})
   const [error, setError] = useState('')
   const active = useRef(new Set<string>())
   const [pending, setPending] = useState<string[]>([])
@@ -291,7 +176,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
   const goldLocked = lv < GOLD_SUPPLY_LEVEL
   const goldReady = !goldLocked && now >= game.goldSupplyAt
   const taken = slot === game.shelfSlot ? game.shelfTaken : []
-  const collected = stockPacks.filter((pack) => received[pack])
+  const inventory = Object.values(game.stock).reduce((n, qty) => n + qty, 0)
   const claimableCount =
     (ready ? 1 : 0) +
     (goldReady ? 1 : 0) +
@@ -310,13 +195,6 @@ export function SupplyMarket({ close }: { close: () => void }) {
       for (const pack of receivedList) {
         recordArrivedPacks(pack, result.packs[pack]!)
       }
-      setReceived((current) => {
-        const next = { ...current }
-        for (const pack of receivedList) {
-          next[pack] = (next[pack] ?? 0) + result.packs[pack]!
-        }
-        return next
-      })
     } catch (e) {
       setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')
     } finally {
@@ -342,10 +220,6 @@ export function SupplyMarket({ close }: { close: () => void }) {
       const pack = result || fallbackPack
       const qty = result ? 1 : fallbackQty
       recordArrivedPacks(pack, qty)
-      setReceived((current) => ({
-        ...current,
-        [pack]: (current[pack] ?? 0) + qty,
-      }))
     } catch (e) {
       setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')
     } finally {
@@ -364,8 +238,20 @@ export function SupplyMarket({ close }: { close: () => void }) {
     <main className="supply-board supply-market" aria-label="市场">
       <div className="supply-toolbar">
         <h1><ShoppingBag /> 市场</h1>
-        <button onClick={() => select()}>
-          <PackageOpen size={16} /> 我的卡包 · {Object.values(game.stock).reduce((n, qty) => n + qty, 0)}
+        {tab === 'supply' && claimableCount >= 2 && (
+          <button
+            type="button"
+            className="market-claim-all-btn"
+            disabled={pending.length > 0}
+            aria-label={claimingAll ? '领取中' : `一键领取全部 ${claimableCount} 项免费补给`}
+            onClick={claimAll}
+          >
+            {claimingAll ? '领取中…' : <>领取全部 · {claimableCount}</>}
+          </button>
+        )}
+        <button className="market-stock" onClick={() => select()}>
+          <PackageOpen size={16} />
+          <span aria-live="polite" aria-atomic="true">我的卡包 · {inventory}</span>
           <ChevronRight size={15} />
         </button>
       </div>
@@ -375,34 +261,19 @@ export function SupplyMarket({ close }: { close: () => void }) {
         </button>
         <button type="button" aria-pressed={tab === 'exchange'} onClick={() => setTab('exchange')}>
           <ArrowRightLeft size={15} /> 卡包兑换
-          {game.tickets > 0 && <b>{game.tickets} 券</b>}
+          {tab === 'supply' && game.tickets > 0 && <b>{game.tickets} 券</b>}
         </button>
       </div>
       {tab === 'exchange' ? (
         <PackExchange onSelectPack={(p) => select(p)} />
       ) : (
         <>
-          {claimableCount >= 2 && (
-            <div className="market-claim-all-bar">
-              <span>
-                <Sparkles size={15} /> 当前有 <b>{claimableCount}</b> 项免费补给可领取
-              </span>
-              <button
-                type="button"
-                className="cta market-claim-all-btn"
-                disabled={pending.length > 0}
-                onClick={claimAll}
-              >
-                {claimingAll ? '领取中…' : `一键领取全部 (${claimableCount})`}
-              </button>
-            </div>
-          )}
           <div className="fixed-supplies">
             <div className="daily-pack">
               <PackagePlus size={25} />
               <div>
                 <strong>基础包 ×5</strong>
-                <small>每 5 分钟可领取一次</small>
+                <small>每 5 分钟一次</small>
               </div>
               <button
                 className="secondary"
@@ -420,11 +291,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
               <Crown size={24} />
               <div>
                 <strong>黄金包 ×1</strong>
-                <small>
-                  {goldLocked
-                    ? `${GOLD_SUPPLY_LEVEL} 级解锁（当前 Lv. ${lv}）· 每小时 1 包`
-                    : '每 60 分钟可领取一张 SSR/UR 珍藏包'}
-                </small>
+                <small>每小时 · SSR/UR</small>
               </div>
               <button
                 className="secondary"
@@ -442,20 +309,16 @@ export function SupplyMarket({ close }: { close: () => void }) {
             </div>
           </div>
           <div className="shelf-heading">
-            <b>唱片货架</b>
+            <b>唱片货架{!locked && <small>已领 {taken.length}/{currentShelf.length}</small>}</b>
             <span>
               <Clock3 size={14} /> {remaining((slot + 1) * 900000 - now)} 后刷新
             </span>
           </div>
-          <p className="supply-rule">
-            {locked ? (
-              <>
-                <LockKeyhole size={15} /> 2 级解锁，还需 {10 - game.xp} XP · 每 15 分钟刷新
-              </>
-            ) : (
-              <>每 15 分钟刷新，每格可领一次 · 已领 {taken.length}/6</>
-            )}
-          </p>
+          {locked && (
+            <p className="supply-rule">
+              <LockKeyhole size={15} /> 2 级解锁，还需 {10 - game.xp} XP
+            </p>
+          )}
           <div className="shelf">
             {currentShelf.map((pack, i) => {
               const key = slot + '/' + i
@@ -481,7 +344,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
                   />
                   <b>{info.label}包</b>
                   <small>
-                    {packSizes[pack]} 张 · {claimed || locked || waiting ? state : info.tag}
+                    {packSizes[pack]} 张 · {info.tag}
                   </small>
                   <span className={'shelf-action' + (claimed ? ' is-claimed' : '')}>
                     {claimed ? '✓ 已领取' : locked ? '已锁定' : waiting ? '领取中…' : '领取'}
@@ -490,22 +353,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
               )
             })}
           </div>
-          <p className="shelf-note">每轮固定刷新 2 格规格/稀有度包 + 2 格主题/日音包 + 2 格流派/年代/整专包（格间不重复）</p>
           {error && <p role="alert">{error}</p>}
-          <div role="status" className="supply-receipt">
-            {collected.length > 0 && (
-              <>
-                <p>
-                  <Check size={16} /> 已存入我的卡包
-                </p>
-                {collected.map((pack) => (
-                  <button key={pack} disabled={!game.stock[pack]} onClick={() => select(pack)}>
-                    前往{stockInfo[pack].label}包 ×{received[pack]} <ChevronRight size={15} />
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
         </>
       )}
     </main>
@@ -519,6 +367,7 @@ export function PlayerBar({
   const busy = useSession((s) => s.busy)
   const batchLength = useSession((s) => s.batch.length)
   const homeFeedback = useSession((s) => s.homeFeedback)
+  const celebrating = useSession((s) => s.trophyCelebration.length > 0)
   const [oddsOpen, setOddsOpen] = useState(false)
   const [claiming, setClaiming] = useState(false)
   const [activeFeedback, setActiveFeedback] = useState<HomeFeedback | null>(null)
@@ -539,11 +388,11 @@ export function PlayerBar({
   }, [])
 
   useEffect(() => {
-    if (!homeFeedback || batchLength > 0) return
+    if (!homeFeedback || batchLength > 0 || celebrating) return
     setActiveFeedback(homeFeedback)
     setFading(false)
     update({ homeFeedback: null })
-  }, [homeFeedback, batchLength])
+  }, [homeFeedback, batchLength, celebrating])
 
   useEffect(() => {
     if (!activeFeedback) return
@@ -604,12 +453,8 @@ export function PlayerBar({
     }
   }
 
-  const earnedTrophies = activeFeedback
-    ? trophies.filter((t) => activeFeedback.trophies.includes(t.id))
-    : []
   const hasMilestone =
-    !!activeFeedback &&
-    (activeFeedback.levelUps > 0 || earnedTrophies.length > 0 || activeFeedback.achievements.length > 0)
+    !!activeFeedback && (activeFeedback.levelUps > 0 || activeFeedback.achievements.length > 0)
 
   return (
     <>
@@ -671,11 +516,6 @@ export function PlayerBar({
                 <Sparkles size={13} /> 升至 Lv. {activeFeedback.level} · 宝箱 +{activeFeedback.levelUps}
               </span>
             )}
-            {earnedTrophies.map((t) => (
-              <span className="home-trophy-chip" key={t.id}>
-                <Trophy size={13} /> 奖杯 · {t.title}
-              </span>
-            ))}
             {activeFeedback.achievements.map((title) => (
               <span className="home-medal-chip" key={title}>
                 <Award size={13} /> 成就 · {title}

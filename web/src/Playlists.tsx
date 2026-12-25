@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -14,6 +14,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RotateCcw,
   Search,
   Shuffle,
   Trash2,
@@ -72,11 +73,13 @@ function TrackLabel({ track }: { track: Track }) {
 function TrackList({
   tracks,
   empty,
+  editing = false,
   render,
   children,
 }: {
   tracks: Track[]
-  empty: string
+  empty: ReactNode
+  editing?: boolean
   render: (track: Track, index: number, filtered: boolean, results: Track[]) => ReactNode
   children?: (results: Track[], cover?: Track, visible?: Track[]) => ReactNode
 }) {
@@ -86,6 +89,7 @@ function TrackList({
   const { results, visible, status, current, pages, start } = useTrackPage(tracks, query, filter, page)
   const list = useRef<HTMLDivElement>(null)
   const pager = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0
   }, [current, query, filter])
@@ -96,14 +100,26 @@ function TrackList({
     pager.current?.scrollIntoView?.({ block: 'nearest' })
   }
   const filtered = !!query.trim() || filter !== '全部'
+  function reset() {
+    setQuery('')
+    setFilter('全部')
+    setPage(1)
+    search.current?.focus({ preventScroll: true })
+  }
+  const resetButton = (
+    <button className="mix-reset" type="button" onClick={reset}>
+      <RotateCcw size={14} aria-hidden="true" /> 清除筛选
+    </button>
+  )
   return (
     <>
       {children?.(results, visible[0], visible)}
       {tracks.length > 0 && (
         <div className="mix-tools">
-          <label className="mix-query">
+          <div className="mix-query">
             <Search size={16} />
             <input
+              ref={search}
               aria-label="搜索曲目"
               type="search"
               placeholder="搜索歌名、歌手、专辑或旋律"
@@ -121,13 +137,14 @@ function TrackList({
                 onClick={() => {
                   setQuery('')
                   setPage(1)
+                  search.current?.focus()
                 }}
               >
                 <X size={15} />
               </button>
             )}
-          </label>
-          <div role="group" aria-label="曲目筛选">
+          </div>
+          <div className="mix-filters" role="group" aria-label="曲目筛选">
             {(['全部', '真实录音', '原创旋律', '喜欢'] as const).map((value) => (
               <button
                 key={value}
@@ -141,6 +158,12 @@ function TrackList({
               </button>
             ))}
           </div>
+        </div>
+      )}
+      {filtered && !status && results.length > 0 && (
+        <div className="mix-results">
+          <span role="status">匹配 {results.length} 首{editing && tracks.length > 1 && ' · 清除筛选后可排序'}</span>
+          {resetButton}
         </div>
       )}
       {pages > 1 && (
@@ -192,27 +215,24 @@ function TrackList({
         </div>
       ) : (
         <div className="mix-empty-wrap">
-          <p className="mix-empty">{tracks.length ? '没有符合条件的曲目，试试其他关键词或分类。' : empty}</p>
-          {tracks.length > 0 && filtered && (
-            <button
-              type="button"
-              className="mix-btn"
-              onClick={() => {
-                setQuery('')
-                setFilter('全部')
-                setPage(1)
-              }}
-            >
-              清除筛选
-            </button>
-          )}
+          {tracks.length ? (
+            <>
+              <p className="mix-empty" role="status">没有符合条件的曲目</p>
+              {filtered && resetButton}
+            </>
+          ) : empty}
         </div>
       ))}
     </>
   )
 }
 
-function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[]; close: () => void }) {
+function TrackPicker({ list, tracks, close, added }: {
+  list: Playlist
+  tracks: Track[]
+  close: () => void
+  added: () => void
+}) {
   const [picked, setPicked] = useState(new Map<string, PlaylistItem>())
   const available = useMemo(() => {
     const current = new Set(list.items.map(itemKey))
@@ -238,18 +258,16 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
     setPicked(next)
   }
   return (
-    <Modal title="添加曲目" close={close}>
+    <Modal title="添加曲目" close={() => !pending && close()}>
       <div className="mix-dialog mix-picker">
         <h2>添加到「{list.name}」</h2>
         <TrackList
           tracks={available}
-          empty={
-            tracks.length ? '所有可用曲目都在这张歌单里。' : '暂时没有收藏，先去音乐卡包收集喜欢的作品。'
-          }
+          empty={<p className="mix-empty">所有可用曲目都在这张歌单里。</p>}
           render={(t) => {
             const checked = picked.has(itemKey(t.item))
             return (
-              <button className="pick-track" aria-pressed={checked} onClick={() => toggle(t.item)}>
+              <button className="pick-track" disabled={pending} aria-pressed={checked} onClick={() => toggle(t.item)}>
                 <TrackLabel track={t} />
                 {checked ? <Check size={18} /> : <Plus size={18} />}
               </button>
@@ -263,6 +281,7 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
                   <button
                     type="button"
                     className="mix-bulk-btn"
+                    disabled={pending}
                     onClick={() => togglePage(visible)}
                   >
                     {visible.every((t) => picked.has(itemKey(t.item)))
@@ -274,6 +293,7 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
                   <button
                     type="button"
                     className="mix-bulk-btn is-clear"
+                    disabled={pending}
                     onClick={() => setPicked(new Map())}
                   >
                     清空已选 ({picked.size})
@@ -284,18 +304,20 @@ function TrackPicker({ list, tracks, close }: { list: Playlist; tracks: Track[];
           }
         </TrackList>
         {alert}
-        <button
-          className="mix-btn primary"
-          disabled={pending || !picked.size}
-          onClick={() =>
-            write(async () => {
-              await addPlaylistItems(list.id, Array.from(picked.values()))
-              close()
-            })
-          }
-        >
-          添加所选 · {picked.size} 首
-        </button>
+        {available.length > 0 && (
+          <button
+            className="mix-btn primary"
+            disabled={pending || !picked.size}
+            onClick={() =>
+              write(async () => {
+                await addPlaylistItems(list.id, Array.from(picked.values()))
+                added()
+              })
+            }
+          >
+            {pending ? '正在添加…' : '添加所选 · ' + picked.size + ' 首'}
+          </button>
+        )}
       </div>
     </Modal>
   )
@@ -307,26 +329,63 @@ function MixDetail({
   view,
   all,
   saved,
+  returnAction,
   show,
   showMelody,
 }: {
   view: View
   all: Track[]
   saved: (id: string) => void
+  returnAction?: ReactNode
   show?: (record: Recording) => void
   showMelody?: (melody: Melody) => void
 }) {
   const { list, name, tracks, missing } = view
+  const [editing, setEditing] = useState(false)
+  const [added, setAdded] = useState(false)
   const [dialog, setDialog] = useState<'add' | 'rename' | 'delete'>()
   const [queue, setQueue] = useState<{ tracks: Track[]; start: number }>()
   const { pending, write, alert } = usePlaylistWrite()
+  const head = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // 切换很长的歌单后，新歌单的头部可能已经滚出视口。
+    head.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [])
+  useEffect(() => {
+    if (!added) return
+    const timer = window.setTimeout(() => setAdded(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [added])
   const real = tracks.filter((t) => !t.melody).length
-  const empty = list
-    ? '点击「添加曲目」，把已收藏的录音和原创旋律放在一起。'
-    : view.id === 'liked'
-      ? '在图鉴里点亮爱心，喜欢的音乐就会出现在这里。'
-      : '去音乐卡包收集第一首音乐，解锁你的试听队列。'
+  const canAdd = list && tracks.length < all.length
+  const addButton = canAdd && (
+    <button
+      className={tracks.length ? 'mix-btn' : 'mix-btn primary'}
+      onClick={() => {
+        setAdded(false)
+        setDialog('add')
+      }}
+    >
+      <ListPlus size={18} />
+      添加曲目
+    </button>
+  )
+  const empty = (
+    <>
+      <p className="mix-empty">
+        {!all.length
+          ? '收集第一首音乐后，就能在这里试听和整理。'
+          : list
+            ? '从收藏中选几首录音或旋律，开始你的歌单。'
+            : '在曲目详情中点亮爱心，喜欢的音乐就会出现在这里。'}
+      </p>
+      {list ? addButton : view.id === 'liked' && all.length > 0 && (
+        <button type="button" className="mix-btn" onClick={() => saved('all')}>查看全部收藏</button>
+      )}
+    </>
+  )
   function remove(item: PlaylistItem) {
+    setAdded(false)
     if (list) void write(() => removePlaylistItem(list.id, item))
   }
   function close() {
@@ -337,6 +396,7 @@ function MixDetail({
       <TrackList
         tracks={tracks}
         empty={empty}
+        editing={editing}
         render={(t, i, filtered, results) => (
           <>
             <button
@@ -348,7 +408,7 @@ function MixDetail({
               <TrackLabel track={t} />
               <Play size={16} fill="currentColor" />
             </button>
-            {((t.record && show) || (t.melody && showMelody)) && (
+            {!editing && ((t.record && show) || (t.melody && showMelody)) && (
               <button
                 type="button"
                 className="mix-info-btn"
@@ -363,8 +423,8 @@ function MixDetail({
                 <Info size={15} />
               </button>
             )}
-            {list ? (
-              <div className="mix-row-tools">
+            {list ? editing && (
+              <div className="mix-row-tools" role="group" aria-label={'整理 ' + t.title}>
                 {!filtered && tracks.length > 1 && (
                   <>
                     <button
@@ -386,12 +446,12 @@ function MixDetail({
                   </>
                 )}
                 <button
-                  title="从歌单移除"
+                  title="从歌单移除，保留收藏"
                   aria-label={'从歌单移除 ' + t.title}
                   disabled={pending}
                   onClick={() => remove(t.item)}
                 >
-                  <X size={17} />
+                  移出
                 </button>
               </div>
             ) : (
@@ -401,71 +461,93 @@ function MixDetail({
         )}
       >
         {(results, cover) => (
-          <div className="mix-head">
-            <div className="mix-art" aria-hidden="true">
-              <div />
-              <Cover track={cover ?? tracks[0]} />
-            </div>
-            <div className="mix-heading">
-              <div className="mix-count">
-                {list ? '个人歌单' : '自动更新'}　/　{real} 条录音 · {tracks.length - real} 首旋律
-              </div>
-              <h2>{name}</h2>
-              <div className="mix-controls">
-                <button
-                  className="mix-btn primary"
-                  disabled={!results.length}
-                  onClick={() => setQueue({ tracks: results, start: 0 })}
-                >
-                  <Play size={15} fill="currentColor" />
-                  顺序试听 · {results.length}
-                </button>
-                <button
-                  className="mix-btn"
-                  disabled={results.length < 2}
-                  aria-label="随机试听"
-                  title="随机试听"
-                  onClick={() => setQueue({ tracks: shuffleTracks(results), start: 0 })}
-                >
-                  <Shuffle size={17} />
-                </button>
+          <>
+            <div className="mix-title-block" ref={head}>
+              {returnAction}
+              <div className="mix-head">
+                <div className="mix-art" aria-hidden="true">
+                  <div />
+                  <Cover track={cover ?? tracks[0]} />
+                </div>
+                <div className="mix-heading">
+                  <h2>{name}</h2>
+                  <div className="mix-count">
+                    {!list && '自动更新 · '}{real} 首录音 · {tracks.length - real} 首旋律
+                  </div>
+                </div>
                 {list && (
-                  <>
-                    <button className="mix-btn" onClick={() => setDialog('add')}>
-                      <ListPlus size={18} />
-                      添加曲目
+                  <button
+                    type="button"
+                    className="mix-btn mix-edit"
+                    aria-pressed={editing}
+                    disabled={pending}
+                    onClick={() => {
+                      setEditing(!editing)
+                      setAdded(false)
+                    }}
+                  >
+                    {editing ? <Check size={16} /> : <Pencil size={15} />}
+                    {editing ? '完成' : '整理'}
+                  </button>
+                )}
+                {editing ? (
+                  <div className="mix-controls">
+                    <button className="mix-btn" onClick={() => setDialog('rename')}>
+                      <Pencil size={15} /> 重命名歌单
                     </button>
+                    <button className="mix-btn danger" onClick={() => setDialog('delete')}>
+                      <Trash2 size={16} /> 删除歌单
+                    </button>
+                  </div>
+                ) : tracks.length > 0 && (
+                  <div className="mix-controls">
                     <button
-                      className="mix-btn"
-                      aria-label="重命名歌单"
-                      title="重命名歌单"
-                      onClick={() => setDialog('rename')}
+                      className="mix-btn primary"
+                      disabled={!results.length}
+                      onClick={() => setQueue({ tracks: results, start: 0 })}
                     >
-                      <Pencil size={15} />
+                      <Play size={15} fill="currentColor" />
+                      顺序试听 · {results.length}
                     </button>
-                    <button
-                      className="mix-btn"
-                      aria-label="删除歌单"
-                      title="删除歌单"
-                      onClick={() => setDialog('delete')}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </>
+                    {tracks.length > 1 && (
+                      <button
+                        className="mix-btn"
+                        disabled={results.length < 2}
+                        aria-label="随机试听"
+                        title="随机试听"
+                        onClick={() => setQueue({ tracks: shuffleTracks(results), start: 0 })}
+                      >
+                        <Shuffle size={17} />
+                      </button>
+                    )}
+                    {addButton}
+                  </div>
                 )}
               </div>
             </div>
-          </div>
+            {added && <p className="mix-added" role="status"><Check size={16} /> 已添加到歌单末尾</p>}
+            {alert}
+          </>
         )}
       </TrackList>
-      {alert}
       {missing.map((item) => (
         <div className="mix-missing" key={itemKey(item)}>
           当前曲库中不可用 · {itemKey(item)}
-          <button onClick={() => remove(item)}>移出歌单</button>
+          {editing && <button disabled={pending} onClick={() => remove(item)}>移出歌单</button>}
         </div>
       ))}
-      {list && dialog === 'add' && <TrackPicker tracks={all} list={list} close={close} />}
+      {list && dialog === 'add' && (
+        <TrackPicker
+          tracks={all}
+          list={list}
+          close={close}
+          added={() => {
+            setAdded(true)
+            setEditing(false)
+            close()
+          }}
+        />
+      )}
       {list && dialog && dialog !== 'add' && (
         <PlaylistDialog
           list={list}
@@ -482,20 +564,25 @@ function MixDetail({
   )
 }
 
-export function Playlists({
-  initialId,
-  show,
-  showMelody,
-}: {
+type PlaylistProps = {
   initialId?: string
+  initialSeq?: number
+  returnAction?: ReactNode
   show?: (record: Recording) => void
   showMelody?: (melody: Melody) => void
-} = {}) {
+}
+
+// 只在显式跳转时重置视图。同一歌单也可能被再次打开，普通存档更新则保留手动选择。
+export function Playlists({ initialId, initialSeq, ...rest }: PlaylistProps = {}) {
+  return <PlaylistBrowser key={JSON.stringify([initialId, initialSeq])} initialId={initialId} {...rest} />
+}
+
+function PlaylistBrowser({ initialId, show, showMelody, returnAction }: PlaylistProps) {
   const index = useSession(recordingIndex)
   const owned = useSession((s) => s.owned)
   const melodies = useSession((s) => s.melodies)
   const playlists = useSession((s) => s.playlists)
-  const [active, setActive] = useState(() => playlists.find((list) => list.id === initialId)?.id ?? 'all')
+  const [active, setActive] = useState(initialId ?? 'all')
   const [creating, setCreating] = useState(false)
   const { tracks, byKey } = useMemo(
     () => libraryTracks(index, owned ?? [], melodies),
@@ -552,7 +639,15 @@ export function Playlists({
           ))}
         </div>
       </aside>
-      <MixDetail key={view.id} view={view} all={tracks} saved={setActive} show={show} showMelody={showMelody} />
+      <MixDetail
+        key={view.id}
+        view={view}
+        all={tracks}
+        saved={setActive}
+        returnAction={returnAction}
+        show={show}
+        showMelody={showMelody}
+      />
       {creating && (
         <PlaylistDialog
           close={() => setCreating(false)}

@@ -114,6 +114,7 @@ it('批量翻卡翻完后展示全批稀有度汇总筛选条，支持跨页秒�
   // 点回全部恢复分页
   act(() => pills[0].click())
   expect(host.querySelectorAll('.turn')).toHaveLength(60)
+  expect(host.querySelectorAll('.dealt-slot[data-restored] .turn[data-instant]')).toHaveLength(60)
   expect(host.querySelector('.reveal-pages span')?.textContent).toBe('1 / 3')
 
   // 使用跳页下拉直达第 3 页（剩余 5 张）
@@ -124,6 +125,7 @@ it('批量翻卡翻完后展示全批稀有度汇总筛选条，支持跨页秒�
   })
   expect(host.querySelector('.reveal-pages span')?.textContent).toBe('3 / 3')
   expect(host.querySelectorAll('.turn')).toHaveLength(5)
+  expect(host.querySelectorAll('.dealt-slot[data-restored]')).toHaveLength(0)
 })
 
 it('卡片详情歌手名可直达歌手图鉴，Artists 支持按 initialArtist 自动重置筛选并定位', () => {

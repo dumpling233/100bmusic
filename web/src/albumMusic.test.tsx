@@ -61,6 +61,32 @@ const button = (selector: string) => document.querySelector<HTMLButtonElement>(s
 const click = (selector: string) => act(() => button(selector).click())
 const group = () => host.querySelector('.library-music')
 
+it('未收集筛选期间补齐最后一首后自动显示全部曲目，可返回到当前专辑位置', async () => {
+  await render()
+  click('[aria-label="曲目筛选"] button:last-child')
+  expect(host.querySelectorAll('.track-row')).toHaveLength(1)
+  await render(winter.albumId, winter.recordingIds)
+  expect(host.querySelector('[aria-label="曲目筛选"]')).toBeNull()
+  expect(host.querySelectorAll('.track-row')).toHaveLength(3)
+  expect(group()?.getAttribute('aria-label')).toBe('专辑，已收集 3 首')
+  click('.album-back')
+  expect(document.activeElement).toBe(host.querySelector('.album-switch [aria-pressed=true]'))
+})
+
+it('空进度筛选仍能从专辑目录选中第一张专辑', () => {
+  const select = vi.fn()
+  const progress = getProgress([...albums, { ...winter, albumId: 'spring', title: '春日' }], new Map(), [])
+  act(() => root.render(
+    <Albums progress={progress} selected="" select={select} explore={vi.fn()} show={vi.fn()} />,
+  ))
+  click('.album-filter-pill:last-child')
+  expect(host.querySelector('.album-filter-empty')).not.toBeNull()
+  click('.album-picker .ui-select-trigger')
+  click('.album-menu [role=option]')
+  expect(select).toHaveBeenCalledWith(winter.albumId)
+  expect(host.querySelector('.album-title h2')?.textContent).toBe(winter.title)
+})
+
 it('专辑试听和批量保存只用已收集的指定录音，复用整专详情并保持专辑曲序', async () => {
   const resolve = vi.fn(async (ids: string[]) => ids.map((id) => catalog.find((r) => r.recordingId === id)!))
   const entries = catalog.map(({ songId, recordingId, artist, year, themes }) => ({

@@ -24,10 +24,13 @@
 - 分片模式下，已加载的录音详情可能只覆盖当前页。全库计数、资格和备份校验使用 `recordingIndex`，展示详情用 `useRecordings` 或 `RecordingRows`。切换索引时不要混用不同版本的搜索文件和分片。发布新索引后需为旧页面和旧缓存保留对应哈希文件。
 - 底部固定导航（`.game-nav`）禁止依赖 `left: 50%; transform: translateX(-50%)` 且须在 `html` 设置 `scrollbar-gutter: stable`，否则短页与长页切换时滚动条显隐会导致底栏出现 3～8px 横向偏移；改用 `left: 0; right: 0; margin-inline: auto;`。
 - 3D 翻面展开的详情弹窗（`DetailOverlay`）落地进入静止 `open` 态后必须移除 `transform-style: preserve-3d` 并复位 `transform: none`，否则内嵌 Apple Music 跨域 `<iframe>` 在 Chromium OOPIF 合成器下会出现光栅模糊；关闭时先用单帧 `closing-prep` 还原 3D 180° 再翻回原位。计算一镜到底终点坐标时必须以 `.detail-overlay.getBoundingClientRect()`（不含滚动条）而非 `window.innerWidth` 为中心基准，并在测量前清除原卡 `data-inspecting` 倾斜且于整个关闭期间锁定 `body { overflow: hidden }`，避免 Windows 17px 滚动条导致终点偏左约 8.5px 后瞬移对齐。
+- 详情展开途中关闭时，保留当前过渡值直接回退，不能先强制写入终点。筛选、切换版本或删除条目可能让来源节点失效，退出前需重测目标并允许淡出。翻页和筛选可能重新挂载已揭晓卡片，避免重复播放入场与翻面。
 - 向 Web Worker 使用 Transferable（`[bytes]`）转移 `ArrayBuffer` 前，必须先对小体积压缩缓冲留存 `bytes.slice(0)` 副本，既可保证 `worker.onerror` 时无损回退主线程解析，也可直接以压缩原字节写入 Cache Storage（898 KB 替代 13 MB）。
 - 既有单测大量使用 `expect(show).toHaveBeenCalledWith(record)` 精确断言单参回调；为全局卡片点击透传来源坐标时，应通过一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 旁路传递，避免向公共 `show(record)` 回调强行追加第二参数破坏调用契约。
 - `styles.css` 在 `main.tsx` 中晚于子组件 CSS 引入，`.foil { transform: rotateZ(6deg); }` 会覆盖同优先级的 `.pack3d-btn { transform: none; }` 导致整个 WebGL 按钮及 2D 特效画布整体歪斜 6°；WebGL 覆盖必须用 `.foil.pack3d-btn.is-webgl` 提高优先级，且所有叠在 3D 卡包上的光学特效都必须经 `proj * model` 投影对齐、使用 `globalCompositeOperation = 'lighter'` 加法混合并预留大画幅避免方框硬裁切。
 - `packMesh3d.ts` 的正面图有透明留边。用贴图透明度裁掉整个片元会让侧视时的边界再次断开。改卡包贴图或网格时要同时检查左右 90°、顶封撕开和回弹。封边与相邻面必须使用相同的位置、`aSide` 和 `aSeal`，否则静止时闭合的边也会在动画中裂开。
+
+- 开包记录仅保留最近 100 批，且批次与单包并非一一对应。长期的分包种目标须在开包事务中按实际包数累计，不能从历史卡片或库存变动倒推。合并备份时与成长数据取同一份，不叠加次数。
 
 ## 记录门槛
 

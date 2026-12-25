@@ -125,7 +125,29 @@ describe('本地备份文件', () => {
       expect(() => read(JSON.stringify(bad))).toThrow(/存档/)
   })
 
+  it('旧档不推断包种，合并时采用较高经验一方的统计，保留双方奖杯', () => {
+    const file = JSON.parse(serializeBackup(save()))
+    delete file.snapshot.game.openedByPack
+    const legacy = read(JSON.stringify(file)).snapshot
+    expect(legacy.game.opened).toBe(2)
+    expect(legacy.game.openedByPack).toEqual(newGame().openedByPack)
+    const newer = save()
+    newer.game.opened = 80
+    newer.game.openedByPack.rock = 80
+    newer.game.xp = 120
+    newer.game.trophies = ['pack-rock']
+    const merged = mergeBackup(legacy, roundTrip(newer))
+    expect(merged.game.openedByPack).toEqual(newer.game.openedByPack)
+    expect(merged.game.trophies).toEqual(['warmup', 'prism', 'pack-rock'])
+    expect(mergeBackup(merged, newer).game).toEqual(merged.game)
+  })
+
   const corruptions: [string, (data: Snapshot) => void][] = [
+    ['缺失包种计数', (d) => Reflect.deleteProperty(d.game.openedByPack, 'basic')],
+    ['负包种计数', (d) => (d.game.openedByPack.jpop = -2)],
+    ['非整数包种计数', (d) => (d.game.openedByPack.gold = 0.3)],
+    ['包种合计超过总数', (d) => Object.assign(d.game.openedByPack, { rare: 2, theme: 1 })],
+    ['未知包种计数', (d) => Object.assign(d.game.openedByPack, { unknown: 1 })],
     ['缺失稀有度计数', (d) => Reflect.deleteProperty(d.game.counts, 'UR')],
     ['负库存', (d) => (d.game.stock.basic = -1)],
     ['非整数经验', (d) => (d.game.xp = 1.5)],

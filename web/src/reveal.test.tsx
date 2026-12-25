@@ -122,6 +122,8 @@ it('弹窗暂停顺序翻开，全部翻开取消剩余定时器，点卡片进�
   expect(host.querySelector('.card-play')).toBeNull()
 
   const faces = host.querySelectorAll<HTMLElement>('.face-clickable')
+  expect(faces[0]).toBeInstanceOf(HTMLButtonElement)
+  expect(faces[0].getAttribute('aria-label')).toContain(batch[0].record.title)
   act(() => faces[0].click())
   expect(listen).toHaveBeenCalledWith(batch[0].record, faces[0])
   act(() => faces[1].click())

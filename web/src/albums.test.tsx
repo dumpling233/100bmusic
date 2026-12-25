@@ -44,7 +44,7 @@ it('两张目标专辑按曲序匹配指定录音，同曲现场版不会增加�
   })
 })
 
-it('允许稍后选择，确认后显示自选来源并且不再提供第二次机会', async () => {
+it('在可自选筛选内允许稍后再选，确认后保留成功弹窗和原专辑，不再提供第二次机会', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   const root = createRoot(host)
@@ -76,9 +76,13 @@ it('允许稍后选择，确认后显示自选来源并且不再提供第二次�
     const first = records.filter((r) => iu.recordingIds.slice(0, 7).includes(r.recordingId))
     await collect(first, 'all', 7, albums)
     await render()
+    act(() => host.querySelector<HTMLButtonElement>('.album-filter-pill.is-choose')!.click())
+    click('未收集 3')
     click('自选 1 张')
     expect(host.querySelectorAll('.pick-tracks button')).toHaveLength(3)
     click('稍后再选')
+    expect(host.querySelectorAll('.track-row')).toHaveLength(3)
+    expect(host.querySelector('.album-filter-pill.is-choose')?.getAttribute('aria-pressed')).toBe('true')
     expect((await loadRewards())[0].claimedRecordingId).toBeUndefined()
     click('自选 1 张')
     act(() => host.querySelectorAll<HTMLButtonElement>('.pick-tracks button')[1].click())
@@ -90,6 +94,9 @@ it('允许稍后选择，确认后显示自选来源并且不再提供第二次�
     expect(host.querySelector('dialog')?.textContent).toContain('已收入图鉴')
     click('返回专辑')
     expect(host.querySelector('dialog')).toBeNull()
+    expect(host.querySelector('.album-title h2')?.textContent).toBe(iu.title)
+    expect(host.querySelector('.album-filter-pill[aria-pressed=true]')?.textContent).toContain('全部')
+    expect(host.querySelectorAll('.track-row')).toHaveLength(10)
     expect(host.textContent).toContain('自选获得')
     expect(button('自选 1 张')).toBeUndefined()
     click('未收集 2')

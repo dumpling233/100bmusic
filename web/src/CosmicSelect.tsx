@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Search, X } from 'lucide-react'
 
 export type SelectOption = {
   value: string
@@ -28,6 +28,16 @@ type MenuPos = {
   maxWidth: number
   maxHeight: number
   side: 'bottom' | 'top'
+}
+
+// 专辑目录只检索已加载的标题和署名，不触发录音分片请求。
+function matchDirectory(options: SelectOption[], text: string) {
+  const words = text.normalize('NFKC').toLowerCase().trim().split(/\s+/)
+  if (!words[0]) return options
+  return options.filter(({ label, meta }) => {
+    const entry = (label + ' ' + (meta ?? '')).normalize('NFKC').toLowerCase()
+    return words.every((word) => entry.includes(word))
+  })
 }
 
 export function CosmicSelect({
@@ -63,9 +73,20 @@ export function CosmicSelect({
   const menuRef = useRef<HTMLDivElement>(null)
   const closeTimer = useRef<number | null>(null)
   const listId = useId()
+  const directory = variant === 'directory'
+  const menuReady = !directory || !!pos
+  const search = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const displayed = directory && open && query ? matchDirectory(options, query) : options
 
   const selectedIdx = options.findIndex((o) => o.value === value)
   const selected = selectedIdx >= 0 ? options[selectedIdx] : options[0]
+
+  function searchDirectory(text: string) {
+    setQuery(text)
+    const results = matchDirectory(options, text)
+    setActiveIdx(results === options && selectedIdx >= 0 ? selectedIdx : results.findIndex((o) => !o.disabled))
+  }
 
   function clearTimer() {
     if (closeTimer.current !== null) {
@@ -93,11 +114,11 @@ export function CosmicSelect({
   }
 
   function findNextEnabled(start: number, step: 1 | -1) {
-    const len = options.length
+    const len = displayed.length
     if (!len) return -1
     for (let i = 0; i < len; i++) {
       const idx = (start + step * i + len) % len
-      if (!options[idx].disabled) return idx
+      if (!displayed[idx].disabled) return idx
     }
     return -1
   }
@@ -105,6 +126,7 @@ export function CosmicSelect({
   function openMenu(initialIdx?: number) {
     if (disabled || !options.length) return
     clearTimer()
+    if (directory) setQuery('')
     setClosing(false)
     const targetIdx =
       initialIdx !== undefined
@@ -140,7 +162,7 @@ export function CosmicSelect({
     const desiredMin =
       menuAlign === 'match'
         ? Math.max(rect.width, 148)
-        : Math.max(rect.width, variant === 'directory' ? 260 : 168)
+        : Math.max(rect.width, variant === 'directory' ? 320 : 168)
     const minWidth = Math.min(desiredMin, maxViewportW)
     const top = flipTop ? rect.top - gap : rect.bottom + gap
 
@@ -199,7 +221,7 @@ export function CosmicSelect({
     }
     const onResize = () => computePosition()
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !(directory && e.isComposing)) {
         e.preventDefault()
         e.stopPropagation()
         closeMenu(true)
@@ -218,15 +240,18 @@ export function CosmicSelect({
   }, [open])
 
   useEffect(() => {
-    if (!open || closing || activeIdx < 0) return
+    if (!open || closing || activeIdx < 0 || !menuReady) return
     const item = menuRef.current?.querySelector<HTMLElement>(`[data-opt-idx="${activeIdx}"]`)
     item?.scrollIntoView?.({ block: 'nearest' })
-  }, [open, closing, activeIdx])
+  }, [open, closing, activeIdx, query, menuReady])
 
   useEffect(() => () => clearTimer(), [])
 
-  function handleTriggerKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+  function handleTriggerKeyDown(e: KeyboardEvent<HTMLButtonElement | HTMLInputElement>) {
     if (disabled) return
+    if (directory && (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)) return
+    const typing = e.currentTarget === search.current
+    if (typing && (e.key === ' ' || e.key === 'Home' || e.key === 'End')) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       if (!open) openMenu(selectedIdx >= 0 ? findNextEnabled(selectedIdx + 1, 1) : findNextEnabled(0, 1))
@@ -240,15 +265,58 @@ export function CosmicSelect({
       setActiveIdx(findNextEnabled(0, 1))
     } else if (e.key === 'End' && open) {
       e.preventDefault()
-      setActiveIdx(findNextEnabled(options.length - 1, -1))
+      setActiveIdx(findNextEnabled(displayed.length - 1, -1))
     } else if ((e.key === 'Enter' || e.key === ' ') && open) {
       e.preventDefault()
-      if (activeIdx >= 0 && options[activeIdx] && !options[activeIdx].disabled) {
-        choose(options[activeIdx])
+      if (activeIdx >= 0 && displayed[activeIdx] && !displayed[activeIdx].disabled) {
+        choose(displayed[activeIdx])
       }
     } else if (e.key === 'Tab' && open) {
-      closeMenu(false)
+      closeMenu(typing)
     }
+  }
+
+  function renderOption(opt: SelectOption, idx: number) {
+    const isSelected = opt.value === value
+    const isActive = idx === activeIdx
+    return (
+      <button
+        key={opt.value}
+        type="button"
+        role="option"
+        id={directory ? listId + '-' + idx : undefined}
+        tabIndex={directory ? -1 : undefined}
+        data-opt-idx={idx}
+        aria-selected={isSelected}
+        disabled={opt.disabled}
+        className={
+          'ui-select-option' +
+          (isSelected ? ' is-selected' : '') +
+          (isActive ? ' is-active' : '')
+        }
+        onMouseEnter={() => {
+          if (!opt.disabled) setActiveIdx(idx)
+        }}
+        onClick={() => choose(opt)}
+      >
+        {opt.dot && (
+          <i className="ui-select-dot" style={{ '--dot': opt.dot } as CSSProperties} />
+        )}
+        <span className="ui-select-opt-label">{opt.label}</span>
+        {opt.meta && <span className="ui-select-opt-meta">{opt.meta}</span>}
+        {opt.badge && (
+          <span
+            className={
+              'ui-select-opt-badge' +
+              (opt.badge === '已集齐' ? ' is-complete' : ' is-reward')
+            }
+          >
+            {opt.badge}
+          </span>
+        )}
+        {isSelected && <Check className="ui-select-check" size={15} />}
+      </button>
+    )
   }
 
   const portalHost =
@@ -326,10 +394,10 @@ export function CosmicSelect({
         createPortal(
           <div
             ref={menuRef}
-            id={listId}
-            role="listbox"
-            aria-label={ariaLabel}
-            className={'ui-select-menu' + (closing ? ' is-closing' : '')}
+            id={directory ? undefined : listId}
+            role={directory ? undefined : 'listbox'}
+            aria-label={directory ? undefined : ariaLabel}
+            className={'ui-select-menu' + (directory ? ' album-menu' : '') + (closing ? ' is-closing' : '')}
             data-side={pos.side}
             style={
               {
@@ -342,46 +410,43 @@ export function CosmicSelect({
               } as CSSProperties
             }
           >
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value
-              const isActive = idx === activeIdx
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  data-opt-idx={idx}
-                  aria-selected={isSelected}
-                  disabled={opt.disabled}
-                  className={
-                    'ui-select-option' +
-                    (isSelected ? ' is-selected' : '') +
-                    (isActive ? ' is-active' : '')
-                  }
-                  onMouseEnter={() => {
-                    if (!opt.disabled) setActiveIdx(idx)
-                  }}
-                  onClick={() => choose(opt)}
-                >
-                  {opt.dot && (
-                    <i className="ui-select-dot" style={{ '--dot': opt.dot } as CSSProperties} />
-                  )}
-                  <span className="ui-select-opt-label">{opt.label}</span>
-                  {opt.meta && <span className="ui-select-opt-meta">{opt.meta}</span>}
-                  {opt.badge && (
-                    <span
-                      className={
-                        'ui-select-opt-badge' +
-                        (opt.badge === '已集齐' ? ' is-complete' : ' is-reward')
-                      }
-                    >
-                      {opt.badge}
-                    </span>
-                  )}
-                  {isSelected && <Check className="ui-select-check" size={15} />}
-                </button>
-              )
-            })}
+            {directory && (
+              <div className="album-search">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  ref={search}
+                  type="search"
+                  role="combobox"
+                  aria-label="搜索专辑或歌手"
+                  aria-expanded={!closing}
+                  aria-controls={listId}
+                  aria-activedescendant={displayed[activeIdx] ? listId + '-' + activeIdx : undefined}
+                  placeholder="搜索专辑或歌手"
+                  autoFocus={window.matchMedia?.('(pointer: fine)').matches !== false}
+                  value={query}
+                  onChange={(e) => searchDirectory(e.target.value)}
+                  onKeyDown={handleTriggerKeyDown}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="清空专辑搜索"
+                    onClick={() => {
+                      searchDirectory('')
+                      search.current?.focus({ preventScroll: true })
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+            )}
+            {directory ? (
+              <div id={listId} role="listbox" aria-label={ariaLabel}>
+                {displayed.map(renderOption)}
+              </div>
+            ) : options.map(renderOption)}
+            {directory && !displayed.length && <p role="status">没有匹配的专辑，试试其他关键词</p>}
           </div>,
           portalHost,
         )}

@@ -28,8 +28,8 @@
 | --- | --- |
 | [曲库](modules/catalog.md) | `data/recordings.csv`、`data/albums.json` 和 `data/latest.json` 由 Go 1.25 命令行导入器读取。`tools/internal/catalog` 在可重建的 SQLite 中校验、关联专题、地区、流派及 Apple Music 单曲编号并发布版本化 JSON。 |
 | [开包与图鉴](modules/collection.md) | `web/` 使用 React、TypeScript 和 Vite。`catalogParseWorker.ts` 与 `catalogLoader.ts`（`loadDirectoryFast`）以 SWR 缓存优先 + `<link rel="preload">` + 独立 Web Worker 后台解压解析 898 KB 轻索引并按压缩态写入 Cache Storage；`catalogIndex.ts` 基于 `WeakMap` 预构建 7.7 万曲的 `byId`、`positionById`、`bySongId`、`artistGroups`、主题计数、歌曲计数与单遍预热分包分桶缓存；`packMesh3d.ts`、`Pack3D.tsx`、`ChestFly3D.tsx` 提供持久化零泄漏 WebGL 单例池、GPU 着色器色相矩阵（零 CPU 滤镜、零逐帧矩阵 GC、后台切页自动停帧）、带左右侧壁及实体锯齿封边的铝箔 3D 枕形包、动量旋转/顶部撕封物理、原地轻盈浮起翻面拆包过场与全屏 3D 宝箱飞包动画（无 WebGL 自动降级 CSS/DOM）。`packMesh3d.ts` 缓存闭合网格，顶封和包身分别生成侧壁，在撕口共享边界位置。侧壁复用相邻顶点的正反面及撕条属性，采用独立金属材质。正面贴图透明区域显示底层铝箔，模型轮廓由网格决定。`CardFace.tsx` 与 `reveal.css` 统一所有开包（单包/专题/批量）与图鉴卡的「原地浮起 → 3D 翻面 → 轻柔落位」翻卡动效及鼠标 3D 倾斜、高光扫光与唱片微旋交互。`DetailOverlay.tsx` 提供贯穿全项目的卡牌一镜到底 3D 翻面展开与原路回退。`CosmicSelect.tsx` 与 `ui-controls.css` 统一全站下拉弹层与控件美学。`main.tsx` 将用户存档就绪与曲库索引就绪解耦实现首屏瞬间可玩，`Navigation.tsx` 与 `LiveGameNav` 独立刷新底部四项导航（配合 `scrollbar-gutter: stable` 与对称边距实现切页零偏移）与图鉴子导航。 |
-| [概率与成长](modules/discovery.md) | `game.ts` 计算对齐 100B VTubers 的九档概率（`N..SEC`）、经验、货架、10 级黄金补给、市场可领计数及卡包回收兑换定价，`trophies.ts` 计算 15 项奖杯，`PlayerPanel.tsx` 与 `PackExchange.tsx` 展示概率规则、主页经验条动画、3D 宝箱直领飞包、独立奖杯页、免费补给市场与卡包回收/一键置换商店。 |
-| [收藏室与本地备份](modules/room.md) | `Room.tsx` 按需加载，失败时保留导航并提供重新加载入口。它管理七个栏目，`LibraryMusic.tsx` 和 `BatchMusic.tsx` 连接图鉴、翻卡结果、历史记录与歌单，`Playlists.tsx`、`playlistPage.ts`、`PlaylistActions.tsx`、`tracks.ts`、`QueuePlayer.tsx` 和 `QueueCollection.tsx` 管理歌单与试听队列，`Showcase.tsx` 按当前录音和目标推导报告与纪念卡，`MedalBook.tsx` 与 `achievements.ts` 计算和展示勋章，`TopicBrowser.tsx` 和开包事务通过 `topics.ts` 共用筛选条件，`Artists.tsx` 展示歌手和心愿，`History.tsx` 查看开包明细，`SaveManager.tsx` 提供导入导出，`backup.ts` 校验和合并文件。 |
+| [概率与成长](modules/discovery.md) | `game.ts` 计算对齐 100B VTubers 的九档概率（`N..SEC`）、经验、货架、10 级黄金补给、市场可领计数及卡包回收兑换定价，`trophies.ts` 定义 64 枚成长奖杯，统一计算门槛、进度与奖励，`TrophyPage.tsx`、`TrophyArt.tsx` 与 `AwardStage.tsx` 负责展柜、奖杯造型和颁奖，`PlayerPanel.tsx` 与 `PackExchange.tsx` 展示概率规则、主页经验条动画、3D 宝箱直领飞包、免费补给市场与卡包回收/一键置换商店。 |
+| [收藏室与本地备份](modules/room.md) | `Room.tsx` 按需加载，失败时保留导航并提供重新加载入口。它管理七个栏目，`LibraryMusic.tsx` 和 `BatchMusic.tsx` 连接图鉴、翻卡结果、历史记录与歌单，`Playlists.tsx`、`playlistPage.ts`、`PlaylistActions.tsx`、`tracks.ts`、`QueuePlayer.tsx`、`QueueDrawer.tsx` 和 `QueueCollection.tsx` 管理歌单与试听队列，`Showcase.tsx` 按当前录音和目标推导报告与纪念卡，`MedalBook.tsx` 与 `achievements.ts` 计算和展示勋章，`TopicBrowser.tsx` 和开包事务通过 `topics.ts` 共用筛选条件，`Artists.tsx` 展示歌手和心愿，`History.tsx` 查看开包明细，`SaveManager.tsx` 提供导入导出，`backup.ts` 校验和合并文件。 |
 | 本地持久化 | `web/src/library.ts` 通过 Dexie 读写 IndexedDB。浏览器只读取精选目录，不连接 SQLite。 |
 | 需求治理 | `.agent/skills/prd-keeper/`、`docs/prd/` 及三个根入口用于需求与变更追踪。 |
 
@@ -39,14 +39,20 @@
 2. `session.ts` 在常规静态模式下立即并行启动 IndexedDB `liveQuery(loadProfile)` 与 `catalogLoader.ts` 的 `loadDirectoryFast`（二次访问优先 0ms 网络等待秒读压缩态 Cache Storage + 后台 `no-cache` 静默比对更新；首次访问直接复用 `index.html` 的 `<link rel="preload" as="fetch" href="./catalog.index.json.gz">` 预载流，并交由独立 Web Worker `catalogParseWorker.ts` 后台解压及 `JSON.parse`，不阻塞主线程与 3D 舞台）。`main.tsx` 将个人存档就绪（`profileReady`）与曲库索引就绪（`catalogReady`）解耦：存档读取完成（约 5ms）即可瞬间进入主页 3D 卡包舞台、市场与奖杯页，仅图鉴/专辑/收藏室等待曲库索引就绪；点击开包时若后台索引尚在解析则无缝等待 `catalogPromise` 完成后立刻结算。若配置外置 `VITE_ROSTER_URL`，沿用先读目录再订存档的顺序校验链路。目录错误或存档不可用时显示原因和重试入口。
 3. `Explorer.tsx` 按实际库存列出卡包，或切换至录音专题；点击宝箱调用 `claimAllChests()` 后不弹窗，直接通过 Portal 播放从宝箱位置弹出并飞向「我的卡包」的卡包动画，落点触发脉冲反馈。整库路径由 `drawPacks` 直接结算。分片路径下会话开包改由 `drawInstantIndexedPacks` 在单次 IndexedDB 事务内直接依据已校验的轻索引完成全部抽卡、去重、成长、奖励、心愿清理（按交集过滤跳过空心愿删写）与历史落盘，并在拆包 660ms 过场期间后台非阻塞预热首页（至多 60 张）分片，**无论持有几十还是数百卡包均在过场内瞬间切入翻卡页，不再阻塞等待全部命中分片下载**（严格两阶段校验的 `drawIndexedPacks` 仍予保留供接口与单测复核）。`library.ts` 复用全局 `allGroup`、对未拥有档位采用零数组复制的虚拟 swap-pop，并在多包同开时单遍预热所有定向包分桶。`achievements.ts` 根据最终录音主键、旋律总数与本批新卡计算本次新点亮的勋章。`session.ts` 将本次事务产生的经验、升级、宝箱与勋章累积记入 `homeFeedback`，与开包状态原子提交减少重渲染，待返回主页挂载 `PlayerBar` 时在经验条右侧播放增量与升级通知动画。`Reveal.tsx` 统一「我的卡包」与「录音专题」的开包交互：页面最顶部直接展示卡片，使用 `React.memo` 隔离单卡槽位及 `Map` 索引将翻卡开销降至单卡级别；仅对当前页（最多 60 张）通过 `directory.resolveStream` 按分片逐片流式补全未载入的录音详情（已缓存分片经 `directory.peek` 同步直出，弱网未达卡片展示微光占位态，网络失败提供原地重试且已保存收藏不受影响）。批量开包先以覆盖状态错峰入场，再自动逐张顺序翻开至最后一张（7 张及以上采用紧凑平铺网格，每页最多 60 张，翻页不再结算）。点击已翻开的真实录音或原创旋律卡均打开带平滑过渡动画的详情页。`Collection.tsx` 以录音 ID 关联曲库与进度，`galleryIndex.ts` 缓存索引并对常规 ASCII/CJK 跳过高开销 NFKC，配合 `useDeferredValue` 保证搜索输入流畅。首页专题进度仅遍历一遍已拥有集合，同录音可为多个专题计数。
 4. `CardFace.tsx` 处理录音和旋律的反光与鼠标反馈。`Card.tsx` 与 `AlbumArt.tsx` 共用 `Artwork.tsx`。`covers.ts` 先按 `coverArt` 拼接固定的 Apple 官方缩略图地址（`is1-ssl.mzstatic.com`）或兼容的 Cover Art Archive 地址。浏览器按需加载，使用 `no-referrer`，加载前显示矢量图案。Vite 在构建时索引 `web/cover-art` 的原创回退资源，`cover-map.json` 可按专辑 ID 或发行信息覆盖本地索引。`ArtworkAlbums` 通过只读映射为归属明确的合作曲目复用同一封套。无匹配的发行版使用矢量底图。图像失败不影响曲库和存档。音效由 Web Audio 合成，设备不支持时仍可操作。`Melodies.tsx` 单独展示原创旋律，`melody.ts` 按种子合成短曲并管理停止和切换。
-5. `progress.ts` 按录音 ID 计算进度，`Albums.tsx` 展示曲序、筛选、进度及自选弹窗。`redeemAlbum` 在一次 IndexedDB 读写事务中检查资格与归属、添加录音、记录机会使用并检查其他专辑是否同步达标。
-6. `DetailOverlay.tsx` 实现贯穿全项目的**一镜到底 3D 翻面展开与原路回退**（通过显式 `originFromElement` 或一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 捕获点击源坐标）：从翻卡页、收藏图鉴、原创旋律、展示墙、专辑曲目、组合专题、歌手图鉴、心愿单或开包记录点击任意卡片/曲目时，精准以点击位置为起点隐藏原卡（列表行采用柔和显隐），将卡面放大飞向屏幕中央并绕 Y 轴 3D 翻面 180° 展露详情面板；落地后切换为扁平 `transform: none` 态确保文本与 Apple Music `<iframe>` 100% 锐利；关闭时无缝切回 3D 180° 态并实时重测原元素位置，沿原轨迹 3D 翻回卡面并飞回原位后恢复原卡可见。`Collection.tsx` 中的 `Details` 左上角直接显示正方形音乐封面（`<Artwork />`），`Melodies.tsx` 提供结构一致的 `MelodyDetails`。`Listening.tsx` 从可选 `appleMusic` 字段中提取地区和单曲编号，仅构造固定的 Apple Music 站点和嵌入地址，`index.html` 提前对 `embed.music.apple.com` 与 `is1-ssl.mzstatic.com` 建立预连接；卡片详情采用 `embedded` 紧凑模式，弹窗内切换版本复用同一 `<iframe>` 节点（且保留最初点击来源坐标以便关闭原路返回）并展示柔和切曲占位，退出详情瞬间立即卸载 `<iframe>` 停止音频播放（保留框架高度平滑执行 3D 翻回动画），并将「标记喜欢」「加入歌单」「Apple Music」合并到同一行；播放队列沿用按需点击加载模式。翻卡页试听录音前停止本地旋律。`AlbumPreview.tsx` 按已核对的发行版打开官方专辑播放器。平台加载失败不阻塞开包或收藏。
+5. `progress.ts` 按录音 ID 计算进度，`Albums.tsx` 展示曲序、筛选、进度及自选弹窗。`redeemAlbum` 在一次 IndexedDB 读写事务中检查资格与归属、添加录音、记录机会使用并检查其他专辑和奖杯是否同步达标，返回本次新增的奖杯编号。
+6. `DetailOverlay.tsx` 实现贯穿全项目的**一镜到底 3D 翻面展开与原路回退**（通过显式 `originFromElement` 或一次性 `captureDetailOrigin` / `consumeCapturedOrigin` 捕获点击源坐标）：从翻卡页、收藏图鉴、原创旋律、展示墙、专辑曲目、组合专题、歌手图鉴、心愿单或开包记录点击任意卡片/曲目时，精准以点击位置为起点隐藏原卡（列表行采用柔和显隐），将卡面放大飞向屏幕中央并绕 Y 轴 3D 翻面 180° 展露详情面板；落地后切换为扁平 `transform: none` 态确保文本与 Apple Music `<iframe>` 100% 锐利；关闭时重测来源位置，未完成的进入过渡直接反向播放，来源消失时改为淡出，来源仍在时，沿原轨迹 3D 翻回卡面并飞回原位后恢复原卡可见。`Collection.tsx` 中的 `Details` 左上角直接显示正方形音乐封面（`<Artwork />`），`Melodies.tsx` 提供结构一致的 `MelodyDetails`。`Listening.tsx` 从可选 `appleMusic` 字段中提取地区和单曲编号，仅构造固定的 Apple Music 站点和嵌入地址，`index.html` 提前对 `embed.music.apple.com` 与 `is1-ssl.mzstatic.com` 建立预连接；卡片详情采用 `embedded` 紧凑模式，弹窗内切换版本复用同一 `<iframe>` 节点（且保留最初点击来源坐标以便关闭原路返回）并展示柔和切曲占位，退出详情瞬间立即卸载 `<iframe>` 停止音频播放（保留框架高度平滑执行 3D 翻回动画），并将「标记喜欢」「加入歌单」「Apple Music」合并到同一行；播放队列沿用按需点击加载模式。翻卡页试听录音前停止本地旋律。`AlbumPreview.tsx` 按已核对的发行版打开官方专辑播放器。平台加载失败不阻塞开包或收藏。
 
 ## 分片读取边界
 
 - `session.ts` 保存当前目录快照。分片路径的 `directory.entries` 和整库路径的 `catalog` 由 `recordingIndex` 统一选择。统计、奖励、专辑自选、歌手和组合专题条件、备份归属都基于整份索引，避免把未下载等同于未收录。
 - `catalogShards.ts` 校验分片范围、建立录音 ID 到分片与偏移的映射，并直接复用 `locations` 校验专辑目标避免启动期重复建 `Set`。提供 `peek` 同步读取内存热分片、`resolve` 批量读取与 `resolveStream` 按卡序逐片流式回调（分片验证直接比对已校验的索引元数据并检查详情字段，避免重复执行 `isRecordingIndex`）。并发共享相同请求，详情和检索最多并行 12 个任务。内存保留最近使用的 196 个详情分片，检索数据只在搜索后驻留；`catalogLoader.ts` 复用 `TextDecoder`、十六进制查表与 Cache Storage 句柄减少重复开销。Cache Storage 中按内容寻址的历史文件受浏览器配额影响。
 - `RecordingData.tsx` 为每个可见列表读取指定录音，失败可原地重试。切换筛选、专辑、歌手和页面后忽略晚到的旧结果。详情与检索不可跨目录静默回退。换版本需刷新页面。加载条件和缓存顺序见[曲库模块](modules/catalog.md)。
+
+## 成长奖杯的统计与结算
+
+- `trophies.ts` 中的每个目标共用一个计数规则和阈值。`trophyProgress` 计算进度，`awardTrophies` 按编号去重后调用 `gainXP`。`trophyParts` 仅在查看组合目标时生成细项。
+- `drawTransaction` 复用已收藏主键与常驻曲库索引的遍历，用 `TrophyStats` 累计有效录音数、艺人集合和流派分布。批量开包中每张新增录音仅计一次，每包结束时更新总量和对应包种，再检查奖杯。整批共用一份统计，计算奖杯无需请求详情分片。持久化失败时，计数、奖励及库存一起回滚。
+- 个人档案仍使用 IndexedDB v5 与 JSON 备份 v2。`game.openedByPack` 记录 17 种库存包和录音专题的次数，缺失时按零初始化。`game.trophies` 保存获得的编号。加载旧档、导入与自选按实际收藏复核达成条件，已获奖励不重复结算。详见[成长奖杯](modules/discovery.md#成长奖杯)与[导入和合并](modules/room.md#导出和恢复)。
 
 ## 本地存档升级
 
@@ -101,6 +107,14 @@ V0.23 的 `Reveal` 与 `History` 通过 `useBatchLibrary` 共用页面内的收�
 V0.24 的 `BatchMusic` 仅保留写入事务返回的歌单 ID，从会话订阅名称，点击「查看歌单」通过 `OpenPlaylistContext` 切到收藏室并按 ID 选中。`QueueCollection` 按当前录音 ID 或旋律种子读取实时收藏状态，`SaveTrack` 在打开弹窗时固定曲目。`playMelody` 返回停止函数并提供音频时钟位置，恢复时从指定秒数建立音源。进度组件独立刷新，拖动过程中只预览位置，松手后按需恢复音源。队列、进度和跳转目标均为临时页面状态，沿用现有曲库与存档格式。
 
 V0.25 在 `LibraryMusic.tsx` 中共用 `MusicActions`。录音与旋律图鉴从分页前的结果取已收藏条目，专辑用目标清单与已加载录音按版本匹配。点击加入歌单时只生成录音 ID 或旋律种子，点击试听时才构造固定队列。轻索引录音由当前播放位置按需解析，随机试听只打乱队列副本。`OpenPlaylistContext` 由应用统一提供，`WaveArt` 独立于旋律图鉴供播放器和卡片共用。沿用既有 IndexedDB 事务和备份协议。
+
+V0.26 在 `Artists.tsx` 按歌手清单顺序取已拥有的录音，使用全库 `positionById` 对齐搜索列。`QueueDrawer.tsx` 与歌单复用 `useTrackSearchData` 和 `trackTextMatcher`。队列搜索只维护命中项在原队列中的下标，渲染一页，读取轻量搜索列或热缓存。缺少搜索列的旧目录仅解析候选录音。`QueuePlayer` 保留播放游标和音源。点击「保存队列」才将完整队列按首次出现顺序转成去重的歌单条目，通过 `BatchPlaylistDialog` 和原事务新建或追加，无需变更存档或增加服务。
+
+V0.27 在 `main.tsx` 记录一次歌单访问的来源、栏目和滚动位置。`Room.tsx` 和图鉴在访问歌单期间用 `hidden` 保留来源视图，返回时恢复滚动位置。`useSearchShortcut` 跳过隐藏的搜索框。另选栏目或刷新后释放来源，无需写入存档。`PlaylistLink.tsx` 按歌单 ID 读取最新名称和可用状态，供图鉴和播放器共同使用。选中「查看歌单」才关闭播放器。`PlaylistActions.tsx` 统一单首与批量选择界面，写入仍沿用原有事务。
+
+V0.28 沿用原有曲库、库存事务、IndexedDB 和备份格式。市场按已保存的库存、货架与冷却时间渲染，不再维护当次访问的入库清单。专辑检索只过滤已有目录。翻卡页按卡片挂载时的揭晓状态决定是否播放入场效果。详情动画由 CSS 过渡结束事件驱动，并保留超时兜底。关闭前保留来源卡面和焦点范围，系统开启减少动态效果时立即结束过渡。
+
+V0.29 的 `PackExchange.tsx` 与 `library.ts` 共用 `previewPackConversion`。提交时在库存事务内重新核对库存和券余额，预览过期则放弃置换。`session.ts` 只在本次会话保留 `trophyCelebration`，汇集开包回执或专辑自选产生的奖杯编号。关闭翻卡页或自选结果后再展示。`AwardStage.tsx` 用原生对话框和 Web Animations 在奖杯原位与舞台之间过渡，退出时重新测量落点，动画取消时用超时恢复交互。`trophy.css` 负责灯光和进度演出，响应减少动态效果设置。
 
 ## 权限、部署与扩展边界
 

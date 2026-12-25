@@ -133,32 +133,34 @@ export function SaveManager() {
         </div>
         <Totals data={{ owned: owned ?? [], melodies, game, wishes }} />
         <p>
-          当前曲库来自
-          {
-            {
-              shards: '站内分片索引',
-              embedded: '前端内置',
-              remote: '独立曲库文件',
-              cache: '本机缓存',
-              static: '站内文件',
-            }[catalogSource]
-          }
-          ，共 {catalog.length} 条录音、{albums.length} 张完整专辑。
-          {directory && (
-            <>
-              <br />
-              详情按需读取，共 {directory.shardCount} 个分片。备份只包含个人进度。
-            </>
-          )}
-        </p>
-        <p>
-          收藏和 {playlists.length} 个歌单保存在当前浏览器和网站地址下。
-          换设备或清除站点数据前，请先下载备份。
+          收藏和 {playlists.length} 个歌单仅存于本浏览器的当前站点。换设备或清除数据前，请先备份。
         </p>
         <button className="cta" disabled={busy} onClick={exportLocal}>
           <Download size={18} />
           导出存档
         </button>
+        <details>
+          <summary>曲库信息</summary>
+          <p>
+            当前曲库来自
+            {
+              {
+                shards: '站内分片索引',
+                embedded: '前端内置',
+                remote: '独立曲库文件',
+                cache: '本机缓存',
+                static: '站内文件',
+              }[catalogSource]
+            }
+            ，共 {catalog.length} 条录音、{albums.length} 张完整专辑。
+            {directory && (
+              <>
+                <br />
+                详情按需读取，共 {directory.shardCount} 个分片。备份只包含个人进度。
+              </>
+            )}
+          </p>
+        </details>
       </div>
       <div className="save-box">
         <h2>

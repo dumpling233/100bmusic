@@ -54,6 +54,29 @@ function select(index: number, value: string) {
   })
 }
 
+it('旋律编号在筛选范围外时可一键放宽限制，保留排序和编号，清空搜索后聚焦输入框', () => {
+  select(0, 'N')
+  select(1, 'id')
+  click('.mel-tools > button[aria-pressed]')
+  const input = host.querySelector<HTMLInputElement>('input[type="search"]')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '#00022')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(host.querySelector('.library-music')).toBeNull()
+  expect(button('.mel-empty button').textContent).toBe('在全部旋律中搜索')
+  click('.mel-empty button')
+  expect(input.value).toBe('#00022')
+  expect(button('.mel-tools > button[aria-pressed]').getAttribute('aria-pressed')).toBe('false')
+  expect(Array.from(host.querySelectorAll<HTMLSelectElement>('.mel-tools select'), (select) => select.value)).toEqual(['', 'id'])
+  expect(host.querySelector('.library-music')?.ariaLabel).toBe('旋律，已收集 1 首')
+  expect(host.querySelector('.mel-code')?.textContent).toContain('#00022')
+  click('[aria-label="清空搜索"]')
+  expect(document.activeElement).toBe(input)
+  expect(host.querySelector('.mel-code')?.textContent).toContain('#00001')
+  expect(host.querySelector('.library-music')?.ariaLabel).toBe('旋律，已收集 23 首')
+})
+
 it('第二页按编号保存所有匹配旋律，种子 0 有效，切换筛选清除上次提示', async () => {
   const save = vi.spyOn(storage, 'addPlaylistItems').mockResolvedValue()
   select(0, 'N')

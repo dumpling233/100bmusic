@@ -56,12 +56,16 @@ describe('本机收藏室', () => {
     const game = { ...newGame(), xp: 2, opened: 1, melodySalt: 44, melodyCount: 1, trophies: ['warmup'] }
     game.counts.N = 1
     game.stock.basic--
-    await db.table('game').put(game, 'local')
+    const legacy = { ...game }
+    Reflect.deleteProperty(legacy, 'openedByPack')
+    await db.table('game').put(legacy, 'local')
     await db.table('melodies').add(melody)
     db.close()
     const data = await store.loadProfile()
     expect(data).toMatchObject({ game, melodies: [melody], wishes: [], history: [], playlists: [] })
     expect(parseBackupFile(serializeBackup(data), records, [album]).snapshot).toEqual(data)
+    await store.drawPacks(records, [album], 'all', 'basic', 1, low)
+    expect(await store.loadGame()).toMatchObject({ opened: 2, openedByPack: { ...game.openedByPack, basic: 1 } })
   })
 
   it('心愿按录音版本定向，清空后再次开启没有额外结算', async () => {
