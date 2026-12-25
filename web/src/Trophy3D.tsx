@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { TrophyArt } from './TrophyArt'
 import {
-  TROPHY_HALF_DEPTH,
-  TROPHY_HALF_SIZE,
+  TROPHY_DEFAULT_HOST_SCALE,
   acquireTrophyRenderer,
-  getLoadedTrophyArtwork,
   hexToRgb,
-  loadTrophyArtwork,
-  mat4Model,
-  mat4Perspective,
   projectLocalPoint,
   releaseTrophyRenderer,
+  trophyModelMatrix,
+  trophyProjectionMatrix,
   type TrophyPoolSlot,
   type TrophyWebGLRenderer,
 } from './trophyMesh3d'
@@ -28,9 +25,8 @@ type Mote = {
   phase: number
 }
 
-const FOV_RAD = (30 * Math.PI) / 180
-const TAN_HALF_FOV = Math.tan(FOV_RAD / 2)
-const DEFAULT_HOST_SCALE = 1.24
+const TWO_PI = Math.PI * 2
+const MAX_PITCH = (36 * Math.PI) / 180
 const MAX_BACKING_DIM = 1440
 
 function rgbaFromRgb(rgb: [number, number, number], alpha: number) {
@@ -70,13 +66,14 @@ export function Trophy3D({
   interactRef.current = onInteract
 
   const phys = useRef({
-    yaw: celebrate ? -0.85 : 0,
-    pitch: celebrate ? 0.05 : 0,
+    yaw: celebrate ? -0.9 : 0,
+    pitch: celebrate ? 0.06 : 0,
     roll: 0,
     targetYaw: 0,
     targetPitch: 0,
-    vyaw: celebrate ? 5.4 : 0,
+    vyaw: celebrate ? 5.6 : 0,
     vpitch: 0,
+    inspectHold: 0,
     lastDragX: 0,
     lastDragY: 0,
     lastDragTs: 0,
@@ -88,8 +85,6 @@ export function Trophy3D({
     flash: celebrate ? 1.0 : 0,
     pendingBurst: celebrate,
     motes: [] as Mote[],
-    artwork: getLoadedTrophyArtwork(spec.sculpture),
-    sculpture: spec.sculpture,
     fxDirty: false,
   })
 
@@ -103,38 +98,23 @@ export function Trophy3D({
   } | null>(null)
   const prevSpecKey = useRef(`${spec.id}:${spec.won ? 1 : 0}`)
 
-  // Sync sculpture texture & trigger physical 3D twist-pop whenever the showcased trophy changes
+  // Trigger physical 3D museum turntable twist-pop whenever the showcased trophy changes
   useEffect(() => {
     const p = phys.current
     const key = `${spec.id}:${spec.won ? 1 : 0}`
-    let active = true
-    const cached = getLoadedTrophyArtwork(spec.sculpture)
-    if (cached) {
-      p.artwork = cached
-      p.sculpture = spec.sculpture
-    } else {
-      void loadTrophyArtwork(spec.sculpture).then((img) => {
-        if (active && img && specRef.current.sculpture === spec.sculpture) {
-          p.artwork = img
-          p.sculpture = spec.sculpture
-        }
-      })
-    }
     if (key !== prevSpecKey.current) {
       prevSpecKey.current = key
-      p.vyaw = 5.6
-      p.vpitch = -0.6
+      p.inspectHold = 0
+      p.vyaw = 5.8
+      p.vpitch = -0.55
       p.popScale = 0.92
       p.vScale = 2.4
       p.flash = 1.0
       p.pendingBurst = spec.won
     }
-    return () => {
-      active = false
-    }
-  }, [spec.id, spec.won, spec.sculpture])
+  }, [spec.id, spec.won])
 
-  // Persistent Pooled WebGL 60fps Render Loop (immune to WAAPI transform scaling, native 3x DPR)
+  // Persistent Pooled WebGL 60fps Render Loop — renders true 3D geometry on Frame 0 (zero texture wait)
   useEffect(() => {
     const host = hostRef.current
     const glHost = glHostRef.current
@@ -156,27 +136,9 @@ export function Trophy3D({
     }
 
     let alive = true
-    const initSculpture = specRef.current.sculpture
-    if (!phys.current.artwork || phys.current.sculpture !== initSculpture) {
-      const domImg = host.querySelector<HTMLImageElement>('img.trophy-art-img')
-      if (domImg && domImg.complete && domImg.naturalWidth > 0) {
-        phys.current.artwork = domImg
-        phys.current.sculpture = initSculpture
-        renderer.syncArtwork(domImg)
-      } else {
-        void loadTrophyArtwork(initSculpture).then((img) => {
-          if (alive && img && specRef.current.sculpture === initSculpture) {
-            phys.current.artwork = img
-            phys.current.sculpture = initSculpture
-            renderer?.syncArtwork(img)
-          }
-        })
-      }
-    }
-
     const glSize = { w: 380, h: 380 }
     const fxSize = { w: 560, h: 560 }
-    const glInFx = { x: 90, y: 90, w: 380, h: 380, dpr: 1, hostScale: DEFAULT_HOST_SCALE }
+    const glInFx = { x: 90, y: 90, w: 380, h: 380, dpr: 1, hostScale: TROPHY_DEFAULT_HOST_SCALE }
     const lastLayout = { glW: -1, glH: -1, hostW: -1, fxW: -1, fxH: -1, dpr: -1 }
 
     // Measure strictly from CSS layout boxes (clientWidth/clientHeight), NEVER getBoundingClientRect()
@@ -214,7 +176,7 @@ export function Trophy3D({
       if (hostW > 1 && glW > 1) {
         glInFx.hostScale = Math.max(1.0, Math.min(1.6, glW / hostW))
       } else {
-        glInFx.hostScale = DEFAULT_HOST_SCALE
+        glInFx.hostScale = TROPHY_DEFAULT_HOST_SCALE
       }
 
       if (glW > 1 && glH > 1 && fxW > 1 && fxH > 1) {
@@ -296,7 +258,7 @@ export function Trophy3D({
       const p = phys.current
       const curSpec = specRef.current
 
-      if (!p.dragging) floatPhase += dt
+      if (!p.dragging && p.inspectHold <= 0) floatPhase += dt
 
       // Spring-pop scale & specular flash decay
       p.vScale += ((1 - p.popScale) * 185 - p.vScale * 13.5) * dt
@@ -304,10 +266,10 @@ export function Trophy3D({
       if (p.flash > 0.002) p.flash = Math.max(0, p.flash - dt * 2.0)
       else p.flash = 0
 
-      // Smoothly ramp idle sway in over first 0.55s so one-shot flight from shelf starts at exact 0 deg
-      const swayBlend = Math.min(1, floatPhase / 0.55)
+      // Smoothly ramp idle sway in over first 0.65s so one-shot flight from shelf starts at exact 0 deg
+      const swayBlend = Math.min(1, floatPhase / 0.65)
 
-      // Sculptural 3D inertia & weighty museum-turntable spring return
+      // Unrestricted 360° museum turntable inertia + gentle inspection dwell + smooth return spring
       if (p.dragging) {
         p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 18)
         p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 18)
@@ -315,42 +277,62 @@ export function Trophy3D({
           p.vyaw *= Math.pow(0.08, dt)
           p.vpitch *= Math.pow(0.08, dt)
         }
+      } else if (p.inspectHold > 0) {
+        // Free-coasting weighty turntable inertia so the user can admire side/back/top angles
+        p.inspectHold = Math.max(0, p.inspectHold - dt)
+        p.vyaw *= Math.pow(0.16, dt)
+        p.vpitch *= Math.pow(0.10, dt)
+        p.yaw += p.vyaw * dt
+        p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
       } else {
-        // Dignified subtle sculptural sway (+/- 10 deg) revealing solid 3D metallic depth
+        // Gentle idle sculptural sway (+/- 14 deg) revealing true 3D depth across every facet
         const idleYaw =
-          (Math.sin((floatPhase * Math.PI * 2) / 6.8) * 0.15 +
-            Math.sin((floatPhase * Math.PI * 2) / 11.4) * 0.025) *
+          (Math.sin((floatPhase * TWO_PI) / 7.2) * 0.21 +
+            Math.sin((floatPhase * TWO_PI) / 12.1) * 0.034) *
           swayBlend
-        const idlePitch = (0.028 + Math.cos((floatPhase * Math.PI * 2) / 5.8) * 0.022) * swayBlend
-        const restYaw = p.hoverX * 0.30 + idleYaw
-        const restPitch = -p.hoverY * 0.15 + idlePitch
-        const stiffness = 46
-        const damping = 7.4
+        const idlePitch = (0.032 + Math.cos((floatPhase * TWO_PI) / 6.0) * 0.026) * swayBlend
+        const baseRestYaw = p.hoverX * 0.34 + idleYaw
+        const restPitch = -p.hoverY * 0.18 + idlePitch
+        // Return gracefully to the nearest 2π front-facing orientation (never snaps backward past 180°)
+        const restYaw = Math.round((p.yaw - baseRestYaw) / TWO_PI) * TWO_PI + baseRestYaw
+        const stiffness = 24
+        const damping = 6.4
         p.vyaw += ((restYaw - p.yaw) * stiffness - p.vyaw * damping) * dt
         p.vpitch += ((restPitch - p.pitch) * stiffness - p.vpitch * damping) * dt
         p.yaw += p.vyaw * dt
-        p.pitch += p.vpitch * dt
+        p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
+        if (Math.abs(p.yaw) > Math.PI && Math.abs(p.vyaw) < 0.03 && Math.abs(restYaw - p.yaw) < 0.03) {
+          p.yaw = ((p.yaw + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI
+        }
       }
 
-      const floatY = Math.sin((floatPhase * Math.PI * 2) / 3.8) * 0.02 * swayBlend
-      const targetRoll = p.dragging
-        ? -Math.sin(p.yaw) * 0.02
-        : Math.sin((floatPhase * Math.PI * 2) / 7.4) * 0.012 * swayBlend + p.hoverX * 0.018
+      const floatY = Math.sin((floatPhase * TWO_PI) / 4.0) * 0.018 * swayBlend
+      const targetRoll =
+        p.dragging || p.inspectHold > 0
+          ? -Math.sin(p.yaw) * 0.018
+          : Math.sin((floatPhase * TWO_PI) / 7.8) * 0.014 * swayBlend + p.hoverX * 0.016
       p.roll += (targetRoll - p.roll) * Math.min(1, dt * 10)
 
       const w = glSize.w
       const h = glSize.h
-      const camZ = TROPHY_HALF_DEPTH + (TROPHY_HALF_SIZE * glInFx.hostScale) / TAN_HALF_FOV
-      const proj = mat4Perspective(FOV_RAD, w / h, 0.1, 20, projBuf)
-      const model = mat4Model(0, floatY, -camZ, p.pitch, p.yaw, p.roll, p.popScale, modelBuf)
+      const proj = trophyProjectionMatrix(w / h, glInFx.hostScale, projBuf)
+      const model = trophyModelMatrix(
+        {
+          yaw: p.yaw,
+          pitch: p.pitch,
+          roll: p.roll,
+          scale: p.popScale,
+          floatY,
+        },
+        modelBuf,
+      )
       renderer.beginFrame(w, h)
       renderer.drawTrophy({
         proj,
         model,
         spec: curSpec,
-        artwork: p.artwork,
-        pointerX: p.hoverX + Math.sin(p.yaw) * 0.72,
-        pointerY: p.hoverY + Math.sin(p.pitch) * 0.65,
+        pointerX: p.hoverX + Math.sin(p.yaw) * 0.38,
+        pointerY: p.hoverY + Math.sin(p.pitch) * 0.35,
         time: timeSec,
         flash: p.flash,
         alpha: 1,
@@ -359,13 +341,13 @@ export function Trophy3D({
       // Spawn projected starlight motes on celebratory entrance / trophy switch / tap
       if (p.pendingBurst && curSpec.won) {
         p.pendingBurst = false
-        const pt = projectLocalPoint(0, 0.08, TROPHY_HALF_DEPTH, proj, model)
+        const pt = projectLocalPoint(0, 0.08, 0.22, proj, model)
         const cx = glInFx.x + (pt.ndcX * 0.5 + 0.5) * glInFx.w
         const cy = glInFx.y + (0.5 - pt.ndcY * 0.5) * glInFx.h
         const dpr = glInFx.dpr
         const count = curSpec.tier >= 3 ? 22 : 12
         for (let i = 0; i < count; i++) {
-          const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4
+          const ang = (TWO_PI * i) / count + Math.random() * 0.4
           const spd = (55 + Math.random() * 115) * dpr
           p.motes.push({
             x: cx + (Math.random() - 0.5) * 16 * dpr,
@@ -456,6 +438,8 @@ export function Trophy3D({
       moved: false,
     }
     phys.current.dragging = true
+    phys.current.targetYaw = phys.current.yaw
+    phys.current.targetPitch = phys.current.pitch
     phys.current.lastDragX = e.clientX
     phys.current.lastDragY = e.clientY
     phys.current.lastDragTs = performance.now()
@@ -484,14 +468,21 @@ export function Trophy3D({
     phys.current.lastDragY = e.clientY
     phys.current.lastDragTs = now
 
-    phys.current.vyaw = Math.max(-16, Math.min(16, phys.current.vyaw * 0.45 + ((stepDx * 0.017) / stepDt) * 0.55))
-    phys.current.vpitch = Math.max(-6, Math.min(6, phys.current.vpitch * 0.45 + ((stepDy * 0.007) / stepDt) * 0.55))
+    phys.current.vyaw = Math.max(
+      -18,
+      Math.min(18, phys.current.vyaw * 0.45 + ((stepDx * 0.0175) / stepDt) * 0.55),
+    )
+    phys.current.vpitch = Math.max(
+      -7,
+      Math.min(7, phys.current.vpitch * 0.45 + ((stepDy * 0.009) / stepDt) * 0.55),
+    )
 
-    // Smooth 360-deg inspection (+/- 200 deg yaw, +/- 26 deg pitch)
-    const maxYaw = (200 * Math.PI) / 180
-    const maxPitch = (26 * Math.PI) / 180
-    phys.current.targetYaw = Math.max(-maxYaw, Math.min(maxYaw, drag.current.startYaw + dx * 0.017))
-    phys.current.targetPitch = Math.max(-maxPitch, Math.min(maxPitch, drag.current.startPitch + dy * 0.007))
+    // Unrestricted continuous 360° yaw inspection + +/-36° pitch inspection for top/bottom bevels
+    phys.current.targetYaw = drag.current.startYaw + dx * 0.0175
+    phys.current.targetPitch = Math.max(
+      -MAX_PITCH,
+      Math.min(MAX_PITCH, drag.current.startPitch + dy * 0.009),
+    )
   }
 
   function endDrag(e: PointerEvent<HTMLDivElement>) {
@@ -500,7 +491,10 @@ export function Trophy3D({
     drag.current = null
     phys.current.dragging = false
     setDragging(false)
-    if (!wasMoved) {
+    if (wasMoved) {
+      // Hold in smooth free-turntable inspection mode for 2.2s before gently gliding back to hero front
+      phys.current.inspectHold = 2.2
+    } else {
       // Gentle tap shimmer & metallic flash wave
       phys.current.flash = 1.0
       phys.current.popScale = 0.96

@@ -109,25 +109,25 @@
   transition: filter 240ms ease, transform 240ms ease;
 }
 
-/* Physical 4-tier metallurgy on neutral studio platinum sculptures */
+/* Physical 4-tier metallurgy on Tier 2 Sterling Silver baked 3D sculptures (1:1 parity with live GGX PBR) */
 .trophy-art.is-locked .trophy-art-img {
-  filter: brightness(0.46) contrast(1.16) saturate(0.22) drop-shadow(0 8px 12px #03020ca6);
-  opacity: 0.9;
+  filter: grayscale(1) sepia(0.32) hue-rotate(184deg) saturate(2.15) brightness(0.47) contrast(1.04)
+    drop-shadow(0 8px 12px #03020ca6);
+  opacity: 0.98;
 }
 .trophy-art.is-won.tier-1 .trophy-art-img {
-  filter: sepia(0.84) saturate(1.78) hue-rotate(-18deg) brightness(0.98) contrast(1.08)
+  filter: sepia(0.68) saturate(1.55) hue-rotate(-27deg) brightness(0.78) contrast(1.1)
     drop-shadow(0 10px 16px #2a1005a8);
 }
 .trophy-art.is-won.tier-2 .trophy-art-img {
-  filter: sepia(0.18) saturate(1.42) hue-rotate(176deg) brightness(1.09) contrast(1.08)
-    drop-shadow(0 10px 16px #071b30a8);
+  filter: drop-shadow(0 10px 16px #071b30a8);
 }
 .trophy-art.is-won.tier-3 .trophy-art-img {
-  filter: sepia(0.95) saturate(2.55) hue-rotate(4deg) brightness(1.09) contrast(1.1)
+  filter: sepia(0.76) saturate(1.85) hue-rotate(-5deg) brightness(0.84) contrast(1.05)
     drop-shadow(0 10px 18px #331e02b8);
 }
 .trophy-art.is-won.tier-4 .trophy-art-img {
-  filter: brightness(1.13) contrast(1.1) saturate(1.22)
+  filter: brightness(1.01) contrast(1.04) saturate(1.12)
     drop-shadow(0 10px 20px color-mix(in srgb, var(--trophy-accent, #c79cff) 45%, #050311));
 }
 
@@ -149,7 +149,7 @@
   transition: opacity 260ms ease;
 }
 .trophy-art.is-won .trophy-art-sheen {
-  opacity: 0.42;
+  opacity: 0;
   background: linear-gradient(
     118deg,
     transparent 18%,
@@ -162,7 +162,7 @@
   background-position: var(--mx, 28%) var(--my, 28%);
 }
 .trophy-art.is-won.tier-4 .trophy-art-sheen {
-  opacity: 0.72;
+  opacity: 0.6;
   background: linear-gradient(
     122deg,
     #88f0ff40 0%,
@@ -175,7 +175,7 @@
   animation: trophy-prism-shift 6.4s ease-in-out infinite alternate;
 }
 .trophy-art.is-locked .trophy-art-sheen {
-  opacity: 0.16;
+  opacity: 0;
   mix-blend-mode: screen;
   background: linear-gradient(125deg, transparent 26%, #b8c2ff44 50%, transparent 74%);
 }
@@ -185,7 +185,7 @@
   position: absolute;
   width: 96%;
   height: 36%;
-  top: 26%;
+  top: 25%;
   border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--metal) 74%, #fff);
   box-shadow:
@@ -205,7 +205,7 @@
 /* Micro faceted tier gemstone inlay nestled cleanly below sculpture base */
 .trophy-art-gems {
   position: absolute;
-  bottom: 1%;
+  bottom: 1.5%;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -227,7 +227,7 @@
   opacity: 0.58;
 }
 .trophy-art.is-large .trophy-art-gems {
-  bottom: 0.5%;
+  bottom: 1%;
   gap: 4.5px;
 }
 .trophy-art.is-large .trophy-art-gems i {
@@ -382,7 +382,7 @@
   );
 }
 .award-plinth::after {
-  bottom: 2%;
+  bottom: 3.5%;
   width: 86%;
   height: 10.5%;
   border-radius: 50%;
@@ -413,7 +413,7 @@
 }
 .award-source,
 .award-slot {
-  margin-bottom: 4%;
+  margin-bottom: 1.5%;
 }
 .award-source {
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -673,8 +673,17 @@
   .trophy-piece:hover .award-source {
     transform: translateY(-5px) scale(1.06);
   }
-  .trophy-piece:hover .trophy-art-sheen {
-    opacity: 0.85;
+  .trophy-piece:hover .trophy-art-sheen,
+  .trophy-piece:focus-visible .trophy-art-sheen {
+    opacity: 0.56;
+  }
+  .trophy-piece:hover .trophy-art.is-won.tier-4 .trophy-art-sheen,
+  .trophy-piece:focus-visible .trophy-art.is-won.tier-4 .trophy-art-sheen {
+    opacity: 0.78;
+  }
+  .trophy-piece:hover .trophy-art.is-locked .trophy-art-sheen,
+  .trophy-piece:focus-visible .trophy-art.is-locked .trophy-art-sheen {
+    opacity: 0.2;
   }
 }
 

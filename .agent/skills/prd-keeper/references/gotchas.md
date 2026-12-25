@@ -32,6 +32,9 @@
 - WebGL 1（GLSL ES 1.00）中顶点着色器默认浮点精度为 `highp`，若片元着色器声明 `precision mediump float;` 且两者共用同一 uniform（如 `uTime`），ANGLE/Chromium 会在 `linkProgram` 阶段直接报错失败；所有共用 uniform 的 WebGL 1 着色器对必须统一声明 `precision highp float;`，且半透明外罩应排在不透明实体（底座、3D 星环）之后绘制以保证 `DEPTH_TEST` 与 `BLEND` 正确遮挡。
 - WebGL 1 上传非 2 的幂（NPOT，例如 `768×768`）贴图时禁止调用 `gl.generateMipmap` 且须设置 `TEXTURE_MIN_FILTER = gl.LINEAR` 与 `CLAMP_TO_EDGE`，否则该纹理会被 WebGL 1 判定为不完整并渲染为纯黑。
 - 当 WebGL 容器位于 WAAPI `transform: scale(...)` 入场动画节点内部时，测量画布物理分辨率必须使用 CSS 布局尺寸（`clientWidth` / `clientHeight`）并在渲染循环中复查，禁止使用 `getBoundingClientRect()`；`ResizeObserver` 不会因 CSS transform 重触发，用外接矩形会把 WebGL 缓冲永久锁死在动画首帧的缩小尺寸导致高分屏明显模糊。
+- 当实时 3D WebGL 容器需要相对 1:1 烘焙列表图外扩留白（如 `.trophy3d-gl-host` 采用 `hostScale = 1.24` 容纳旋转与星环）且追求全深度 0° 亚像素重合时，必须保持相机距离 `camZ` 不变、仅将 `tan(fov/2)` 按 `hostScale` 等比缩放；若改为拉远 `camZ` 会改变透视比例导致不同深度 `z` 顶点错位。
+- 3D 展柜列表卡片的 `mix-blend-mode: color-dodge` 扫光层（`.trophy-art-sheen`）在静止态须对青铜/白银/黄金及未达成态保持 `opacity: 0`（仅在 `:hover`/`:focus-visible` 激活，虹彩态保留动态彩虹箔）；否则静止叠加会漂白列表青铜与黄金卡片，点击切入实时 WebGL 舞台时产生明显色度与亮度跳变。
+- 360° 交互观赏物体的转盘旋转矩阵应采用 `R = Rz * Rx * Ry`（先绕物体自身竖直 Y 轴做无限制 `yaw` 自转，再绕屏幕水平 X 轴做 `pitch` 俯仰），避免旋转至侧面或背面后上下俯仰引发模型横向滚转歪斜。
 
 - 开包记录仅保留最近 100 批，且批次与单包并非一一对应。长期的分包种目标须在开包事务中按实际包数累计，不能从历史卡片或库存变动倒推。合并备份时与成长数据取同一份，不叠加次数。
 

@@ -94,18 +94,23 @@ it('TrophyPage 展示四档金属统计条、聚焦 3D 展台与 64 枚壁龛卡
   expect(piece.style.getPropertyValue('--ry')).toBe('')
 })
 
-it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextlost 平滑降级且卸载释放池槽', () => {
+it('Trophy3D 首帧直接渲染无限制 360° 拖拽交互，webglcontextlost 平滑降级且卸载释放池槽', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
+  const rafQueue: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    rafQueue.push(cb)
+    return rafQueue.length
+  })
   vi.stubGlobal('cancelAnimationFrame', vi.fn())
   const glCanvas = document.createElement('canvas')
+  const beginFrame = vi.fn()
+  const drawTrophy = vi.fn()
   const acquireSpy = vi.spyOn(trophyMesh3d, 'acquireTrophyRenderer').mockReturnValue({
     canvas: glCanvas,
     renderer: {
-      beginFrame: vi.fn(),
-      drawTrophy: vi.fn(),
-      syncArtwork: vi.fn(),
-      syncBackplate: vi.fn(),
+      beginFrame,
+      drawTrophy,
+      renderTrophySnapshot: vi.fn(),
       isContextLost: () => false,
     } as unknown as trophyMesh3d.TrophyWebGLRenderer,
   })
@@ -121,6 +126,12 @@ it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextl
   const wrapper = host.querySelector<HTMLElement>('.trophy3d')!
   expect(wrapper.dataset.gl).toBe('ready')
 
+  // Frame 0 renders real 3D geometry immediately with zero image wait
+  const t0 = performance.now()
+  act(() => rafQueue.shift()!(t0))
+  expect(drawTrophy).toHaveBeenCalledTimes(1)
+
+  // Drag continuously across > 240 deg (unrestricted 360° turntable)
   act(() => {
     wrapper.dispatchEvent(
       Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }), {
@@ -134,7 +145,23 @@ it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextl
 
   act(() => {
     wrapper.dispatchEvent(
-      Object.assign(new MouseEvent('pointerup', { bubbles: true, clientX: 180, clientY: 100 }), {
+      Object.assign(new MouseEvent('pointermove', { bubbles: true, clientX: 360, clientY: 140 }), {
+        isPrimary: true,
+        pointerId: 1,
+      }),
+    )
+  })
+  // Advance several frames during drag to verify live 3D rotation changes model matrix
+  for (let i = 1; i <= 4; i++) {
+    act(() => rafQueue.shift()!(t0 + i * 20))
+  }
+  const latestModel = (drawTrophy.mock.calls.at(-1)![0] as { model: Float32Array }).model
+  // m[0] = cos(yaw)*cos(roll) shifts far from 1.0 as sculpture rotates freely in 3D
+  expect(latestModel[0]).toBeLessThan(0.6)
+
+  act(() => {
+    wrapper.dispatchEvent(
+      Object.assign(new MouseEvent('pointerup', { bubbles: true, clientX: 360, clientY: 140 }), {
         isPrimary: true,
         pointerId: 1,
       }),
@@ -154,7 +181,7 @@ it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextl
   expect(releaseSpy).toHaveBeenCalledWith('trophy-stage')
 })
 
-it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 进场 scale 缩放模糊并保持 1:1 投影', () => {
+it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 进场 scale 缩放模糊并保持 1:1 透视对齐', () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   const rafQueue: FrameRequestCallback[] = []
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -172,8 +199,7 @@ it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 
     renderer: {
       beginFrame,
       drawTrophy,
-      syncArtwork: vi.fn(),
-      syncBackplate: vi.fn(),
+      renderTrophySnapshot: vi.fn(),
       isContextLost: () => false,
     } as unknown as trophyMesh3d.TrophyWebGLRenderer,
   })
@@ -210,17 +236,14 @@ it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 
   expect(beginFrame).toHaveBeenCalledWith(744, 744)
   expect(drawTrophy).toHaveBeenCalledTimes(1)
 
-  // Verify 1:1 projection lock: front face corner (+0.6, +0.6, +0.072) projects to exact 1/1.24 NDC
+  // Verify 1:1 subpixel projection lock against 1.0x baked shelf thumbnail at real 3D front depth z = +0.30
   const call = drawTrophy.mock.calls[0][0] as { proj: Float32Array; model: Float32Array }
-  const corner = trophyMesh3d.projectLocalPoint(
-    trophyMesh3d.TROPHY_HALF_SIZE,
-    trophyMesh3d.TROPHY_HALF_SIZE,
-    trophyMesh3d.TROPHY_HALF_DEPTH,
-    call.proj,
-    call.model,
-  )
-  expect(corner.ndcX).toBeCloseTo(1 / 1.24, 2)
-  expect(corner.ndcY).toBeCloseTo(1 / 1.24, 2)
+  const bakeProj = trophyMesh3d.trophyProjectionMatrix(1, 1)
+  const bakeModel = trophyMesh3d.trophyModelMatrix()
+  const ptLive = trophyMesh3d.projectLocalPoint(0.32, 0.42, 0.3, call.proj, call.model)
+  const ptBake = trophyMesh3d.projectLocalPoint(0.32, 0.42, 0.3, bakeProj, bakeModel)
+  expect(ptLive.ndcX).toBeCloseTo(ptBake.ndcX / 1.24, 2)
+  expect(ptLive.ndcY).toBeCloseTo(ptBake.ndcY / 1.24, 2)
 
   // Verify DPR is capped cleanly at 3 even on 4x screens
   vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(4)
