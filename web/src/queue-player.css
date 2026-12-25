@@ -84,8 +84,9 @@ dialog:has(.queue-player) {
   min-height: 42px;
   font-size: 14px;
   font-weight: 600;
-  border: 1px solid #ded0ff36;
-  background: #ffffff09;
+  border: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: var(--rim-soft);
 }
 .queue-controls button:disabled {
   opacity: 0.42;
@@ -248,7 +249,8 @@ dialog:has(.queue-player) {
   min-height: 40px;
   border-radius: 12px;
   padding-inline: 11px;
-  border: 1px solid #d7c3ff36;
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
 }
 .queue-search {
   color: #ada5c7;

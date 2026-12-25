@@ -8,6 +8,7 @@ import type { BatchCard, Recording } from './library'
 import { appendUniqueItems, type PlaylistItem } from './playlist'
 import type { OpenLog } from './profile'
 import { recordingIndex, useSession } from './session'
+import { notify } from './notifications'
 import { melodyTrack, recordingTrack } from './tracks'
 
 // 每个页面共用一份收藏索引，历史页不为每一批重新遍历整个存档。
@@ -78,12 +79,16 @@ export function BatchMusic({
     // 点击时固定顺序。未加载的录音留在轻索引中，切到该曲时才读取详情。
     const { catalog, records, tunes } = library
     const { positionById } = getCatalogMeta(catalog)
-    return selected.map((item) => {
+    const tracks = selected.map((item) => {
       if ('seed' in item) return melodyTrack(tunes.get(item.seed)!)
       const id = item.recordingId
       const position = positionById.get(id)!
       return recordingTrack(ready.get(id) ?? preloaded.get(id) ?? catalog[position], position, records.get(id)!)
     })
+    if (!tracks.length) {
+      notify({ kind: 'info', title: '本批暂无可试听的曲目', dedupeKey: 'batch-listen' })
+    }
+    return tracks
   }
 
   return (

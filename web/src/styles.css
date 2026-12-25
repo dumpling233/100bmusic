@@ -5,19 +5,34 @@
   font-family:
     'Space Grotesk', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   color: #f7f5ff;
-  background: #090914;
-  --top: 76px;
-  --sub: #adaac6;
+  background: #070610;
+  --bg-void: #070610;
+  --bg-obsidian: #0d0b1a;
+  --surface-1: rgba(20, 17, 36, 0.78);
+  --surface-2: rgba(28, 24, 49, 0.88);
+  --surface-elevated: linear-gradient(155deg, rgba(33, 28, 56, 0.94), rgba(15, 13, 29, 0.97));
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(214, 198, 255, 0.14);
+  --border-strong: rgba(210, 186, 255, 0.36);
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --top: 72px;
+  --sub: #a8a3c2;
   --lilac: #c5abff;
+  --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
 }
 * {
   box-sizing: border-box;
 }
 html {
   scrollbar-gutter: stable;
+  background: var(--bg-void);
 }
 body {
   margin: 0;
+  background: var(--bg-void);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 button,
 input,
@@ -32,6 +47,11 @@ button {
   color: inherit;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
 }
 button:disabled {
   cursor: default;
@@ -40,16 +60,7 @@ button:focus-visible,
 select:focus-visible,
 input:focus-visible {
   outline: 2px solid #d8ceff;
-  outline-offset: 4px;
-}
-button,
-::before,
-::after {
-  transition:
-    color 0.2s,
-    background-color 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s;
+  outline-offset: 3px;
 }
 button svg {
   flex-shrink: 0;
@@ -60,21 +71,29 @@ body:has(dialog[open]) {
 .app {
   min-height: 100svh;
   overflow: clip;
-  background: radial-gradient(ellipse at top, #19172d 0%, #0b0a17 62%);
+  background:
+    radial-gradient(ellipse 82% 44% at 50% -6%, rgba(56, 39, 108, 0.36), transparent 66%),
+    radial-gradient(ellipse 60% 36% at 50% 100%, rgba(30, 22, 62, 0.24), transparent 72%),
+    var(--bg-void);
 }
 header {
-  background: #0c0b17f5;
-  border-bottom: 1px solid #b7a4ff1e;
+  background: rgba(8, 7, 18, 0.84);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--border-hairline);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.03),
+    0 8px 28px rgba(2, 1, 10, 0.45);
   position: relative;
   z-index: 4;
 }
 .top-bar {
-  max-width: 1660px;
+  max-width: 1520px;
   height: calc(var(--top) - 1px);
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  padding: 0 clamp(26px, 4.2vw, 80px);
+  padding: 0 clamp(22px, 4vw, 64px);
   margin: auto;
 }
 .home {
@@ -88,14 +107,14 @@ header {
 .logo span {
   white-space: nowrap;
   font:
-    italic 800 29px/0.95 'Barlow Condensed',
+    italic 800 28px/0.95 'Barlow Condensed',
     sans-serif;
-  transform: scaleX(1.1);
+  transform: scaleX(1.08);
   transform-origin: left;
-  letter-spacing: 0.25px;
+  letter-spacing: 0.3px;
 }
 .logo em {
-  color: #c3aaff;
+  color: #c7aeff;
 }
 .utilities,
 .divider,
@@ -110,41 +129,55 @@ header {
 }
 .utilities {
   justify-self: end;
-  gap: 7px;
+  gap: 8px;
 }
 .progress-badge {
-  gap: 10px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: var(--rim-soft);
   color: #d5bfff;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.progress-badge:hover {
+  background: rgba(197, 171, 255, 0.1);
+  border-color: rgba(203, 184, 255, 0.28);
 }
 .progress-badge span {
   color: #f6f1ff;
 }
 .progress-badge small {
-  color: #9c98b7;
-  font-size: 15px;
+  color: #9b96b8;
+  font-size: 13.5px;
+  font-weight: 500;
   margin-left: 2px;
 }
 .icon-btn {
-  height: 38px;
-  width: 38px;
-  color: #b5b1ca;
+  height: 36px;
+  width: 36px;
+  color: #b4afca;
   border-radius: 50%;
+  border: 1px solid transparent;
 }
 .icon-btn svg {
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
 }
 .icon-btn:hover {
-  background: #ffffff10;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.11);
 }
 .divider {
-  height: 20px;
+  height: 18px;
   width: 1px;
-  background: #ffffff22;
-  margin: 0 10px 0 17px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 0 4px 0 6px;
 }
 
 .explorer {
@@ -154,8 +187,10 @@ header {
   align-items: center;
   isolation: isolate;
   min-height: calc(100svh - var(--top));
-  padding: 0 0 clamp(22px, 4.3vh, 58px);
-  background: radial-gradient(ellipse 55% 54% at 50% 37%, #281c4d48, transparent), #0a0915;
+  padding: 0 0 clamp(24px, 4.3vh, 52px);
+  background:
+    radial-gradient(ellipse 56% 52% at 50% 35%, rgba(44, 30, 88, 0.34), transparent),
+    var(--bg-void);
 }
 .stage {
   position: relative;
@@ -190,6 +225,9 @@ header {
   position: absolute;
   inset: 0;
   transition: transform 0.9s ease-out;
+}
+.sky:not([data-paused]) .sky-layer {
+  will-change: transform;
 }
 .sky canvas {
   position: absolute;
@@ -500,12 +538,14 @@ header {
 /* 仅暂停循环装饰，不干预用户触发的拆封动画。 */
 .stage:has(.sky[data-paused]),
 .stage:has(.foil.tear),
-body:has(dialog[open]) .stage {
+body:has(dialog[open]) .stage,
+body:has([data-modal-open='true']) .stage {
   --stage-motion: paused;
 }
 .sky .sky-layer :is(canvas, .note, .sky-star, .sky-meteor),
 .stage .wrapper,
-.stage .foil-light::before {
+.stage .foil-light::before,
+.stage .stage-reticle::after {
   animation-play-state: var(--stage-motion, running);
 }
 .tear {
@@ -562,24 +602,37 @@ body:has(dialog[open]) .stage {
   position: absolute;
   top: 48%;
   transform: translateY(-50%);
-  width: 50px;
+  width: 48px;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid #deceff42;
-  color: #e2d6ff;
-  background: #221d3cb8;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 15px #110a2733;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e4daff;
+  background: rgba(18, 15, 34, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 24px rgba(3, 2, 12, 0.45),
+    var(--rim-top);
   z-index: 2;
+  transition:
+    transform 180ms var(--ease-atelier),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
 }
 .arrow svg {
-  width: 25px;
-  height: 25px;
-  stroke-width: 1.8;
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.85;
 }
 .arrow:hover {
-  border-color: #d1bbff8a;
-  background: #ad94ff33;
+  border-color: rgba(212, 190, 255, 0.48);
+  background: rgba(168, 140, 255, 0.22);
+  color: #ffffff;
+  transform: translateY(-50%) scale(1.06);
+}
+.arrow:active {
+  transform: translateY(-50%) scale(0.95);
 }
 .prev {
   right: calc(50% + clamp(187px, 18.4vw, 320px));
@@ -646,56 +699,64 @@ body:has(dialog[open]) .stage {
 }
 .cta,
 .secondary {
-  height: 54px;
-  min-width: 220px;
-  padding: 0 28px;
-  border-radius: 16px;
+  height: 52px;
+  min-width: 210px;
+  padding: 0 26px;
+  border-radius: 15px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 9px;
   font-weight: 700;
-  font-size: 17px;
-  letter-spacing: 0.055em;
+  font-size: 16px;
+  letter-spacing: 0.04em;
   transition:
-    filter 0.2s,
-    transform 0.2s;
+    transform 180ms var(--ease-atelier),
+    filter 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
 }
 .cta {
-  color: #1c102c;
-  border: 1px solid #e9d7ff78;
-  background: linear-gradient(108deg, #af9cfe 0%, #c4a4ff 53%, #e7b2ff 100%);
+  color: #170d27;
+  border: 1px solid rgba(242, 224, 255, 0.45);
+  background: linear-gradient(112deg, #a994ff 0%, #c6a5ff 52%, #e9b6ff 100%);
   box-shadow:
-    0 6px 30px #9561ff35,
-    inset 0 1px 1px #f7daffd9,
-    inset 0 -2px 3px #7538a93d;
+    0 8px 28px rgba(145, 96, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -2px 3px rgba(96, 46, 152, 0.24);
 }
 .cta svg {
   stroke-width: 1.95;
 }
 .pack-details .cta {
-  width: 284px;
-  font-size: 18px;
+  width: 280px;
+  font-size: 17px;
 }
 .secondary {
-  background: #28243e;
-  color: #e5dcff;
-  border: 1px solid #dfcdff24;
+  background: rgba(30, 26, 52, 0.86);
+  color: #e9e1ff;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: var(--rim-soft);
 }
-.cta:hover,
-.secondary:hover {
-  filter: brightness(1.1);
-  transform: translateY(-2px);
+.cta:hover:enabled,
+.secondary:hover:enabled {
+  filter: brightness(1.08);
+  transform: translateY(-1.5px);
 }
-.cta:active,
-.secondary:active {
+.secondary:hover:enabled {
+  border-color: rgba(212, 190, 255, 0.34);
+  background: rgba(42, 36, 72, 0.92);
+}
+.cta:active:enabled,
+.secondary:active:enabled {
   transform: scale(0.98);
 }
 .pack-picker {
-  margin: clamp(28px, 4.9vh, 68px) auto auto;
+  margin: clamp(24px, 4.4vh, 56px) auto auto;
   display: flex;
   width: min(93%, 1080px);
-  gap: 15px;
+  gap: 14px;
   position: relative;
 }
 .mini {
@@ -704,36 +765,42 @@ body:has(dialog[open]) .stage {
   position: relative;
   isolation: isolate;
   flex: 1;
-  padding: 0 clamp(10px, 1.3vw, 22px);
-  gap: clamp(10px, 1.4vw, 21px);
+  padding: 0 clamp(10px, 1.3vw, 20px);
+  gap: clamp(10px, 1.4vw, 18px);
   min-width: 0;
-  height: 94px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--color) 10%, #141321) 2%, #181626 74%);
-  border: 1px solid #ffffff19;
-  border-radius: 16px;
+  height: 92px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color) 11%, rgba(20, 17, 36, 0.9)) 2%, rgba(16, 14, 30, 0.92) 76%);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
+  border-radius: 17px;
   text-align: left;
+  transition:
+    transform 180ms var(--ease-atelier),
+    border-color 160ms ease,
+    background-color 160ms ease;
 }
 .mini img {
   height: 78%;
   width: auto;
-  transform: rotate(-9deg);
-  filter: hue-rotate(var(--angle)) drop-shadow(0 3px 4px #0005);
-  transition: transform 0.2s;
+  transform: rotate(-8deg);
+  filter: hue-rotate(var(--angle)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.38));
+  transition: transform 200ms var(--ease-atelier);
 }
 .mini-info {
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: 6px;
+  gap: 5px;
   white-space: nowrap;
   font-size: 14px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--color);
 }
 .mini-info strong {
   font-size: 16px;
   color: #f8f4ff;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.025em;
 }
 .mini-info span {
   display: flex;
@@ -742,24 +809,25 @@ body:has(dialog[open]) .stage {
 }
 .mini-info small {
   font-weight: 500;
-  font-size: 14px;
-  color: #aca5c3;
+  font-size: 13.5px;
+  color: #a9a2c4;
 }
 .mini:hover {
-  border-color: color-mix(in srgb, var(--color) 60%, transparent);
+  border-color: color-mix(in srgb, var(--color) 55%, rgba(255, 255, 255, 0.14));
+  transform: translateY(-2px);
 }
 .mini:hover img {
-  transform: translateY(-3px) rotate(-6deg);
+  transform: translateY(-3px) rotate(-5deg);
 }
 .mini[aria-pressed='true'] {
-  border-color: var(--color);
+  border-color: color-mix(in srgb, var(--color) 85%, #ffffff);
   box-shadow:
-    0 0 20px color-mix(in srgb, var(--color) 13%, transparent),
-    inset 0 0 0 0.6px var(--color);
+    0 8px 24px color-mix(in srgb, var(--color) 15%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   background: linear-gradient(
-    115deg,
-    color-mix(in srgb, var(--color) 27%, #141321),
-    color-mix(in srgb, var(--color) 9%, #181626)
+    130deg,
+    color-mix(in srgb, var(--color) 24%, rgba(20, 17, 36, 0.94)),
+    color-mix(in srgb, var(--color) 8%, rgba(16, 14, 30, 0.95))
   );
 }
 .mini[aria-pressed='true']::before {
@@ -862,21 +930,24 @@ body:has(dialog[open]) .stage {
     width: 30px;
   }
   .utilities {
-    margin-right: -6px;
-    gap: 1px;
+    margin-right: -4px;
+    gap: 4px;
   }
   .utilities .icon-btn {
-    width: 33px;
+    width: 34px;
+    height: 34px;
   }
   .progress-badge {
-    font-size: 15px;
+    font-size: 14px;
+    height: 34px;
+    padding: 0 10px;
     gap: 5px;
   }
   .progress-badge small {
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .divider {
-    margin: 0 4px 0 10px;
+    margin: 0 2px 0 4px;
   }
   .icon-btn svg {
     width: 19px;

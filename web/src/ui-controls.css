@@ -5,15 +5,15 @@
  * ============================================================================ */
 
 :root {
-  --ui-glass-bg: linear-gradient(155deg, rgba(38, 32, 62, 0.94), rgba(18, 15, 35, 0.97));
-  --ui-control-bg: rgba(36, 31, 58, 0.68);
-  --ui-control-bg-hover: rgba(50, 42, 82, 0.86);
-  --ui-border: rgba(212, 198, 255, 0.19);
-  --ui-border-hover: rgba(204, 182, 255, 0.52);
-  --ui-border-focus: #c5a8ff;
-  --ui-focus-ring: 0 0 0 3px rgba(185, 148, 255, 0.28);
-  --ui-ease-spring: cubic-bezier(0.16, 0.88, 0.24, 1.04);
-  --ui-ease-smooth: cubic-bezier(0.22, 0.8, 0.25, 1);
+  --ui-glass-bg: linear-gradient(155deg, rgba(33, 28, 56, 0.96), rgba(14, 12, 27, 0.98));
+  --ui-control-bg: rgba(24, 21, 42, 0.78);
+  --ui-control-bg-hover: rgba(38, 33, 66, 0.92);
+  --ui-border: rgba(255, 255, 255, 0.11);
+  --ui-border-hover: rgba(208, 186, 255, 0.44);
+  --ui-border-focus: #c7abff;
+  --ui-focus-ring: 0 0 0 3px rgba(185, 148, 255, 0.24);
+  --ui-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Unified text selection */
@@ -112,11 +112,10 @@ body,
   font-size: 14px;
   font-weight: 600;
   text-align: left;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition:
-    border-color 180ms var(--ui-ease-smooth),
-    background-color 180ms var(--ui-ease-smooth),
-    box-shadow 180ms var(--ui-ease-smooth),
+    border-color 160ms var(--ui-ease-smooth),
+    background-color 160ms var(--ui-ease-smooth),
     transform 120ms ease;
 }
 
@@ -439,9 +438,8 @@ input[type='search']::-webkit-search-results-decoration {
 .mix-query,
 .mel-tools label {
   transition:
-    border-color 180ms var(--ui-ease-smooth),
-    box-shadow 180ms var(--ui-ease-smooth),
-    background-color 180ms var(--ui-ease-smooth);
+    border-color 160ms var(--ui-ease-smooth),
+    background-color 160ms var(--ui-ease-smooth);
 }
 
 .search-input:focus-within,
@@ -611,37 +609,39 @@ progress::-moz-progress-bar {
  * 6. Unified Modal Close Button, Glass Dialog & Toast Polish
  * ============================================================================ */
 dialog {
+  border-color: rgba(255, 255, 255, 0.11);
+  background: var(--surface-elevated);
   box-shadow:
-    0 32px 64px rgba(4, 2, 14, 0.78),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 32px 68px rgba(3, 2, 12, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13);
 }
 
 .modal-content > .close {
-  background: rgba(24, 20, 44, 0.88);
-  border: 1px solid rgba(223, 214, 255, 0.22);
+  background: rgba(18, 15, 34, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #d7cef0;
   transition:
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
     transform 200ms var(--ui-ease-spring);
 }
 
 .modal-content > .close:hover {
   background: rgba(188, 158, 255, 0.2);
-  border-color: rgba(218, 198, 255, 0.52);
+  border-color: rgba(218, 198, 255, 0.45);
   color: #ffffff;
   transform: rotate(90deg);
 }
 
-.toast {
-  background: linear-gradient(130deg, rgba(48, 34, 72, 0.96), rgba(26, 20, 44, 0.96));
+.app > .toast {
+  background: linear-gradient(130deg, rgba(44, 30, 68, 0.96), rgba(20, 16, 38, 0.96));
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(218, 198, 255, 0.28);
+  border: 1px solid rgba(218, 198, 255, 0.24);
   box-shadow:
     0 14px 32px rgba(4, 2, 14, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
   color: #f6f0ff;
   font-size: 14px;
   font-weight: 600;
@@ -702,8 +702,8 @@ main.trophy-page,
 }
 
 /* Unified tactile micro-press on pill & tab buttons (bottom nav stays rock-steady with zero displacement) */
-.game-nav button:active:not(:disabled) {
-  background: #eeeaff18;
+.game-nav button:not([aria-current]):active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
 }
 .room-tabs button:active:not(:disabled),
 .market-tabs button:active:not(:disabled),

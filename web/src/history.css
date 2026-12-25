@@ -33,14 +33,15 @@
 .history-stats,
 .history-batch {
   padding: 18px 20px;
-  border-radius: 18px;
-  border: 1px solid #d4c8ff22;
-  background: #221f3766;
+  border-radius: 20px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(19, 16, 35, 0.78);
+  box-shadow: var(--rim-top);
 }
 .history-stats {
   position: sticky;
   top: 16px;
-  background: linear-gradient(140deg, #a580ff23, #211b3947);
+  background: linear-gradient(148deg, rgba(165, 128, 255, 0.14), rgba(18, 15, 34, 0.88));
 }
 .history-stats-toggle {
   display: none;
@@ -178,7 +179,8 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 258px), 1fr));
 }
 .history-batch li {
-  background: #09091966;
+  background: rgba(10, 9, 22, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.05);
   padding: 9px 12px;
   border-radius: 12px;
 }

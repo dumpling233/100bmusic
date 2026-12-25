@@ -23,6 +23,7 @@ import {
   Headphones,
 } from 'lucide-react'
 import { Reveal } from './Reveal'
+import { NotificationCenter } from './NotificationCenter'
 import { OpenPlaylistContext } from './PlaylistLink'
 import { Explorer } from './Explorer'
 import { SupplyMarket } from './PlayerPanel'
@@ -77,7 +78,7 @@ const guide = [
     title: '打开卡包与领取补给',
     lines: [
       '在「我的卡包」选中卡包，再轻点大包或横划顶封。也可以点「仅开此类」或「打开所有包」批量拆包。',
-      '主页右上角可一次领取所有宝箱。底栏「市场」可领取免费补给，多项就绪时点「领取全部」。唱片货架每 15 分钟刷新，每格可领一次。',
+      '主页右上角可一次领取所有宝箱；经验升级、补给到账与奖杯解锁提示统一在屏幕顶部轻盈浮现。底栏「市场」可领取免费补给，多项就绪时点「领取全部」。唱片货架每 15 分钟刷新，每格可领一次。',
       '在「卡包兑换」直接点目标包的「全部置换」，会保留同类包，回收其他包并用现有券一起兑换，余券保留。也可以选「仅用券」或「回收换券」。',
     ],
   },
@@ -85,7 +86,7 @@ const guide = [
     icon: BookOpen,
     title: '翻卡与查找音乐',
     lines: [
-      '开包后自动保存。点卡片或按右方向键翻下一张，空格键可切换顺序翻开和暂停。翻完当前页可试听或保存本批曲目。',
+      '开包后自动保存。支持叠加牌堆与平铺视图自由切换，点卡片或按右方向键翻下一张，空格键可切换顺序翻开和暂停。翻完当前页可试听或保存本批曲目。',
       '在收藏图鉴搜索歌名、歌手或专辑。手机上点「筛选」调整主题、稀有度和排序。切换到「原创旋律」还可以搜索编号或音色。',
     ],
   },
@@ -145,7 +146,7 @@ function Help() {
           {lines.map((line) => <p key={line}>{line}</p>)}
         </details>
       ))}
-      <footer>100B MUSIC　/　V0.33</footer>
+      <footer>100B MUSIC　/　V0.34</footer>
     </div>
   )
 }
@@ -231,11 +232,6 @@ function App() {
     void loadPackArtwork()
     return startSession()
   }, [])
-  useEffect(() => {
-    if (!error || loadingError) return
-    const id = window.setTimeout(() => update({ error: '' }), 4500)
-    return () => window.clearTimeout(id)
-  }, [error, loadingError])
   const items = useMemo(() => new Map(owned?.map((o) => [o.recordingId, o])), [owned])
   const count = useMemo(() => {
     if (!catalog.length || !items.size) return 0
@@ -582,11 +578,7 @@ function App() {
           <Help />
         </Modal>
       )}
-      {error && !loadingError && (
-        <p className="toast" role="alert" onClick={() => update({ error: '' })} title="点击关闭提示">
-          {error}
-        </p>
-      )}
+      <NotificationCenter />
     </ArtworkAlbums>
   )
   return <OpenPlaylistContext.Provider value={showPlaylist}>{content}</OpenPlaylistContext.Provider>

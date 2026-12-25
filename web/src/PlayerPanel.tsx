@@ -4,7 +4,6 @@ import { getCatalogMeta } from './catalogIndex'
 import {
   PackageOpen,
   ArrowRightLeft,
-  Award,
   ChartNoAxesColumn,
   ChevronRight,
   Clock3,
@@ -13,7 +12,6 @@ import {
   LockKeyhole,
   PackagePlus,
   ShoppingBag,
-  Sparkles,
 } from 'lucide-react'
 import {
   baseOdds,
@@ -34,7 +32,8 @@ import { claimAllChests, claimAllMarket, claimGoldSupply, claimShelf, claimSuppl
 import { PackExchange } from './PackExchange'
 export { TrophyPage } from './TrophyPage'
 import { chime } from './sound'
-import { recordArrivedPacks, recordingIndex, update, useSession, type HomeFeedback } from './session'
+import { announceHomeFeedback, recordArrivedPacks, recordingIndex, update, useSession } from './session'
+import { dismissNotificationByKey, notify } from './notifications'
 import { Modal } from './Modal'
 import { packs } from './themes'
 import './supply.css'
@@ -188,6 +187,7 @@ export function SupplyMarket({ close }: { close: () => void }) {
     active.current.add('all')
     setPending([...active.current])
     setError('')
+    dismissNotificationByKey('market-error')
     try {
       const result = await claimAllMarket(Date.now())
       if (useSession.getState().sound) chime('select')
@@ -195,8 +195,22 @@ export function SupplyMarket({ close }: { close: () => void }) {
       for (const pack of receivedList) {
         recordArrivedPacks(pack, result.packs[pack]!)
       }
+      const summary =
+        receivedList
+          .slice(0, 3)
+          .map((p) => stockInfo[p].label + '包 ×' + result.packs[p])
+          .join('、') + (receivedList.length > 3 ? ' 等' : '')
+      notify({
+        kind: 'pack',
+        title: `已领取全部 ${result.claimedItems} 项补给`,
+        detail: summary || undefined,
+        badge: '+' + result.totalPacks + ' 包',
+        dedupeKey: 'market-supply',
+      })
     } catch (e) {
-      setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')
+      const message = e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'market-error' })
     } finally {
       active.current.delete('all')
       setPending([...active.current])
@@ -215,13 +229,21 @@ export function SupplyMarket({ close }: { close: () => void }) {
     active.current.add(key)
     setPending([...active.current])
     setError('')
+    dismissNotificationByKey('market-error')
     try {
       const result = await request()
       const pack = result || fallbackPack
       const qty = result ? 1 : fallbackQty
       recordArrivedPacks(pack, qty)
+      notify({
+        kind: 'pack',
+        title: `已领取 ${stockInfo[pack].label}包 ×${qty}`,
+        dedupeKey: 'market-supply:' + key,
+      })
     } catch (e) {
-      setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。')
+      const message = e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请重试。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'market-error' })
     } finally {
       active.current.delete(key)
       setPending([...active.current])
@@ -370,56 +392,33 @@ export function PlayerBar({
   const celebrating = useSession((s) => s.trophyCelebration.length > 0)
   const [oddsOpen, setOddsOpen] = useState(false)
   const [claiming, setClaiming] = useState(false)
-  const [activeFeedback, setActiveFeedback] = useState<HomeFeedback | null>(null)
-  const [fading, setFading] = useState(false)
+  const [gainPulse, setGainPulse] = useState<{ id: number; levelUp: boolean } | null>(null)
   const [flightJobs, setFlightJobs] = useState<ChestFlightJob[]>([])
-  const [claimSummary, setClaimSummary] = useState('')
   const claimingRef = useRef(false)
   const chestBtn = useRef<HTMLButtonElement>(null)
   const flyBatch = useRef(0)
-  const flyTimers = useRef<number[]>([])
   const arrivedRef = useRef(onPacksArrived)
   arrivedRef.current = onPacksArrived
 
   useEffect(() => {
-    return () => {
-      for (const id of flyTimers.current) window.clearTimeout(id)
-    }
-  }, [])
-
-  useEffect(() => {
     if (!homeFeedback || batchLength > 0 || celebrating) return
-    setActiveFeedback(homeFeedback)
-    setFading(false)
+    announceHomeFeedback(homeFeedback)
+    setGainPulse({ id: homeFeedback.id, levelUp: homeFeedback.levelUps > 0 })
     update({ homeFeedback: null })
   }, [homeFeedback, batchLength, celebrating])
 
   useEffect(() => {
-    if (!activeFeedback) return
-    const fadeId = window.setTimeout(() => setFading(true), 3600)
-    const clearId = window.setTimeout(() => {
-      setActiveFeedback(null)
-      setFading(false)
-    }, 4000)
-    return () => {
-      window.clearTimeout(fadeId)
-      window.clearTimeout(clearId)
-    }
-  }, [activeFeedback])
-
-  function scheduleFly(fn: () => void, ms: number) {
-    const id = window.setTimeout(() => {
-      flyTimers.current = flyTimers.current.filter((t) => t !== id)
-      fn()
-    }, ms)
-    flyTimers.current.push(id)
-  }
+    if (!gainPulse) return
+    const id = window.setTimeout(() => setGainPulse(null), 1600)
+    return () => window.clearTimeout(id)
+  }, [gainPulse])
 
   async function claim() {
     const current = useSession.getState()
     if (claimingRef.current || oddsOpen || current.busy || !current.game.chests) return
     claimingRef.current = true
     setClaiming(true)
+    if (current.error) update({ error: '' })
     const fromRect = chestBtn.current?.getBoundingClientRect() ?? new DOMRect(300, 84, 84, 38)
     try {
       const prizes = await claimAllChests()
@@ -430,8 +429,12 @@ export function PlayerBar({
         .filter((pack) => counts[pack])
         .map((pack) => stockInfo[pack].label + '包 ×' + counts[pack])
         .join('、')
-      setClaimSummary('已开启 ' + prizes.length + ' 个宝箱：' + detailText)
-      scheduleFly(() => setClaimSummary(''), 2200)
+      notify({
+        kind: 'pack',
+        title: '开启 ' + prizes.length + ' 个升级宝箱',
+        detail: detailText,
+        dedupeKey: 'chest-claim',
+      })
       if (useSession.getState().sound) chime('select')
 
       const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -453,13 +456,10 @@ export function PlayerBar({
     }
   }
 
-  const hasMilestone =
-    !!activeFeedback && (activeFeedback.levelUps > 0 || activeFeedback.achievements.length > 0)
-
   return (
     <>
       <section className="player-bar" aria-label="玩家进度">
-        <div className={'level-card' + (activeFeedback ? ' is-gaining' : '')}>
+        <div className={'level-card' + (gainPulse ? ' is-gaining' : '')}>
           <div>
             <strong>Lv. {level(game)}</strong>
             <small>{game.xp % 10} / 10 XP</small>
@@ -470,19 +470,10 @@ export function PlayerBar({
                 <i
                   key={i}
                   className={i < game.xp % 10 ? 'lit' : ''}
-                  style={activeFeedback ? ({ '--seg': i } as CSSProperties) : undefined}
+                  style={gainPulse ? ({ '--seg': i } as CSSProperties) : undefined}
                 />
               ))}
             </div>
-            {activeFeedback && (
-              <span
-                key={activeFeedback.id}
-                className={'xp-gain-pop' + (fading ? ' is-fading' : '')}
-                role="status"
-              >
-                +{activeFeedback.xp} XP
-              </span>
-            )}
           </div>
         </div>
         <div className="game-tools">
@@ -495,7 +486,7 @@ export function PlayerBar({
             className={
               'claim-chests' +
               (claiming ? ' is-opening' : '') +
-              (activeFeedback && activeFeedback.levelUps > 0 ? ' has-new-chests' : '')
+              (gainPulse?.levelUp ? ' has-new-chests' : '')
             }
             title={game.chests ? '领取全部宝箱' : '升级后获得宝箱'}
             disabled={busy || oddsOpen || claiming || !game.chests}
@@ -505,29 +496,6 @@ export function PlayerBar({
             宝箱 <b>{game.chests}</b>
           </button>
         </div>
-        {hasMilestone && activeFeedback && (
-          <div
-            key={activeFeedback.id}
-            className={'home-milestone' + (fading ? ' is-fading' : '')}
-            role="status"
-          >
-            {activeFeedback.levelUps > 0 && (
-              <span className="home-level-chip">
-                <Sparkles size={13} /> 升至 Lv. {activeFeedback.level} · 宝箱 +{activeFeedback.levelUps}
-              </span>
-            )}
-            {activeFeedback.achievements.map((title) => (
-              <span className="home-medal-chip" key={title}>
-                <Award size={13} /> 成就 · {title}
-              </span>
-            ))}
-          </div>
-        )}
-        {claimSummary && (
-          <span className="sr-only" role="status" aria-live="polite">
-            {claimSummary}
-          </span>
-        )}
       </section>
       {oddsOpen && (
         <Modal title="开包概率" close={() => setOddsOpen(false)}>

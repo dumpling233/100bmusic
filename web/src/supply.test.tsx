@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newGame, shelfPacks, type StockPack } from './game'
 import * as library from './library'
+import { NotificationCenter } from './NotificationCenter'
+import { clearNotifications, useNotifications } from './notifications'
 import { PlayerBar, SupplyMarket, TrophyPage } from './PlayerPanel'
 import { update, useSession } from './session'
 
@@ -16,11 +18,13 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.useFakeTimers()
   vi.setSystemTime(start)
+  clearNotifications()
   root = createRoot(host)
-  update({ game: newGame(), pack: 'theme', busy: false })
+  update({ game: newGame(), pack: 'theme', busy: false, error: '' })
 })
 afterEach(() => {
   act(() => root.unmount())
+  clearNotifications()
   vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -161,11 +165,19 @@ function mountBar(chests = 0, onPacksArrived?: (count: number) => void) {
   const original = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close }
   Object.assign(HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() })
   update({ game: { ...newGame(), chests }, batch: [], homeFeedback: null, error: '' })
-  act(() => root.render(<PlayerBar onPacksArrived={onPacksArrived} />))
+  act(() =>
+    root.render(
+      <>
+        <PlayerBar onPacksArrived={onPacksArrived} />
+        <NotificationCenter />
+      </>,
+    ),
+  )
   return {
     chest: host.querySelector<HTMLButtonElement>('.claim-chests')!,
     dispose() {
       act(() => root.render(null))
+      clearNotifications()
       Object.assign(HTMLDialogElement.prototype, original)
     },
   }
@@ -216,12 +228,14 @@ it('点击宝箱不再弹出弹窗，改为直接领取并播放卡包飞向我�
       vi.advanceTimersByTime(700)
     })
     expect(arrived).toHaveBeenCalledWith(3, 'rare')
+    expect(document.querySelector('.notification-hub')?.textContent).toContain('开启 3 个升级宝箱')
 
     act(() => {
-      vi.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(2600)
     })
     expect(document.querySelector('.chest-fly-layer')).toBeNull()
     expect(chest.disabled).toBe(true)
+    expect(useNotifications.getState().items).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     dispose()
@@ -239,20 +253,22 @@ it('领取失败不弹窗而是上报错误并支持原地重试', async () => {
     await act(async () => chest.click())
     expect(host.querySelector('dialog')).toBeNull()
     expect(useSession.getState().error).toBe('保存失败')
+    expect(document.querySelector('.notification-hub [role="alert"]')?.textContent).toContain('保存失败')
     await act(async () => chest.click())
     expect(claim).toHaveBeenCalledTimes(2)
     act(() => {
-      vi.advanceTimersByTime(2500)
+      vi.advanceTimersByTime(3300)
     })
     expect(arrived).toHaveBeenCalledWith(1, 'basic')
     expect(useSession.getState().pack).toBe('theme')
+    expect(useNotifications.getState().items).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     dispose()
   }
 })
 
-it('返回主页后在经验条右侧播放经验增量与升级宝箱动画，结束后自动清理', () => {
+it('返回主页后通过顶部浮层播报经验增量、升级宝箱与新成就，且进度面板保持简洁无内联横幅', () => {
   const { dispose } = mountBar(3)
   try {
     act(() =>
@@ -269,15 +285,23 @@ it('返回主页后在经验条右侧播放经验增量与升级宝箱动画，�
       }),
     )
     expect(useSession.getState().homeFeedback).toBeNull()
-    expect(host.querySelector('.xp-row .xp-gain-pop')?.textContent).toBe('+34 XP')
-    expect(host.querySelector('.home-milestone')?.textContent).toContain('升至 Lv. 34 · 宝箱 +3')
-    expect(host.querySelector('.home-milestone')?.textContent).not.toContain('唱针落下')
-    expect(host.querySelector('.home-milestone')?.textContent).toContain('初次入藏')
-    act(() => {
-      vi.advanceTimersByTime(4100)
-    })
+    // 进度面板不再堆叠占用空间的内联 XP / 里程碑横幅
     expect(host.querySelector('.xp-gain-pop')).toBeNull()
     expect(host.querySelector('.home-milestone')).toBeNull()
+    expect(host.querySelector('.level-card')?.classList.contains('is-gaining')).toBe(true)
+
+    // 统一路由至顶部悬浮通知中心
+    const hubText = document.querySelector('.notification-hub')?.textContent ?? ''
+    expect(hubText).toContain('+34 XP')
+    expect(hubText).toContain('升至 Lv. 34 · 宝箱 +3')
+    expect(hubText).not.toContain('唱针落下')
+    expect(hubText).toContain('初次入藏')
+
+    act(() => {
+      vi.advanceTimersByTime(4300)
+    })
+    expect(useNotifications.getState().items).toHaveLength(0)
+    expect(document.querySelectorAll('.notification-pill')).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     dispose()

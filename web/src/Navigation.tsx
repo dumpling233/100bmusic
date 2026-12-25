@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { BookOpen, Disc3, House, LibraryBig, ShoppingBag, Trophy } from 'lucide-react'
 
 export type Page = 'packs' | 'collection' | 'albums' | 'room' | 'trophies' | 'supply'
@@ -24,12 +25,18 @@ type Props = {
 
 export function GameNav({ page, go, busy, reward, marketCount = 0 }: Props) {
   const active = page === 'albums' || page === 'room' ? 'collection' : page
+  const activeIndex = Math.max(0, primary.findIndex(([id]) => id === active))
   return (
     <nav className="game-nav" aria-label="游戏导航">
+      <span
+        className="nav-pill"
+        aria-hidden="true"
+        style={{ '--active-index': activeIndex } as CSSProperties}
+      />
       {primary.map(([id, title, Icon]) => (
         <button key={id} disabled={busy} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
           <Icon aria-hidden="true" data-trophy-dock={id === 'trophies' ? '' : undefined} />
-          {title}
+          <span>{title}</span>
           {id === 'collection' && reward && <i className="nav-dot" aria-hidden="true" />}
           {id === 'supply' && marketCount > 0 && (
             <span className="nav-badge" aria-label={'市场有 ' + marketCount + ' 项可领取'}>
@@ -46,13 +53,15 @@ export function GalleryNav({ page, go, busy, reward }: Props) {
   if (!gallery.some(([id]) => id === page)) return null
   return (
     <nav className="gallery-nav" aria-label="图鉴栏目">
-      {gallery.map(([id, title, Icon]) => (
-        <button key={id} disabled={busy} aria-current={id === page ? 'page' : undefined} onClick={() => go(id)}>
-          <Icon aria-hidden="true" />
-          {title}
-          {id === 'albums' && reward && <i className="reward-dot" aria-label="有可用自选" />}
-        </button>
-      ))}
+      <div className="gallery-nav-track">
+        {gallery.map(([id, title, Icon]) => (
+          <button key={id} disabled={busy} aria-current={id === page ? 'page' : undefined} onClick={() => go(id)}>
+            <Icon aria-hidden="true" />
+            <span>{title}</span>
+            {id === 'albums' && reward && <i className="reward-dot" aria-label="有可用自选" />}
+          </button>
+        ))}
+      </div>
     </nav>
   )
 }

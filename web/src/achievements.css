@@ -12,10 +12,11 @@
   gap: 10px;
   margin-top: 14px;
   width: 100%;
-  padding: 13px clamp(16px, 2.8vw, 38px);
-  background: linear-gradient(104deg, #342433, #211b34 38%, #19162a);
-  border: 1px solid #ffdbab29;
-  border-radius: 17px;
+  padding: 14px clamp(16px, 2.8vw, 36px);
+  background: linear-gradient(108deg, rgba(56, 36, 52, 0.88), rgba(28, 23, 48, 0.88) 40%, rgba(18, 15, 34, 0.92));
+  border: 1px solid rgba(255, 219, 171, 0.18);
+  box-shadow: var(--rim-top);
+  border-radius: 18px;
   color: #ffdda5;
   font-size: 14px;
 }
@@ -138,9 +139,10 @@ dialog:has(.medal-book) {
   gap: 17px;
   align-items: center;
   padding: 18px;
-  border-radius: 15px;
-  border: 1px solid #d8bdff1c;
-  background: #100d224d;
+  border-radius: 16px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(16, 13, 30, 0.62);
+  box-shadow: var(--rim-soft);
 }
 .medal-coin {
   width: 100%;

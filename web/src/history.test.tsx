@@ -134,7 +134,8 @@ it('按批次翻页和筛选，显示整批结果，下架的卡片没有误导�
   expect(host.querySelectorAll('article')).toHaveLength(8)
 })
 
-it('只有 SR 及以上在翻面时附加装饰层，各档星光数量递增', () => {
+it('只有 SR 及以上在翻面时附加轻量标记，移除旧版 SVG 路径并由 Canvas 预设逐档递增粒子量', () => {
+  let prevBurst = 0
   for (const [index, rarity] of rarities.entries()) {
     act(() => root.render(<RevealFx rarity={rarity} />))
     if (index < 3) {
@@ -143,7 +144,10 @@ it('只有 SR 及以上在翻面时附加装饰层，各档星光数量递增', 
     }
     expect(host.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
     expect(host.firstElementChild?.getAttribute('data-grade')).toBe(rarity)
-    expect(host.querySelectorAll('path')).toHaveLength([4, 6, 8, 9, 10, 10][index - 3])
+    expect(host.querySelectorAll('svg')).toHaveLength(0)
+    const burstCount = Number(host.firstElementChild?.getAttribute('data-burst-count'))
+    expect(burstCount).toBeGreaterThan(prevBurst)
+    prevBurst = burstCount
   }
 })
 

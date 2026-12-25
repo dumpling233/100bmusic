@@ -2,10 +2,29 @@
   color: #cbbbff;
   text-underline-offset: 3px;
 }
+main.collection {
+  padding: clamp(22px, 3vh, 36px) 0 38px;
+}
+.collection-title h1 {
+  font-size: clamp(24px, 2.8vw, 32px);
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  line-height: 1.22;
+  margin-bottom: 4px;
+}
 .collection .collection-head {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 16px;
+}
+.collection .search-input {
+  background: rgba(13, 11, 25, 0.76);
+  border-color: var(--border-hairline);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+.collection .catalog-grid {
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 24px 20px;
 }
 .collection-title p {
   display: flex;
@@ -61,8 +80,8 @@
 }
 @media (max-width: 430px) {
   .collection .lib-switch:has(.arrivals) button {
-    padding-inline: 0;
-    font-size: 13px;
+    padding-inline: 4px;
+    font-size: 12.5px;
     gap: 4px;
     white-space: nowrap;
   }
@@ -72,10 +91,25 @@
   }
 }
 .collection .collection-bar {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   padding-top: 14px;
+  border-top-color: var(--border-hairline);
   gap: 12px;
   flex-wrap: wrap;
+}
+.collection .collection-bar > div button {
+  background: rgba(20, 17, 36, 0.72);
+  border-color: var(--border-hairline);
+  box-shadow: var(--rim-soft);
+}
+.collection .collection-bar > div button:hover:not([aria-pressed='true']) {
+  border-color: rgba(210, 188, 255, 0.32);
+  color: #f0e8ff;
+}
+.collection .collection-bar > div button[aria-pressed='true'] {
+  background: linear-gradient(135deg, rgba(168, 138, 255, 0.24), rgba(214, 174, 255, 0.13));
+  border-color: rgba(208, 184, 255, 0.48);
+  color: #ffffff;
 }
 .collection .library-selects {
   display: flex;
@@ -88,13 +122,13 @@
   padding: 0 11px 0 12px;
   border-radius: 12px;
   font-size: 13.5px;
-  color: #e4ddfb;
-  background: rgba(36, 31, 58, 0.72);
-  border-color: rgba(212, 198, 255, 0.22);
+  color: #e8e1ff;
+  background: var(--ui-control-bg);
+  border-color: var(--ui-border);
 }
 .collection .library-selects .ui-select-trigger:hover {
-  background: rgba(50, 42, 82, 0.88);
-  border-color: rgba(204, 182, 255, 0.52);
+  background: var(--ui-control-bg-hover);
+  border-color: var(--ui-border-hover);
 }
 .record-range,
 .record-pages,
@@ -184,12 +218,13 @@
 }
 .record-pages button {
   height: 40px;
-  padding: 0 14px;
+  padding: 0 15px;
   gap: 5px;
   border-radius: 12px;
-  background: #c2a5ff0b;
-  border: 1px solid #c2a5ff3b;
-  color: #e0d6ff;
+  background: rgba(24, 20, 44, 0.76);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
+  color: #e5dcff;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -252,12 +287,18 @@
   }
   .collection .lib-switch {
     width: 100%;
-    border-bottom: 1px solid #dfd0ff1c;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(16, 14, 30, 0.82);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--rim-soft);
   }
   .collection .lib-switch button {
-    min-height: 38px;
+    flex: 1;
+    min-height: 36px;
     justify-content: center;
-    padding-bottom: 4px;
+    padding: 4px 8px;
+    border-radius: 10px;
   }
   .collection .lib-switch:has(.arrivals) {
     display: grid;
@@ -413,17 +454,21 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 10px;
+  height: 31px;
+  padding: 0 11px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
-  border: 1px solid color-mix(in srgb, var(--tier-color, #cbbfff) 34%, transparent);
-  background: color-mix(in srgb, var(--tier-color, #cbbfff) 10%, #171428);
+  border: 1px solid color-mix(in srgb, var(--tier-color, #cbbfff) 30%, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--tier-color, #cbbfff) 9%, rgba(19, 16, 35, 0.86));
   color: var(--tier-color, #ded6f8);
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  transition:
+    transform 150ms var(--ease-atelier),
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
 }
 .tier-pill b {
   font-weight: 600;
@@ -473,6 +518,10 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 760px) {
+  .collection .catalog-grid {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 16px 14px;
+  }
   .tier-pills {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -490,6 +539,12 @@
   }
   .tier-pill b {
     font-size: 12px;
+  }
+}
+@media (max-width: 560px) {
+  .collection .catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 12px;
   }
 }
 @media (max-width: 500px) {

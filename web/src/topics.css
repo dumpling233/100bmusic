@@ -3,8 +3,11 @@
   overflow: hidden;
   position: relative;
   isolation: isolate;
-  background: linear-gradient(110deg, #2b2341 0%, #191627 80%);
-  border: 1px solid #c2a5ff38;
+  background: linear-gradient(125deg, rgba(34, 28, 58, 0.9), rgba(16, 14, 30, 0.94) 80%);
+  border: 1px solid var(--border-hairline);
+  box-shadow:
+    var(--rim-top),
+    0 18px 42px rgba(3, 2, 12, 0.4);
   border-radius: 22px;
 }
 .topic-panel::after {
@@ -172,7 +175,9 @@
   column-gap: clamp(18px, 3vw, 42px);
 }
 .topic-tracks li {
-  border-bottom: 1px solid #d3c3ff1a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 .topic-tracks button {
   display: flex;

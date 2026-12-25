@@ -19,9 +19,10 @@
   color: #d5c6f2;
   font-size: 13px;
   font-weight: 500;
-  border-radius: 24px;
-  border: 1px solid #d4c6ff26;
-  background: #ceb5ff09;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(20, 17, 36, 0.72);
+  box-shadow: var(--rim-soft);
 }
 .queue-collection button:enabled:hover {
   border-color: currentColor;

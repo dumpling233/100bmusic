@@ -12,7 +12,6 @@ import { TrophyArt } from './TrophyArt'
 import {
   TROPHY_DEFAULT_HOST_SCALE,
   acquireTrophyRenderer,
-  hexToRgb,
   projectLocalPoint,
   releaseTrophyRenderer,
   trophyIdlePose,
@@ -24,26 +23,12 @@ import {
   type TrophyWebGLRenderer,
 } from './trophyMesh3d'
 import { trophyVisualSpec, type TrophyArtItem } from './trophyVisual'
-
-type Mote = {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  life: number
-  maxLife: number
-  size: number
-  sparkle: boolean
-  phase: number
-}
+import { clampVfxDpr, isCapable2dContext, TrophyVfxScene } from './vfxEngine'
 
 const TWO_PI = Math.PI * 2
 const MAX_PITCH = (36 * Math.PI) / 180
-const MAX_BACKING_DIM = 1440
-
-function rgbaFromRgb(rgb: [number, number, number], alpha: number) {
-  return `rgba(${Math.round(rgb[0] * 255)}, ${Math.round(rgb[1] * 255)}, ${Math.round(rgb[2] * 255)}, ${alpha.toFixed(3)})`
-}
+const MAX_GL_BACKING_DIM = 1440
+const MAX_VFX_BACKING_DIM = 1024
 
 function layoutDim(el: HTMLElement): [number, number] {
   return [el.clientWidth || el.offsetWidth || 0, el.clientHeight || el.offsetHeight || 0]
@@ -89,6 +74,7 @@ export function Trophy3D({
   const effectivePhase = phaseOffset ?? trophyPhaseOffset(item.id)
   const hostRef = useRef<HTMLDivElement>(null)
   const glHostRef = useRef<HTMLDivElement>(null)
+  const bgFxRef = useRef<HTMLCanvasElement>(null)
   const fxRef = useRef<HTMLCanvasElement>(null)
   const [webglReady, setWebglReady] = useState(false)
   const [glEpoch, setGlEpoch] = useState(0)
@@ -110,6 +96,7 @@ export function Trophy3D({
   interactRef.current = onInteract
   const wakeRef = useRef<(() => void) | null>(null)
   const startPose = initialPose
+  const stageIntensity = slot === 'trophy-stage' ? 1.0 : 0.54
 
   const phys = useRef({
     yaw: startPose ? startPose.yaw : celebrate ? -0.9 : 0,
@@ -131,9 +118,7 @@ export function Trophy3D({
     popScale: celebrate ? 0.88 : 1,
     vScale: celebrate ? 3.0 : 0,
     flash: celebrate ? 1.0 : 0,
-    pendingBurst: celebrate,
-    motes: [] as Mote[],
-    fxDirty: false,
+    pendingBurst: celebrate ? 1.15 : 0,
   })
 
   const drag = useRef<{
@@ -146,7 +131,7 @@ export function Trophy3D({
   } | null>(null)
   const prevSpecKey = useRef(`${spec.id}:${spec.won ? 1 : 0}`)
 
-  // Trigger physical 3D museum turntable twist-pop whenever the showcased trophy changes
+  // Trigger physical 3D museum turntable twist-pop & volumetric burst when the showcased trophy changes
   useEffect(() => {
     const p = phys.current
     const key = `${spec.id}:${spec.won ? 1 : 0}`
@@ -158,7 +143,7 @@ export function Trophy3D({
       p.popScale = 0.92
       p.vScale = 2.4
       p.flash = 1.0
-      p.pendingBurst = spec.won
+      p.pendingBurst = spec.won ? 0.96 : 0
     }
   }, [spec.id, spec.won])
 
@@ -180,12 +165,13 @@ export function Trophy3D({
     setDragging(false)
   }, [returning])
 
-  // Persistent Pooled WebGL 60fps Render Loop — renders true 3D geometry on Frame 0 (zero texture wait)
+  // Persistent Pooled WebGL 60fps Render Loop — renders true 3D geometry + volumetric Canvas 2D lighting on Frame 0
   useLayoutEffect(() => {
     const host = hostRef.current
     const glHost = glHostRef.current
+    const bgCanvas = bgFxRef.current
     const fxCanvas = fxRef.current
-    if (!host || !glHost || !fxCanvas) return
+    if (!host || !glHost || !bgCanvas || !fxCanvas) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
 
     let renderer: TrophyWebGLRenderer | null = null
@@ -205,40 +191,72 @@ export function Trophy3D({
 
     let alive = true
     const glSize = { w: 380, h: 380 }
-    const fxSize = { w: 560, h: 560 }
-    const glInFx = { x: 90, y: 90, w: 380, h: 380, dpr: 1, hostScale: TROPHY_DEFAULT_HOST_SCALE }
-    const lastLayout = { glW: -1, glH: -1, hostW: -1, fxW: -1, fxH: -1, dpr: -1 }
+    const bgSize = { w: 480, h: 480 }
+    const fxSize = { w: 480, h: 480 }
+    const glInFx = { x: 0.25, y: 0.25, w: 0.5, h: 0.5, vfxDpr: 1, hostScale: TROPHY_DEFAULT_HOST_SCALE }
+    const lastLayout = {
+      glW: -1,
+      glH: -1,
+      hostW: -1,
+      bgW: -1,
+      bgH: -1,
+      fxW: -1,
+      fxH: -1,
+      glDpr: -1,
+      vfxDpr: -1,
+    }
+
+    const vfxScene = new TrophyVfxScene(
+      specRef.current.tier,
+      specRef.current.won,
+      specRef.current.accentHex,
+      stageIntensity,
+    )
+    let syncedVfxKey = `${specRef.current.id}:${specRef.current.won ? 1 : 0}`
 
     // Measure strictly from CSS layout boxes (clientWidth/clientHeight), NEVER getBoundingClientRect()
     // which is shrunk by WAAPI transform: scale(...) during AwardStage's one-shot enter flight!
     const syncSizes = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 3)
+      const glDpr = Math.min(window.devicePixelRatio || 1, 3)
+      const vfxDpr = clampVfxDpr()
       const [glW, glH] = layoutDim(glHost)
       const [hostW] = layoutDim(host)
+      const [bgW, bgH] = layoutDim(bgCanvas)
       const [fxW, fxH] = layoutDim(fxCanvas)
 
       lastLayout.glW = glW
       lastLayout.glH = glH
       lastLayout.hostW = hostW
+      lastLayout.bgW = bgW
+      lastLayout.bgH = bgH
       lastLayout.fxW = fxW
       lastLayout.fxH = fxH
-      lastLayout.dpr = dpr
-      glInFx.dpr = dpr
+      lastLayout.glDpr = glDpr
+      lastLayout.vfxDpr = vfxDpr
+      glInFx.vfxDpr = vfxDpr
 
       if (glW > 1 && glH > 1) {
-        glSize.w = Math.min(MAX_BACKING_DIM, Math.max(2, Math.round(glW * dpr)))
-        glSize.h = Math.min(MAX_BACKING_DIM, Math.max(2, Math.round(glH * dpr)))
+        glSize.w = Math.min(MAX_GL_BACKING_DIM, Math.max(2, Math.round(glW * glDpr)))
+        glSize.h = Math.min(MAX_GL_BACKING_DIM, Math.max(2, Math.round(glH * glDpr)))
       } else {
-        glSize.w = Math.min(MAX_BACKING_DIM, Math.round(380 * dpr))
-        glSize.h = Math.min(MAX_BACKING_DIM, Math.round(380 * dpr))
+        glSize.w = Math.min(MAX_GL_BACKING_DIM, Math.round(380 * glDpr))
+        glSize.h = Math.min(MAX_GL_BACKING_DIM, Math.round(380 * glDpr))
+      }
+
+      if (bgW > 1 && bgH > 1) {
+        bgSize.w = Math.min(MAX_VFX_BACKING_DIM, Math.max(2, Math.round(bgW * vfxDpr)))
+        bgSize.h = Math.min(MAX_VFX_BACKING_DIM, Math.max(2, Math.round(bgH * vfxDpr)))
+      } else {
+        bgSize.w = Math.min(MAX_VFX_BACKING_DIM, Math.round(440 * vfxDpr))
+        bgSize.h = Math.min(MAX_VFX_BACKING_DIM, Math.round(440 * vfxDpr))
       }
 
       if (fxW > 1 && fxH > 1) {
-        fxSize.w = Math.min(MAX_BACKING_DIM, Math.max(2, Math.round(fxW * dpr)))
-        fxSize.h = Math.min(MAX_BACKING_DIM, Math.max(2, Math.round(fxH * dpr)))
+        fxSize.w = Math.min(MAX_VFX_BACKING_DIM, Math.max(2, Math.round(fxW * vfxDpr)))
+        fxSize.h = Math.min(MAX_VFX_BACKING_DIM, Math.max(2, Math.round(fxH * vfxDpr)))
       } else {
-        fxSize.w = Math.min(MAX_BACKING_DIM, Math.round(560 * dpr))
-        fxSize.h = Math.min(MAX_BACKING_DIM, Math.round(560 * dpr))
+        fxSize.w = Math.min(MAX_VFX_BACKING_DIM, Math.round(440 * vfxDpr))
+        fxSize.h = Math.min(MAX_VFX_BACKING_DIM, Math.round(440 * vfxDpr))
       }
 
       if (hostW > 1 && glW > 1) {
@@ -248,10 +266,15 @@ export function Trophy3D({
       }
 
       if (glW > 1 && glH > 1 && fxW > 1 && fxH > 1) {
-        glInFx.x = (fxW - glW) * 0.5 * dpr
-        glInFx.y = (fxH - glH) * 0.5 * dpr
-        glInFx.w = glW * dpr
-        glInFx.h = glH * dpr
+        glInFx.x = (fxW - glW) * 0.5 / fxW
+        glInFx.y = (fxH - glH) * 0.5 / fxH
+        glInFx.w = glW / fxW
+        glInFx.h = glH / fxH
+      } else {
+        glInFx.x = 0.2
+        glInFx.y = 0.2
+        glInFx.w = 0.6
+        glInFx.h = 0.6
       }
     }
     syncSizes()
@@ -261,12 +284,17 @@ export function Trophy3D({
       ro = new ResizeObserver(syncSizes)
       ro.observe(host)
       ro.observe(glHost)
+      ro.observe(bgCanvas)
       ro.observe(fxCanvas)
     }
 
-    const fxCtx = fxCanvas.getContext('2d')
+    const rawBgCtx = bgCanvas.getContext('2d')
+    const rawFxCtx = fxCanvas.getContext('2d')
+    const bgCtx = isCapable2dContext(rawBgCtx) ? rawBgCtx : null
+    const fxCtx = isCapable2dContext(rawFxCtx) ? rawFxCtx : null
     const projBuf = new Float32Array(16)
     const modelBuf = new Float32Array(16)
+    const parallaxBuf = { yaw: 0, pitch: 0, pointerX: 0, pointerY: 0 }
     let raf = 0
     let lastTs = performance.now()
 
@@ -308,12 +336,14 @@ export function Trophy3D({
       // Self-heal layout dimensions if CSS layout or DPR changed after initial mount
       const [curGlW, curGlH] = layoutDim(glHost)
       const [curHostW] = layoutDim(host)
-      const curDpr = Math.min(window.devicePixelRatio || 1, 3)
+      const curGlDpr = Math.min(window.devicePixelRatio || 1, 3)
+      const curVfxDpr = clampVfxDpr()
       if (
         curGlW !== lastLayout.glW ||
         curGlH !== lastLayout.glH ||
         curHostW !== lastLayout.hostW ||
-        curDpr !== lastLayout.dpr
+        curGlDpr !== lastLayout.glDpr ||
+        curVfxDpr !== lastLayout.vfxDpr
       ) {
         syncSizes()
       }
@@ -324,6 +354,12 @@ export function Trophy3D({
       const p = phys.current
       const curSpec = specRef.current
       const phase = phaseRef.current
+
+      const curKey = `${curSpec.id}:${curSpec.won ? 1 : 0}`
+      if (curKey !== syncedVfxKey) {
+        syncedVfxKey = curKey
+        vfxScene.setProfile(curSpec.tier, curSpec.won, curSpec.accentHex, stageIntensity)
+      }
 
       if (advancePhysics) {
         if (!p.dragging && p.inspectHold <= 0 && !returningRef.current) {
@@ -425,77 +461,36 @@ export function Trophy3D({
         alpha: 1,
       })
 
-      // Spawn projected starlight motes on celebratory entrance / trophy switch / tap
-      if (p.pendingBurst && curSpec.won) {
-        p.pendingBurst = false
+      // Trigger projected volumetric specular burst on celebratory entrance / trophy switch / tap
+      if (p.pendingBurst > 0 && curSpec.won) {
+        const strength = p.pendingBurst
+        p.pendingBurst = 0
         const pt = projectLocalPoint(0, 0.08, 0.22, proj, model)
-        const cx = glInFx.x + (pt.ndcX * 0.5 + 0.5) * glInFx.w
-        const cy = glInFx.y + (0.5 - pt.ndcY * 0.5) * glInFx.h
-        const dpr = glInFx.dpr
-        const count = curSpec.tier >= 3 ? 22 : 12
-        for (let i = 0; i < count; i++) {
-          const ang = (TWO_PI * i) / count + Math.random() * 0.4
-          const spd = (55 + Math.random() * 115) * dpr
-          p.motes.push({
-            x: cx + (Math.random() - 0.5) * 16 * dpr,
-            y: cy + (Math.random() - 0.5) * 20 * dpr,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 28 * dpr,
-            life: 0,
-            maxLife: 0.45 + Math.random() * 0.35,
-            size: (1.5 + Math.random() * 2.2) * dpr,
-            sparkle: i % 3 !== 2,
-            phase: Math.random() * 6.28,
-          })
-        }
+        const ox = glInFx.x + (pt.ndcX * 0.5 + 0.5) * glInFx.w
+        const oy = glInFx.y + (0.5 - pt.ndcY * 0.5) * glInFx.h
+        vfxScene.triggerBurst(ox, oy, strength)
       }
 
-      // Render additive starlight particles only while active
-      const hasFx = p.motes.length > 0
-      if (fxCtx && (hasFx || p.fxDirty)) {
-        const fw = fxSize.w
-        const fh = fxSize.h
-        if (fxCanvas.width !== fw || fxCanvas.height !== fh) {
-          fxCanvas.width = fw
-          fxCanvas.height = fh
-        }
-        fxCtx.clearRect(0, 0, fw, fh)
-        p.fxDirty = hasFx
-        if (hasFx && advancePhysics) {
-          const metalRgb = hexToRgb(curSpec.metalColor)
-          const accentRgb = hexToRgb(curSpec.accentHex)
-          const dragDecay = Math.pow(0.22, dt)
-          const dpr = glInFx.dpr
-          fxCtx.save()
-          fxCtx.globalCompositeOperation = 'lighter'
-          const next: Mote[] = []
-          for (const m of p.motes) {
-            m.life += dt
-            if (m.life >= m.maxLife) continue
-            m.vx *= dragDecay
-            m.vy = m.vy * dragDecay - 18 * dpr * dt
-            m.x += m.vx * dt
-            m.y += m.vy * dt
-            const t = 1 - m.life / m.maxLife
-            const a = Math.min(1, t * 1.4) * (0.72 + 0.28 * Math.sin(timeSec * 15 + m.phase))
-            const sz = m.size * (0.4 + 0.6 * t)
-            fxCtx.save()
-            fxCtx.translate(m.x, m.y)
-            fxCtx.fillStyle = m.sparkle
-              ? rgbaFromRgb(metalRgb, a)
-              : rgbaFromRgb(accentRgb, a * 0.85)
-            fxCtx.beginPath()
-            fxCtx.moveTo(0, -sz * 2.1)
-            fxCtx.quadraticCurveTo(sz * 0.22, -sz * 0.22, sz * 1.7, 0)
-            fxCtx.quadraticCurveTo(sz * 0.22, sz * 0.22, 0, sz * 2.1)
-            fxCtx.quadraticCurveTo(-sz * 0.22, sz * 0.22, -sz * 1.7, 0)
-            fxCtx.quadraticCurveTo(-sz * 0.22, -sz * 0.22, 0, -sz * 2.1)
-            fxCtx.fill()
-            fxCtx.restore()
-            next.push(m)
+      if (bgCtx || fxCtx) {
+        if (advancePhysics) vfxScene.step(dt, timeSec)
+        parallaxBuf.yaw = p.yaw
+        parallaxBuf.pitch = p.pitch
+        parallaxBuf.pointerX = p.hoverX
+        parallaxBuf.pointerY = p.hoverY
+
+        if (bgCtx) {
+          if (bgCanvas.width !== bgSize.w || bgCanvas.height !== bgSize.h) {
+            bgCanvas.width = bgSize.w
+            bgCanvas.height = bgSize.h
           }
-          p.motes = next
-          fxCtx.restore()
+          vfxScene.renderBackdrop(bgCtx, bgSize.w, bgSize.h, parallaxBuf, timeSec, glInFx.vfxDpr)
+        }
+        if (fxCtx) {
+          if (fxCanvas.width !== fxSize.w || fxCanvas.height !== fxSize.h) {
+            fxCanvas.width = fxSize.w
+            fxCanvas.height = fxSize.h
+          }
+          vfxScene.renderForeground(fxCtx, fxSize.w, fxSize.h, timeSec, glInFx.vfxDpr)
         }
       }
     }
@@ -527,7 +522,7 @@ export function Trophy3D({
     }
 
     // In real browsers with layout dimensions ready, paint Frame 0 synchronously BEFORE first paint
-    // so AwardStage's one-shot open flight shows the live 3D sculpture immediately with zero fade flash.
+    // so AwardStage's one-shot open flight shows the live 3D sculpture + volumetric lighting immediately.
     const [initGlW, initGlH] = layoutDim(glHost)
     if (initGlW > 1 && initGlH > 1 && !pausedRef.current) {
       drawCurrentFrame(performance.now(), false)
@@ -538,13 +533,14 @@ export function Trophy3D({
       alive = false
       wakeRef.current = null
       if (raf) cancelAnimationFrame(raf)
+      vfxScene.reset()
       document.removeEventListener('visibilitychange', onVisibility)
       glCanvas?.removeEventListener('webglcontextlost', onContextLost)
       glCanvas?.removeEventListener('webglcontextrestored', onContextRestored)
       ro?.disconnect()
       releaseTrophyRenderer(slot)
     }
-  }, [slot, glEpoch])
+  }, [slot, glEpoch, stageIntensity])
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     if (!interactive || !webglReady || e.button !== 0 || !e.isPrimary) return
@@ -616,11 +612,11 @@ export function Trophy3D({
       // Hold in smooth free-turntable inspection mode for 2.2s before gently gliding back to hero front
       phys.current.inspectHold = 2.2
     } else {
-      // Gentle tap shimmer & metallic flash wave
+      // Gentle tap shimmer, metallic flash wave & subtle specular burst
       phys.current.flash = 1.0
       phys.current.popScale = 0.96
       phys.current.vScale = 1.6
-      if (specRef.current.won) phys.current.pendingBurst = true
+      if (specRef.current.won) phys.current.pendingBurst = 0.78
     }
   }
 
@@ -648,6 +644,7 @@ export function Trophy3D({
         }
       }}
     >
+      <canvas ref={bgFxRef} className="trophy3d-backdrop" aria-hidden="true" />
       <div className="trophy3d-fallback">
         <TrophyArt item={item} won={won} large />
       </div>

@@ -8,12 +8,16 @@ function position(value: number) {
   return Math.min(1, Math.max(0, value)).toFixed(3)
 }
 
+const inspectableFrameSelector =
+  '.face[aria-hidden="false"], .face[aria-hidden="false"] > .face-content, .back:enabled, .detail-card, .catalog-item, .mel-grid article, .mel-card-btn, .showcase-wall li'
+
 function reflect({ currentTarget: card, clientX, clientY, pointerType }: PointerEvent<HTMLDivElement>) {
   // 以静止的父容器为参照，避免卡片倾斜后自身边界变化导致抖动。
   const frame = card.parentElement
   if (
     pointerType !== 'mouse' ||
-    !frame?.matches('.face[aria-hidden="false"], .back:enabled, .detail-card, .catalog-item, .mel-grid article, .mel-card-btn, .showcase-wall li')
+    !frame?.matches(inspectableFrameSelector) ||
+    frame.closest('[data-dragging="true"], .dealt-slot[data-fan-rel]:not([data-fan-rel="0"])')
   ) {
     return
   }

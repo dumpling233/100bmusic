@@ -1,0 +1,254 @@
+.notification-hub,
+.notification-hub:popover-open {
+  position: fixed;
+  inset: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 900;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  width: min(100vw, 444px);
+  max-width: 100vw;
+  height: auto;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-hub::backdrop {
+  display: none;
+}
+
+.notification-hub .notification-pill,
+.notification-hub .notification-pill.toast {
+  --ntf-accent: #b8a3ff;
+  --ntf-accent-soft: rgba(184, 163, 255, 0.16);
+  --ntf-border: rgba(212, 198, 255, 0.24);
+  position: relative;
+  inset: auto;
+  margin: 0;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 12px 8px 10px;
+  border-radius: 999px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #f6f3ff;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--ntf-accent-soft), transparent 62%),
+    linear-gradient(135deg, rgba(22, 19, 40, 0.92), rgba(11, 10, 23, 0.94));
+  border: 1px solid var(--ntf-border);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  box-shadow:
+    0 12px 30px rgba(3, 2, 12, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  user-select: none;
+  contain: layout style;
+  will-change: transform, opacity;
+  animation: ntf-pill-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 180ms ease;
+}
+
+.notification-hub .notification-pill:hover {
+  transform: translate3d(0, 1px, 0);
+}
+
+.notification-hub .notification-pill.is-exiting,
+.notification-hub .notification-pill.toast.is-exiting {
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.95);
+  pointer-events: none;
+}
+
+.notification-pill[data-kind='xp'] {
+  --ntf-accent: #ffd479;
+  --ntf-accent-soft: rgba(255, 196, 86, 0.22);
+  --ntf-border: rgba(255, 212, 121, 0.34);
+}
+
+.notification-pill[data-kind='level'] {
+  --ntf-accent: #ffe09b;
+  --ntf-accent-soft: rgba(255, 198, 106, 0.26);
+  --ntf-border: rgba(255, 218, 140, 0.42);
+}
+
+.notification-pill[data-kind='trophy'] {
+  --ntf-accent: #ffd97d;
+  --ntf-accent-soft: rgba(255, 204, 88, 0.26);
+  --ntf-border: rgba(255, 217, 125, 0.44);
+}
+
+.notification-pill[data-kind='medal'] {
+  --ntf-accent: #7cf0d8;
+  --ntf-accent-soft: rgba(112, 235, 218, 0.2);
+  --ntf-border: rgba(124, 240, 216, 0.34);
+}
+
+.notification-pill[data-kind='pack'] {
+  --ntf-accent: #c8a8ff;
+  --ntf-accent-soft: rgba(176, 134, 255, 0.22);
+  --ntf-border: rgba(204, 174, 255, 0.34);
+}
+
+.notification-pill[data-kind='success'] {
+  --ntf-accent: #7ce8b4;
+  --ntf-accent-soft: rgba(98, 224, 162, 0.2);
+  --ntf-border: rgba(124, 232, 180, 0.32);
+}
+
+.notification-pill[data-kind='info'] {
+  --ntf-accent: #a9beff;
+  --ntf-accent-soft: rgba(140, 168, 255, 0.2);
+  --ntf-border: rgba(172, 194, 255, 0.3);
+}
+
+.notification-hub .notification-pill[data-kind='error'],
+.notification-hub .notification-pill.toast[data-kind='error'] {
+  --ntf-accent: #ff8ea6;
+  --ntf-accent-soft: rgba(255, 102, 136, 0.24);
+  --ntf-border: rgba(255, 136, 162, 0.42);
+}
+
+.notification-icon {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ntf-accent);
+  background: var(--ntf-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ntf-accent) 28%, transparent);
+}
+
+.notification-body {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.notification-title {
+  color: #fbf9ff;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.notification-detail {
+  color: rgba(226, 220, 246, 0.84);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-badge,
+.notification-count {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ntf-accent);
+  background: var(--ntf-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--ntf-accent) 30%, transparent);
+}
+
+.notification-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ntf-accent) 44%, transparent);
+  background: color-mix(in srgb, var(--ntf-accent) 18%, transparent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notification-action:hover {
+  background: color-mix(in srgb, var(--ntf-accent) 30%, transparent);
+}
+
+.notification-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-right: -2px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: rgba(214, 206, 238, 0.62);
+}
+
+.notification-close:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@keyframes ntf-pill-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (max-width: 550px) {
+  .notification-hub,
+  .notification-hub:popover-open {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    padding: 0 10px;
+  }
+
+  .notification-hub .notification-pill,
+  .notification-hub .notification-pill.toast {
+    border-radius: 18px;
+    padding: 8px 10px 8px 9px;
+    font-size: 13px;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-hub .notification-pill,
+  .notification-hub .notification-pill.toast {
+    animation: none;
+    transition: none;
+  }
+
+  .notification-hub .notification-pill:hover {
+    transform: none;
+  }
+}

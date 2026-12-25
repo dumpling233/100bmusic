@@ -161,14 +161,15 @@
   flex-shrink: 0;
   max-width: 100%;
   border-radius: 14px;
-  height: 44px;
+  height: 42px;
   gap: 9px;
-  padding: 0 17px;
+  padding: 0 16px;
   font-weight: 600;
-  font-size: 15px;
+  font-size: 14.5px;
   white-space: nowrap;
-  background: #ffffff05;
-  border: 1px solid #ffffff17;
+  background: rgba(20, 17, 36, 0.72);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
   color: #cbc4df;
 }
 .album-switch button span {
@@ -178,15 +179,16 @@
 .album-switch small {
   font-weight: 500;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   opacity: 0.85;
 }
 .album-switch button[aria-pressed='true'] {
-  border-color: #b497fb94;
-  background: #9f76ff27;
-  color: #e0cbff;
+  border-color: rgba(196, 170, 255, 0.52);
+  background: linear-gradient(135deg, rgba(164, 132, 255, 0.24), rgba(212, 174, 255, 0.12));
+  color: #f3ecff;
 }
 .album-switch button:hover {
-  border-color: #caaeef89;
+  border-color: rgba(206, 182, 255, 0.42);
 }
 .album-filter-pills {
   display: flex;
@@ -199,17 +201,18 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 31px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid #d5c5ff26;
-  background: #ffffff07;
+  border: 1px solid var(--border-hairline);
+  background: rgba(20, 17, 36, 0.72);
+  box-shadow: var(--rim-soft);
   color: #c5bddb;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition:
-    background 140ms ease,
+    background-color 140ms ease,
     border-color 140ms ease,
     color 140ms ease;
 }
@@ -274,8 +277,11 @@
   --glow: #b2ffeb;
 }
 .album-summary {
-  border: 1px solid #ddd6ff24;
-  background: linear-gradient(160deg, #1d1a33, #171429);
+  border: 1px solid var(--border-hairline);
+  background: linear-gradient(160deg, rgba(28, 24, 50, 0.92), rgba(15, 13, 29, 0.96));
+  box-shadow:
+    var(--rim-top),
+    0 18px 44px rgba(3, 2, 12, 0.42);
   border-radius: 24px;
   overflow: hidden;
 }
@@ -445,7 +451,7 @@
   margin: -2px 0 14px;
 }
 .track-panel ol {
-  border-top: 1px solid #d3c3ff24;
+  border-top: 1px solid var(--border-hairline);
 }
 .track-row {
   display: grid;
@@ -455,13 +461,16 @@
   align-items: center;
   width: 100%;
   min-height: clamp(44px, 6.1vh, 58px);
-  border-bottom: 1px solid #d3c3ff1a;
-  padding: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 8px 10px;
+  border-radius: 10px;
   color: #aaa1c2;
   font-size: 14px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 }
 .track-row:hover {
-  background: #b98aff10;
+  background: rgba(186, 156, 255, 0.08);
   color: white;
 }
 .track-name {

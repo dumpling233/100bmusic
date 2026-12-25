@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Rotate3d, X } from 'lucide-react'
+import { notify } from './notifications'
 import { Trophy3D } from './Trophy3D'
 import { TrophyArt } from './TrophyArt'
 import type { TrophyPose } from './trophyMesh3d'
@@ -108,12 +109,36 @@ export function AwardStage({
   const celebration = !origin
   const { item, won, progress } = entries[index]
   const spec = trophyVisualSpec(item, won)
+  const celebrationKey = entries.map((entry) => entry.item.id).join(',')
 
   const paintOriginOnce = () => {
     if (revealedRef.current) return
     revealedRef.current = true
     beforeRevealRef.current?.()
   }
+
+  // Fire unified floating top XP notification ONLY when newly unlocking trophy(ies) (celebration mode)
+  useEffect(() => {
+    if (!celebration || !entries.length) return
+    if (entries.length === 1) {
+      const earned = entries[0].item
+      notify({
+        kind: 'trophy',
+        title: '获得奖杯 · ' + earned.title,
+        detail: '+' + earned.xp + ' XP',
+        dedupeKey: 'trophy-award-' + earned.id,
+      })
+      return
+    }
+    const lead = entries[0].item
+    const totalXp = entries.reduce((sum, entry) => sum + entry.item.xp, 0)
+    notify({
+      kind: 'trophy',
+      title: '获得奖杯 · ' + lead.title + ' 等 ' + entries.length + ' 枚',
+      detail: '+' + totalXp + ' XP',
+      dedupeKey: 'trophy-award-batch-' + celebrationKey,
+    })
+  }, [celebration, celebrationKey])
 
   useLayoutEffect(() => {
     const modal = dialog.current!
@@ -315,15 +340,6 @@ export function AwardStage({
           {celebration && entries.length > 1 && ' ×' + entries.length}
         </div>
         <div className="award-plinth award-scene-light">
-          <div className="award-rays" aria-hidden="true" />
-          <div className="award-sparks" aria-hidden="true">
-            {Array.from({ length: 14 }, (_, i) => (
-              <i
-                key={i}
-                style={{ '--angle': i * 137 + 'deg', '--dist': 96 + (i % 4) * 15 + 'px' } as CSSProperties}
-              />
-            ))}
-          </div>
           <div className="award-slot" ref={slot}>
             <div className="award-figure" ref={figure}>
               <Trophy3D
@@ -353,9 +369,6 @@ export function AwardStage({
           <h2>{item.title}</h2>
           <p>{item.note}</p>
           <ProgressTrack progress={progress} />
-          <div className="award-reward">
-            {won ? '已获得' : '达成后自动获得'} +{item.xp} XP
-          </div>
           {!won && item.category === '包种' && <p className="award-fine">分包种次数自本次升级后累计</p>}
           {parts.length > 0 && (
             <ul className="award-parts" aria-label="分项进度" tabIndex={0}>

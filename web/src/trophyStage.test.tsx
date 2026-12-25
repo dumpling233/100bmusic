@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newGame } from './game'
+import { clearNotifications, useNotifications } from './notifications'
 import { TrophyCelebration, TrophyPage } from './TrophyPage'
 import { update, useSession } from './session'
 
@@ -22,11 +23,13 @@ beforeEach(() => {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
+  clearNotifications()
   update({ ...useSession.getInitialState(), game: newGame(), owned: [], sound: false })
 })
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  clearNotifications()
   HTMLDialogElement.prototype.showModal = original.showModal
   HTMLDialogElement.prototype.close = original.close
   HTMLElement.prototype.animate = original.animate
@@ -47,6 +50,10 @@ it('组合目标从陈列架进入，呈现每种包的实际进度，关闭后�
   const figure = button.querySelector<HTMLElement>('.award-source')!
   act(() => button.click())
   expect(figure.style.visibility).toBe('hidden')
+  expect(scene()?.querySelector('.award-reward')).toBeNull()
+  expect(scene()?.querySelector('.award-rays')).toBeNull()
+  expect(scene()?.querySelector('.award-sparks')).toBeNull()
+  expect(useNotifications.getState().items).toHaveLength(0)
   expect(scene()?.querySelector('.trophy-meter')?.getAttribute('aria-valuenow')).toBe('1')
   expect(scene()?.querySelectorAll('.award-parts li')).toHaveLength(17)
   expect(scene()?.textContent).toContain('合辑包 10/100')
@@ -64,6 +71,14 @@ it('多枚合并为一次演出，选择另一枚时延长展示，跳过不改�
   act(() => root.render(<TrophyCelebration />))
   const list = scene()!.querySelectorAll<HTMLButtonElement>('.award-choices button')
   expect(list).toHaveLength(2)
+  expect(scene()?.querySelector('.award-reward')).toBeNull()
+  // 批量颁奖通过顶部统一悬浮通知播报合计经验，而非舞台内常驻标签
+  expect(useNotifications.getState().items).toHaveLength(1)
+  expect(useNotifications.getState().items[0]).toMatchObject({
+    kind: 'trophy',
+    detail: '+4 XP',
+  })
+  expect(useNotifications.getState().items[0].title).toContain('获得奖杯')
   act(() => list[1].click())
   act(() => vi.advanceTimersByTime(6000))
   expect(scene()?.querySelector('h2')?.textContent).toBe('第一张合辑')
@@ -79,6 +94,13 @@ it('未交互时自动收起，重新挂载不会重播存档中已有的奖杯'
   update({ game, trophyCelebration: ['warmup'] })
   act(() => root.render(<TrophyCelebration />))
   expect(scene()?.textContent).toContain('唱针落下')
+  expect(scene()?.querySelector('.award-reward')).toBeNull()
+  expect(useNotifications.getState().items).toHaveLength(1)
+  expect(useNotifications.getState().items[0]).toMatchObject({
+    kind: 'trophy',
+    title: '获得奖杯 · 唱针落下',
+    detail: '+1 XP',
+  })
   act(() => vi.advanceTimersByTime(5100))
   act(() => root.render(<TrophyCelebration key="again" />))
   expect(scene()).toBeNull()

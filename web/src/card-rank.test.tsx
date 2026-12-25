@@ -102,6 +102,44 @@ it('已翻开卡片、未翻卡背、图鉴与详情场景统一跟随鼠标，�
     move(detail)
     expect(detail.hasAttribute('data-inspecting')).toBe(false)
     expect(motion).toHaveBeenCalledWith(expect.stringContaining('prefers-reduced-motion: no-preference'))
+
+    // 翻卡区 .face-content 支持桌面悬停倾斜，但拖拽中或非聚焦扇形侧卡不触发倾斜抖动
+    motion.mockReturnValue({ matches: true })
+    act(() =>
+      root.render(
+        <>
+          <div className="dealt-slot" data-fan-rel="0">
+            <div className="face" aria-hidden={false}>
+              <button className="face-content" type="button">
+                <Card record={record} rarity="SSR" />
+              </button>
+            </div>
+          </div>
+          <div className="dealt-slot" data-fan-rel="1">
+            <div className="face" aria-hidden={false}>
+              <button className="face-content" type="button">
+                <Card record={record} rarity="UR" />
+              </button>
+            </div>
+          </div>
+          <div className="dealt-slot" data-fan-rel="0" data-dragging="true">
+            <div className="face" aria-hidden={false}>
+              <button className="face-content" type="button">
+                <Card record={record} rarity="SEC" />
+              </button>
+            </div>
+          </div>
+        </>,
+      ),
+    )
+    const [activeCard, sideCard, draggedCard] = host.querySelectorAll<HTMLElement>('[data-grade]')
+    for (const card of [activeCard, sideCard, draggedCard]) {
+      card.parentElement!.getBoundingClientRect = () => new DOMRect(20, 20, 200, 300)
+      move(card)
+    }
+    expect(activeCard.hasAttribute('data-inspecting')).toBe(true)
+    expect(sideCard.hasAttribute('data-inspecting')).toBe(false)
+    expect(draggedCard.hasAttribute('data-inspecting')).toBe(false)
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

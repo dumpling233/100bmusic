@@ -7,9 +7,10 @@
   font-size: 14px;
   color: var(--sub);
   padding: clamp(24px, 6vw, 56px) 15px;
-  border-radius: 16px;
-  border: 1px solid #d4c8ff18;
-  background: #ccbaff08;
+  border-radius: 18px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(19, 16, 35, 0.68);
+  box-shadow: var(--rim-soft);
   text-align: center;
 }
 .recording-data[role='alert'] {

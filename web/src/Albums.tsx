@@ -23,6 +23,7 @@ import { getCatalogMeta } from './catalogIndex'
 import { redeemAlbum, type Owned, type Recording, type Theme } from './library'
 import type { AlbumProgress } from './progress'
 import { useRecordings } from './RecordingData'
+import { dismissNotificationByKey, notify } from './notifications'
 import { recordingIndex, update, useSession } from './session'
 import { chime } from './sound'
 import { hashId, packs } from './themes'
@@ -66,12 +67,21 @@ function ChooseCard({
     if (saving || success || !valid) return
     setSaving(true)
     setError('')
+    dismissNotificationByKey('album-redeem-error')
     try {
       awards.current = await redeemAlbum(albums, album.albumId, selection, catalog)
       setSuccess(true)
       if (sound) chime('open')
+      notify({
+        kind: 'success',
+        title: '专辑自选已收入图鉴',
+        detail: `《${current.title}》 · ${album.title}`,
+        dedupeKey: 'album-redeem',
+      })
     } catch (e) {
-      setError(e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请检查存储空间后重试。')
+      const message = e instanceof Error && e.name === 'Error' ? e.message : '保存失败，请检查存储空间后重试。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'album-redeem-error' })
     } finally {
       setSaving(false)
     }

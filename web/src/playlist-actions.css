@@ -99,14 +99,15 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  background: #cec6ff0c;
-  border: 1px solid #cdb8ff2b;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
   border-radius: 11px;
   font-size: 14px;
   font-weight: 600;
   padding: 9px 14px;
   min-height: 40px;
-  color: #e9e3ff;
+  color: #ebe5ff;
 }
 .mix-destinations button span {
   flex: 1;

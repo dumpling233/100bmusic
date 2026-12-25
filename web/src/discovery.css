@@ -3,15 +3,21 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   z-index: 4;
   width: min(92%, 1060px);
   min-height: 58px;
+  margin-top: 8px;
 }
 .level-card {
   flex: 1 1 auto;
-  max-width: 286px;
+  max-width: 296px;
   min-width: 0;
+  padding: 8px 13px 9px;
+  border-radius: 15px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(19, 16, 35, 0.66);
+  box-shadow: var(--rim-soft);
   font-variant-numeric: tabular-nums;
 }
 .level-card > div:first-child,
@@ -59,29 +65,29 @@
 .xp-track i {
   flex: 1;
   height: 6px;
-  background: #443661;
-  border-radius: 3px;
-  transition: background-color 260ms ease, box-shadow 260ms ease;
+  background: rgba(255, 255, 255, 0.11);
+  border-radius: 999px;
+  transition: background-color 220ms ease;
 }
 .xp-track i.lit {
-  background: linear-gradient(90deg, #aa82ff, #edb4ff);
-  box-shadow: 0 0 8px #b079fb77;
+  background: linear-gradient(90deg, #a684ff, #ebb8ff);
+  box-shadow: 0 0 8px rgba(176, 121, 251, 0.42);
 }
 .level-card.is-gaining strong {
-  animation: level-pop 520ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: level-pop 480ms var(--ease-atelier) both;
 }
 .level-card.is-gaining .xp-track i.lit {
-  animation: xp-seg-flash 540ms calc(var(--seg, 0) * 35ms) ease-out both;
+  animation: xp-seg-flash 500ms calc(var(--seg, 0) * 32ms) ease-out both;
 }
 @keyframes level-pop {
   0% { transform: scale(1); color: #dbc7ff; }
-  40% { transform: scale(1.16); color: #ffe5a8; text-shadow: 0 0 12px #ffc86b88; }
+  40% { transform: scale(1.12); color: #ffe5a8; }
   100% { transform: scale(1); color: #dbc7ff; }
 }
 @keyframes xp-seg-flash {
-  0% { filter: brightness(1); transform: scaleY(1); }
-  45% { filter: brightness(1.55); transform: scaleY(1.45); box-shadow: 0 0 12px #ffd898cc; }
-  100% { filter: brightness(1); transform: scaleY(1); }
+  0% { opacity: 0.85; transform: scaleY(1); }
+  45% { opacity: 1; transform: scaleY(1.42); }
+  100% { opacity: 1; transform: scaleY(1); }
 }
 .xp-gain-pop {
   flex-shrink: 0;
@@ -140,28 +146,27 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 6px 18px #05021288;
+  box-shadow: 0 6px 18px rgba(5, 2, 18, 0.56);
 }
 .home-level-chip {
   color: #fff2cf;
-  background: linear-gradient(115deg, #4b2f69e8, #2c2046eb);
-  border: 1px solid #ffd58870;
+  background: linear-gradient(115deg, rgba(75, 47, 105, 0.94), rgba(38, 28, 62, 0.96));
+  border: 1px solid rgba(255, 213, 136, 0.44);
 }
 .home-medal-chip {
   color: #a1f5e4;
-  background: #1a313ce8;
-  border: 1px solid #70ebda52;
+  background: rgba(24, 48, 58, 0.95);
+  border: 1px solid rgba(112, 235, 218, 0.34);
 }
 .game-tools .claim-chests.has-new-chests:enabled {
-  animation: chest-invite 750ms ease-in-out 2;
+  animation: chest-invite 720ms ease-in-out 2;
 }
 .game-tools .claim-chests.is-opening {
-  animation: chest-pop 280ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: chest-pop 260ms var(--ease-atelier);
 }
 @keyframes chest-invite {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 #ffce8700; }
-  50% { transform: scale(1.07); box-shadow: 0 0 18px 2px #ffce8766; }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
 }
 @keyframes chest-pop {
   0% { transform: scale(1); }
@@ -269,29 +274,35 @@
 .game-tools button {
   gap: 6px;
   justify-content: center;
-  border: 1px solid transparent;
+  border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  padding-inline: 11px;
+  padding-inline: 12px;
   font-weight: 600;
-  color: #d3c5f8;
+  color: #dcd0fa;
+  background: rgba(20, 17, 36, 0.66);
+  box-shadow: var(--rim-soft);
   min-height: 38px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .game-tools .claim-chests {
-  background: #201c38c9;
-  border-color: #cabaef33;
+  background: rgba(24, 20, 44, 0.78);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 .game-tools .claim-chests:enabled {
-  background: linear-gradient(105deg, #48304e, #2a2039);
-  border-color: #ffce874f;
-  color: #ffdda7;
+  background: linear-gradient(112deg, rgba(84, 52, 92, 0.9), rgba(44, 32, 62, 0.92));
+  border-color: rgba(255, 208, 136, 0.38);
+  color: #ffe2ad;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 188, 0.22),
+    0 4px 16px rgba(255, 190, 96, 0.14);
 }
 .game-tools button:enabled:hover {
   color: #fff;
-  border-color: #ccb4ff85;
+  background: rgba(42, 35, 72, 0.86);
+  border-color: rgba(212, 190, 255, 0.42);
 }
 .game-tools svg {
-  width: 17px;
+  width: 16px;
 }
 .game-tools b {
   font-size: 13px;
@@ -304,36 +315,45 @@
 .pack-actions .cta {
   width: auto;
   min-width: 176px;
-  height: 50px;
-  font-size: 16px;
+  height: 48px;
+  font-size: 15.5px;
   padding: 0 18px;
 }
 .pack-actions .cta:only-child {
-  min-width: 260px;
+  min-width: 256px;
 }
 .shelf-switch {
   position: relative;
-  gap: 21px;
-  margin: clamp(16px, 3vh, 35px) auto 14px;
+  gap: 8px;
+  margin: clamp(16px, 3vh, 32px) auto 14px;
 }
 .shelf-switch button {
-  color: #aba4c3;
-  gap: 8px;
-  font-size: 15px;
+  color: #a9a2c4;
+  gap: 7px;
+  font-size: 14px;
   font-weight: 600;
-  padding: 0 3px 6px;
-  border-bottom: 2px solid transparent;
+  padding: 7px 13px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.shelf-switch button:hover:not([aria-pressed='true']) {
+  color: #ece6ff;
+  background: rgba(255, 255, 255, 0.05);
 }
 .shelf-switch button[aria-pressed='true'] {
-  color: #dbc5ff;
-  border-color: #c6a4ff;
+  color: #f3ecff;
+  background: linear-gradient(135deg, rgba(168, 138, 255, 0.22), rgba(214, 174, 255, 0.12));
+  border-color: rgba(208, 184, 255, 0.32);
+  box-shadow: var(--rim-soft);
 }
 .shelf-switch b {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   padding: 1px 7px;
-  background: #c2a5ff1a;
-  border-radius: 10px;
+  background: rgba(200, 172, 255, 0.14);
+  border-radius: 999px;
 }
 .explorer .pack-picker {
   margin-top: 0;
@@ -430,11 +450,12 @@
 }
 .daily-pack {
   gap: 12px;
-  color: #e4d3ff;
+  color: #e8dcff;
   padding: 15px;
-  border: 1px solid #ceb1ff33;
-  border-radius: 14px;
-  background: linear-gradient(120deg, #b8a0ff1f, #af89ff08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(168, 138, 255, 0.14), rgba(20, 17, 36, 0.86));
+  box-shadow: var(--rim-top);
 }
 .daily-pack small,
 .shelf small {
@@ -443,12 +464,14 @@
 .daily-pack button {
   margin-left: auto;
   font-size: 14px;
+  font-weight: 700;
   min-width: 85px;
   height: 40px;
-  padding: 0 10px;
-  border-radius: 10px;
-  background: #cfb6ff;
-  color: #201633;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: linear-gradient(115deg, #bfa6ff, #e6beff);
+  color: #190f2b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .shelf-heading {
   margin: 22px 0 11px;
@@ -465,9 +488,10 @@
   gap: 10px;
 }
 .shelf button {
-  background: #ffffff06;
-  border: 1px solid #fff2;
-  border-radius: 14px;
+  background: rgba(20, 17, 36, 0.74);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
+  border-radius: 16px;
   padding: 13px 0 8px;
   color: #e9dfff;
   font-size: 14px;
@@ -681,7 +705,13 @@
 }
 @media (max-width: 760px) {
   .player-bar {
-    min-height: 54px;
+    min-height: 52px;
+    margin-top: 6px;
+    gap: 6px;
+  }
+  .level-card {
+    padding: 6px 10px 7px;
+    border-radius: 12px;
   }
   .level-card strong {
     font-size: 15px;

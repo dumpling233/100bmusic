@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Check, ListPlus, Plus, Search, X } from 'lucide-react'
 import { addPlaylistItems, createPlaylist, deletePlaylist, removePlaylistItem, renamePlaylist } from './library'
 import { itemKey, PLAYLIST_NAME_LIMIT, type Playlist, type PlaylistItem } from './playlist'
+import { dismissNotificationByKey, notify } from './notifications'
 import { useSession } from './session'
 import { Modal } from './Modal'
 import './playlist-actions.css'
@@ -16,12 +17,14 @@ export function usePlaylistWrite() {
     writing.current = true
     setPending(true)
     setError('')
+    dismissNotificationByKey('playlist-error')
     try {
       await task()
     } catch (e) {
-      setError(
-        e instanceof Error && e.name === 'Error' ? e.message : '歌单保存失败，请检查浏览器存储空间。',
-      )
+      const message =
+        e instanceof Error && e.name === 'Error' ? e.message : '歌单保存失败，请检查浏览器存储空间。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'playlist-error' })
     } finally {
       writing.current = false
       setPending(false)
@@ -75,7 +78,16 @@ function AddToPlaylistDialog({ items, title, close, saved, single = false }: Bat
     : destinations
 
   function create(value: string) {
-    return write(async () => saved(await createPlaylist(value, items)))
+    return write(async () => {
+      const id = await createPlaylist(value, items)
+      notify({
+        kind: 'success',
+        title: `已新建并加入「${value}」`,
+        detail: single ? title : `${items.length} 首`,
+        dedupeKey: 'playlist-action',
+      })
+      saved(id)
+    })
   }
 
   return (
@@ -124,10 +136,22 @@ function AddToPlaylistDialog({ items, title, close, saved, single = false }: Bat
                   write(async () => {
                     if (single && !missing) {
                       await removePlaylistItem(list.id, items[0])
+                      notify({
+                        kind: 'info',
+                        title: `已从「${list.name}」移出`,
+                        detail: title,
+                        dedupeKey: 'playlist-action',
+                      })
                       return
                     }
                     // 传入完整选择，让事务以最新歌单为准去重，避免跨标签页编辑遗漏曲目。
                     await addPlaylistItems(list.id, items)
+                    notify({
+                      kind: 'success',
+                      title: `已加入「${list.name}」`,
+                      detail: single ? title : `${missing} 首`,
+                      dedupeKey: 'playlist-action',
+                    })
                     saved(list.id)
                   })
                 }
@@ -184,11 +208,30 @@ function EditPlaylistDialog({ list, remove, close, saved }: Omit<EditProps, 'tra
   const title = remove ? '删除歌单' : list ? '重命名歌单' : '新建歌单'
   async function submit(name: string) {
     if (list) {
-      if (remove) await deletePlaylist(list.id)
-      else await renamePlaylist(list.id, name)
+      if (remove) {
+        await deletePlaylist(list.id)
+        notify({
+          kind: 'info',
+          title: `已删除歌单「${list.name}」`,
+          dedupeKey: 'playlist-action',
+        })
+      } else {
+        await renamePlaylist(list.id, name)
+        notify({
+          kind: 'success',
+          title: `已重命名为「${name}」`,
+          dedupeKey: 'playlist-action',
+        })
+      }
       saved(remove ? 'all' : list.id)
     } else {
-      saved(await createPlaylist(name, []))
+      const id = await createPlaylist(name, [])
+      notify({
+        kind: 'success',
+        title: `已新建歌单「${name}」`,
+        dedupeKey: 'playlist-action',
+      })
+      saved(id)
     }
   }
   return (

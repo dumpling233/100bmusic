@@ -99,10 +99,15 @@
   color: #ffda8b;
 }
 .artist-feature {
-  padding: clamp(16px, 2.2vw, 28px);
-  border: 1px solid #c2a5ff38;
+  padding: clamp(18px, 2.2vw, 28px);
+  border: 1px solid var(--border-hairline);
   border-radius: 22px;
-  background: radial-gradient(ellipse at top right, #8654fa25, transparent 70%), #2420378a;
+  background:
+    radial-gradient(ellipse at top right, rgba(134, 84, 250, 0.16), transparent 68%),
+    rgba(21, 18, 38, 0.84);
+  box-shadow:
+    var(--rim-top),
+    0 16px 38px rgba(3, 2, 12, 0.36);
 }
 .artist-heading {
   gap: 16px;
@@ -182,8 +187,11 @@
   font-weight: 700;
 }
 .artist-tracks li {
-  border-bottom: 1px solid #d3c3ff1a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   padding-right: 4px;
+  border-radius: 10px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 .artist-track {
   flex: 1;

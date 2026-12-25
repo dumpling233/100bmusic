@@ -4,6 +4,7 @@ import { packExchangeCost, packRecycleValue, packSizes, type StockPack } from '.
 import { convertAllPacksTo, exchangePacks, recyclePacks } from './library'
 import { previewPackConversion, stockInfo, stockPacks } from './packInfo'
 import { chime } from './sound'
+import { dismissNotificationByKey, notify } from './notifications'
 import { recordArrivedPacks, useSession } from './session'
 
 const modes = [
@@ -30,11 +31,14 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
     setBusy(true)
     setNotice('')
     setError('')
+    dismissNotificationByKey('pack-exchange-error')
     try {
       await fn()
       if (sound) chime('select')
     } catch (e) {
-      setError(e instanceof Error && e.name === 'Error' ? e.message : '兑换失败，请稍后重试。')
+      const message = e instanceof Error && e.name === 'Error' ? e.message : '兑换失败，请稍后重试。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'pack-exchange-error' })
     } finally {
       pending.current = false
       setBusy(false)
@@ -45,8 +49,10 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
     return runAction(async () => {
       await exchangePacks(pack, quantity)
       recordArrivedPacks(pack, quantity)
-      setNotice(`已兑换 ${stockInfo[pack].label}包 ×${quantity}`)
+      const message = `已兑换 ${stockInfo[pack].label}包 ×${quantity}`
+      setNotice(message)
       setNoticePack(pack)
+      notify({ kind: 'pack', title: message, dedupeKey: 'pack-exchange' })
     })
   }
 
@@ -127,6 +133,12 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                             const res = await recyclePacks({ [k]: 1 })
                             setNotice(`已回收 ${info.label}包 ×1，获得 ${res.gainedTickets} 券`)
                             setNoticePack(null)
+                            notify({
+                              kind: 'success',
+                              title: `已回收 ${info.label}包 ×1`,
+                              badge: `+${res.gainedTickets} 券`,
+                              dedupeKey: 'pack-exchange',
+                            })
                           })
                         }
                       >
@@ -142,6 +154,12 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                               const res = await recyclePacks({ [k]: qty })
                               setNotice(`已回收全部 ${info.label}包 ×${res.recycled}，获得 ${res.gainedTickets} 券`)
                               setNoticePack(null)
+                              notify({
+                                kind: 'success',
+                                title: `已回收全部 ${info.label}包 ×${res.recycled}`,
+                                badge: `+${res.gainedTickets} 券`,
+                                dedupeKey: 'pack-exchange',
+                              })
                             })
                           }
                         >
@@ -210,6 +228,12 @@ export function PackExchange({ onSelectPack }: { onSelectPack: (pack: StockPack)
                           recordArrivedPacks(k, res.received, 'replace')
                           setNotice(`已换入${label} ×${res.received} · 余 ${res.remainingTickets} 券`)
                           setNoticePack(k)
+                          notify({
+                            kind: 'pack',
+                            title: `已换入${label} ×${res.received}`,
+                            detail: `余 ${res.remainingTickets} 券`,
+                            dedupeKey: 'pack-exchange',
+                          })
                         })}
                       >
                         {enough ? (

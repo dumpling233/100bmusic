@@ -83,10 +83,11 @@
 .card-back,
 .music-card {
   border-radius: 7%/5%;
-  box-shadow: 0 12px 36px #0401125e;
+  box-shadow: 0 12px 32px #0401125e;
   overflow: hidden;
   isolation: isolate;
   container-type: inline-size;
+  contain: layout style paint;
 }
 .card-back {
   background:
@@ -94,13 +95,18 @@
     repeating-radial-gradient(ellipse at 100% 0%, #ac9bff24 0 1px, transparent 1px 6px),
     linear-gradient(145deg, #352069, #191337 48%, #453782);
   border: 2px solid #c2a7fa;
-  transition:
-    box-shadow 0.25s,
-    translate 0.25s;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.back:hover .card-back {
-  box-shadow: 0 0 36px #a06ef64d;
-  translate: 0 -5px;
+.card-back::before,
+.card-back::after,
+.music-card::before,
+.music-card::after {
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .back:hover:enabled .card-back {
+    transform: translate3d(0, -5px, 0);
+  }
 }
 .card-back-frame {
   position: absolute;
@@ -259,6 +265,7 @@
   /* 仅在翻到正面或查看单张卡片时扫光一次，静态图鉴不运行循环动画。 */
   @media (prefers-reduced-motion: no-preference) {
     .face[aria-hidden='false'] > &::after,
+    .face[aria-hidden='false'] .face-content > &::after,
     .detail-card > &::after,
     .catalog-item:is(:hover, :focus-visible) > &::after,
     .mel-grid article:is(:hover, :focus-within) > &::after {
@@ -266,6 +273,7 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
+      transition: none;
       background: linear-gradient(
         115deg,
         transparent 28%,
@@ -282,10 +290,10 @@
 }
 @keyframes foil-glint {
   from {
-    transform: translateX(-95%);
+    transform: translate3d(-95%, 0, 0);
   }
   to {
-    transform: translateX(95%);
+    transform: translate3d(95%, 0, 0);
   }
 }
 .card-meta,
@@ -570,10 +578,15 @@ input::-webkit-search-cancel-button {
 }
 .catalog-item {
   min-width: 0;
-  transition: transform 0.2s;
+  contain: layout style;
 }
-.catalog-item:hover {
-  transform: translateY(-4px);
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .catalog-item {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .catalog-item:hover {
+    transform: translate3d(0, -4px, 0);
+  }
 }
 :is(.music-card, .mel-card)[data-grade='SP'] .card-rank {
   background: linear-gradient(125deg, #b83362, #5e1130);
@@ -745,20 +758,6 @@ dt {
   letter-spacing: 0.09em;
   margin-top: 24px;
 }
-@media (max-height: 810px) and (min-width: 761px) {
-  .reveal {
-    padding: 18px 16px;
-  }
-  .reveal h1 {
-    font-size: 28px;
-  }
-  .dealt {
-    margin: 3.5vh auto;
-  }
-  .dealt-slot {
-    width: min(26vw, 31vh);
-  }
-}
 @media (max-width: 760px) {
   .collection {
     padding: 25px 0 32px;
@@ -815,14 +814,6 @@ dt {
   .reveal {
     padding: 12px;
   }
-  .dealt {
-    gap: 12px;
-    flex-wrap: wrap;
-    margin: 26px auto;
-  }
-  .dealt-slot {
-    width: 29vw;
-  }
   .actions {
     gap: 10px;
   }
@@ -832,28 +823,13 @@ dt {
     font-size: 15px;
     padding: 0 20px;
   }
-  .count-1 .dealt-slot {
-    width: min(65vw, 265px);
-  }
-  .count-2 .dealt-slot {
-    width: min(43vw, 235px);
-  }
 }
 @media (max-width: 560px) {
-  .count-3 {
-    max-width: 450px;
-  }
-  .count-3 .dealt-slot {
-    width: min(42vw, clamp(130px, calc(35svh - 140px), 206px));
-  }
   .reveal h1 {
     font-size: 24px;
   }
   .reveal p {
     font-size: 13px;
-  }
-  .dealt {
-    margin: 19px auto;
   }
   .saved {
     margin-top: 12px;
@@ -877,12 +853,6 @@ dt {
     font-size: 14px;
     gap: 6px;
     white-space: nowrap;
-  }
-  .count-3 .dealt-slot {
-    width: min(41vw, clamp(108px, calc(35svh - 133px), 144px));
-  }
-  .dealt {
-    margin: 14px auto;
   }
   .collection-bar > div {
     flex-wrap: wrap;

@@ -79,26 +79,26 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(color-mix(in srgb, var(--tint, #cbbfff) 28%, transparent) 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: radial-gradient(ellipse 68% 72% at 50% 48%, #000 18%, transparent 76%);
-  opacity: 0.45;
+  background-image: radial-gradient(color-mix(in srgb, var(--tint, #cbbfff) 24%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 66% 70% at 50% 48%, #000 16%, transparent 74%);
+  opacity: 0.38;
 }
 .stage-reticle::after {
   content: '';
   position: absolute;
   inset: -12% 10% 4%;
   background:
-    conic-gradient(from 156deg at 32% 0%, transparent 0 14deg, color-mix(in srgb, var(--tint, #c5a8ff) 24%, transparent) 24deg, transparent 36deg),
-    conic-gradient(from 176deg at 68% 0%, transparent 0 12deg, color-mix(in srgb, var(--tint, #c5a8ff) 20%, transparent) 22deg, transparent 34deg);
+    conic-gradient(from 156deg at 32% 0%, transparent 0 14deg, color-mix(in srgb, var(--tint, #c5a8ff) 20%, transparent) 24deg, transparent 36deg),
+    conic-gradient(from 176deg at 68% 0%, transparent 0 12deg, color-mix(in srgb, var(--tint, #c5a8ff) 16%, transparent) 22deg, transparent 34deg);
   mask-image: linear-gradient(180deg, #000 10%, transparent 86%);
   animation: vt-rig-drift 7s ease-in-out infinite alternate;
-  opacity: 0.68;
-  transition: opacity 0.24s ease, filter 0.24s ease;
+  animation-play-state: var(--stage-motion, running);
+  opacity: 0.62;
+  transition: opacity 220ms ease;
 }
 .stage[data-opening='true'] .stage-reticle::after {
-  opacity: 1;
-  filter: brightness(1.45);
+  opacity: 0.95;
 }
 @keyframes vt-rig-drift {
   from { transform: translateX(-16px) skewX(-2.2deg); }
@@ -121,10 +121,9 @@
 .stock-stage .pack-picker .mini {
   transform: rotate(var(--lean, -3deg));
   transition:
-    transform 190ms ease,
-    border-color 200ms ease,
-    background-color 200ms ease,
-    box-shadow 200ms ease;
+    transform 190ms var(--ease-atelier),
+    border-color 160ms ease,
+    background-color 160ms ease;
 }
 .stock-stage .pack-picker .mini:is(:hover, :focus-visible, [aria-pressed='true']) {
   transform: translateY(-3px) rotate(0deg);
@@ -172,8 +171,8 @@
 }
 @keyframes slot-land-pulse {
   0% { transform: scale(1) rotate(0deg); }
-  32% { transform: scale(1.16, 0.92) translateY(2px) rotate(0deg); box-shadow: 0 0 22px color-mix(in srgb, var(--color) 65%, transparent); }
-  68% { transform: scale(0.97, 1.06) translateY(-4px) rotate(0deg); }
+  32% { transform: scale(1.14, 0.93) translateY(2px) rotate(0deg); }
+  68% { transform: scale(0.97, 1.05) translateY(-4px) rotate(0deg); }
   100% { transform: scale(1) rotate(var(--lean, 0deg)); }
 }
 

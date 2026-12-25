@@ -209,6 +209,10 @@ it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 
 
   const wrapper = host.querySelector<HTMLElement>('.trophy3d')!
   const glHost = host.querySelector<HTMLElement>('.trophy3d-gl-host')!
+  const bgFx = host.querySelector<HTMLCanvasElement>('.trophy3d-backdrop')!
+  const fgFx = host.querySelector<HTMLCanvasElement>('.trophy3d-fx')!
+  expect(bgFx).toBeTruthy()
+  expect(fgFx).toBeTruthy()
 
   // Mock real CSS layout size (200px wrapper, 248px glHost = 1.24x bleed) while getBoundingClientRect()
   // is shrunk to 0.35x by AwardStage's WAAPI enter animation

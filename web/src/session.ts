@@ -17,6 +17,7 @@ import type { Album, AlbumReward, Recording, Owned, Theme, Receipt } from './lib
 import type { Target, OpenLog, Wish } from './profile'
 import type { Playlist } from './playlist'
 import { level, newGame, type Pack, type Game, type Melody, type StockPack } from './game'
+import { dismissNotificationByKey, notify } from './notifications'
 
 export type HomeFeedback = {
   id: number
@@ -101,6 +102,70 @@ export const useSession = create<State>(() => ({
   sound: readSound(),
 }))
 export const update = useSession.setState
+
+let announcedFeedbackId = 0
+
+export function announceHomeFeedback(feedback: HomeFeedback) {
+  if (feedback.id === announcedFeedbackId) return
+  announcedFeedbackId = feedback.id
+
+  if (feedback.levelUps > 0) {
+    notify({
+      kind: 'level',
+      title: '升至 Lv. ' + feedback.level + ' · 宝箱 +' + feedback.levelUps,
+      badge: '+' + feedback.xp + ' XP',
+      dedupeKey: 'home-level',
+    })
+  } else if (feedback.xp > 0) {
+    notify({
+      kind: 'xp',
+      title: '+' + feedback.xp + ' XP',
+      detail: 'Lv. ' + feedback.level,
+      dedupeKey: 'home-xp',
+    })
+  }
+
+  if (feedback.achievements.length === 1) {
+    notify({
+      kind: 'medal',
+      title: '成就 · ' + feedback.achievements[0],
+      dedupeKey: 'home-medal:' + feedback.achievements[0],
+    })
+  } else if (feedback.achievements.length > 1) {
+    notify({
+      kind: 'medal',
+      title: '点亮 ' + feedback.achievements.length + ' 枚成就',
+      detail:
+        feedback.achievements.slice(0, 2).join(' · ') +
+        (feedback.achievements.length > 2 ? ' 等' : ''),
+      dedupeKey: 'home-medal-batch',
+    })
+  }
+}
+
+useSession.subscribe((state, prev) => {
+  if (state.error !== prev.error || state.loadingError !== prev.loadingError) {
+    if (state.error && !state.loadingError) {
+      const message = state.error
+      notify({
+        kind: 'error',
+        title: message,
+        dedupeKey: 'session-error',
+        onDismiss: () => {
+          if (useSession.getState().error === message) update({ error: '' })
+        },
+      })
+    } else {
+      dismissNotificationByKey('session-error')
+    }
+  }
+
+  if (!state.homeFeedback) {
+    announcedFeedbackId = 0
+  } else if (state.batch.length === 0 && state.trophyCelebration.length === 0) {
+    announceHomeFeedback(state.homeFeedback)
+  }
+})
 
 export function recordArrivedPacks(pack: StockPack, qty = 1, mode: 'add' | 'replace' = 'add') {
   if (qty < 1) return
@@ -302,11 +367,12 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
 
     const { receipt, label, quantity: opened } = drawResult
     if (finalBatch.length) {
-      const prev = useSession.getState().homeFeedback
+      const rawPrev = useSession.getState().homeFeedback
+      const prev = rawPrev && rawPrev.id !== announcedFeedbackId ? rawPrev : null
       const homeFeedback: HomeFeedback | null =
         receipt.xp > 0
           ? {
-              id: (prev?.id ?? 0) + 1,
+              id: (rawPrev?.id ?? 0) + 1,
               xp: (prev?.xp ?? 0) + receipt.xp,
               beforeLevel: prev ? prev.beforeLevel : level(game),
               level: receipt.level,
@@ -314,7 +380,7 @@ export async function openPack(animationMs: number, quantity: DrawQuantity = 1, 
               trophies: [...new Set([...(prev?.trophies ?? []), ...receipt.trophies])],
               achievements: [...new Set([...(prev?.achievements ?? []), ...receipt.achievements])],
             }
-          : prev
+          : rawPrev
       update({
         batch: finalBatch,
         receipt,
@@ -359,8 +425,18 @@ export async function likeMelody(id: number, seed?: number) {
 }
 
 export async function wish(id: string) {
+  const state = useSession.getState()
+  const wasWished = state.wishes.some((item) => item.recordingId === id)
   try {
-    await toggleWish(recordingIndex(useSession.getState()), id)
+    await toggleWish(recordingIndex(state), id)
+    const record =
+      state.directory?.peek?.(id) ?? state.catalog.find((item) => item.recordingId === id)
+    notify({
+      kind: wasWished ? 'info' : 'success',
+      title: wasWished ? '已移出心愿单' : '已加入心愿单',
+      detail: record?.title ? '《' + record.title + '》' : undefined,
+      dedupeKey: 'wish',
+    })
   } catch (error) {
     update({ error: error instanceof Error ? error.message : '心愿单未保存，请稍后重试。' })
   }

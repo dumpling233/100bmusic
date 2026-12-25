@@ -5,6 +5,7 @@ import { parseBackupFile, serializeBackup } from './backup'
 import { level } from './game'
 import { loadProfile, restoreBackup, type RestoreMode } from './library'
 import type { Snapshot } from './profile'
+import { dismissNotificationByKey, notify } from './notifications'
 import { recordingIndex, update, useSession } from './session'
 
 type Preview = ReturnType<typeof parseBackupFile> & { json: string; name: string }
@@ -81,12 +82,14 @@ export function SaveManager() {
     update({ busy: true })
     setError('')
     setNotice('')
+    dismissNotificationByKey('save-error')
     try {
       await action()
     } catch (e) {
-      setError(
-        e instanceof Error && e.name === 'Error' ? e.message : '存档操作失败，请检查文件或浏览器存储空间。',
-      )
+      const message =
+        e instanceof Error && e.name === 'Error' ? e.message : '存档操作失败，请检查文件或浏览器存储空间。'
+      setError(message)
+      notify({ kind: 'error', title: message, dedupeKey: 'save-error' })
     } finally {
       update({ busy: false })
     }
@@ -96,6 +99,12 @@ export function SaveManager() {
     void run(async () => {
       download(await loadProfile())
       setNotice('已生成 JSON 备份，请在浏览器下载列表中确认。')
+      notify({
+        kind: 'success',
+        title: '已导出本机存档备份',
+        detail: 'JSON 文件已开始下载',
+        dedupeKey: 'save-backup',
+      })
     })
   }
 
@@ -103,7 +112,14 @@ export function SaveManager() {
     setPreview(undefined)
     void run(async () => {
       const json = await file.text()
-      setPreview({ name: file.name, json, ...parseBackupFile(json, catalog, albums) })
+      const parsed = parseBackupFile(json, catalog, albums)
+      setPreview({ name: file.name, json, ...parsed })
+      notify({
+        kind: 'info',
+        title: '备份校验通过',
+        detail: file.name,
+        dedupeKey: 'save-backup',
+      })
     })
   }
 
@@ -114,7 +130,14 @@ export function SaveManager() {
       const saved = await restoreBackup(preview.json, mode, catalog, albums)
       setPrevious(saved)
       setPreview(undefined)
-      setNotice(mode === 'merge' ? '已合并收藏。' : '已用文件中的进度覆盖本机存档。')
+      const message = mode === 'merge' ? '已合并收藏。' : '已用文件中的进度覆盖本机存档。'
+      setNotice(message)
+      notify({
+        kind: 'success',
+        title: mode === 'merge' ? '已合并存档收藏' : '已用备份覆盖本机存档',
+        detail: '本页提供导入前备份下载',
+        dedupeKey: 'save-backup',
+      })
     })
   }
 
@@ -285,7 +308,16 @@ export function SaveManager() {
       )}
       {previous && (
         <div className="save-previous">
-          <button onClick={() => download(previous, true)}>
+          <button
+            onClick={() => {
+              download(previous, true)
+              notify({
+                kind: 'info',
+                title: '已下载导入前的存档备份',
+                dedupeKey: 'save-backup',
+              })
+            }}
+          >
             <Download size={17} />
             下载导入前的存档
           </button>

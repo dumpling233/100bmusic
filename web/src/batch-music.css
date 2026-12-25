@@ -27,11 +27,12 @@
 }
 .batch-music-row {
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
+  gap: 5px;
+  padding: 5px;
   border-radius: 16px;
-  background: linear-gradient(110deg, #aa7efe17, #8eb6fc0a), #141226;
-  border: 1px solid #c5b5ff30;
+  background: linear-gradient(120deg, rgba(166, 134, 255, 0.09), rgba(142, 182, 252, 0.04)), rgba(18, 15, 34, 0.84);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--rim-soft);
 }
 .batch-music-count {
   padding: 0 12px;
@@ -112,8 +113,8 @@
   margin: 0 0 16px;
 }
 .library-music .batch-music-row {
-  padding: 5px;
-  background: linear-gradient(110deg, #b385ff15, #8c9dff09);
+  padding: 5px 6px;
+  background: linear-gradient(115deg, rgba(166, 134, 255, 0.09), rgba(140, 157, 255, 0.04)), rgba(18, 15, 34, 0.78);
 }
 .library-music .batch-music-count {
   gap: 4px;
