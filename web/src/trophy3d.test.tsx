@@ -251,3 +251,90 @@ it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 
   act(() => tick2(performance.now() + 16))
   expect(beginFrame).toHaveBeenLastCalledWith(744, 744)
 })
+
+it('列表中已达成奖杯共用单个 trophy-shelf WebGL 实例实时 3D 晃动，未达成保持静态', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const rafQueue: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    rafQueue.push(cb)
+    return rafQueue.length
+  })
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  vi.stubGlobal('IntersectionObserver', undefined)
+
+  const clearRect = vi.fn()
+  const drawImage = vi.fn()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type) => {
+    if (type === '2d') {
+      return { clearRect, drawImage } as unknown as CanvasRenderingContext2D
+    }
+    return null
+  })
+
+  const shelfCanvas = document.createElement('canvas')
+  const focusCanvas = document.createElement('canvas')
+  const shelfDraw = vi.fn()
+  const focusDraw = vi.fn()
+  const acquireSpy = vi
+    .spyOn(trophyMesh3d, 'acquireTrophyRenderer')
+    .mockImplementation((slot: trophyMesh3d.TrophyPoolSlot) => {
+      if (slot === 'trophy-shelf') {
+        return {
+          canvas: shelfCanvas,
+          renderer: {
+            beginFrame: vi.fn(),
+            drawTrophy: shelfDraw,
+            renderTrophySnapshot: vi.fn(),
+            isContextLost: () => false,
+          } as unknown as trophyMesh3d.TrophyWebGLRenderer,
+        }
+      }
+      return {
+        canvas: focusCanvas,
+        renderer: {
+          beginFrame: vi.fn(),
+          drawTrophy: focusDraw,
+          renderTrophySnapshot: vi.fn(),
+          isContextLost: () => false,
+        } as unknown as trophyMesh3d.TrophyWebGLRenderer,
+      }
+    })
+  const releaseSpy = vi.spyOn(trophyMesh3d, 'releaseTrophyRenderer').mockImplementation(() => {})
+
+  const game = newGame()
+  game.trophies = ['warmup', 'ten', 'obsidian']
+  update({ game })
+
+  act(() => root.render(<TrophyPage />))
+
+  // 仅已达成的 3 枚挂载 .trophy-shelf-live，未达成保持静态 TrophyArt
+  const liveNodes = host.querySelectorAll<HTMLElement>('.trophy-list .trophy-shelf-live')
+  expect(liveNodes).toHaveLength(3)
+  expect(host.querySelectorAll('.trophy-list .trophy-piece:not(.won) .trophy-shelf-live')).toHaveLength(0)
+
+  // 共用同一个 'trophy-shelf' WebGL 池槽，不随已达成数量创建多个 WebGL 上下文
+  const shelfCalls = acquireSpy.mock.calls.filter(([slot]) => slot === 'trophy-shelf')
+  expect(shelfCalls).toHaveLength(1)
+
+  // 推进一帧，3 枚已达成奖杯全部绘制并切换 data-gl="ready"
+  const pending = rafQueue.splice(0, rafQueue.length)
+  const now = performance.now()
+  act(() => {
+    for (const cb of pending) cb(now)
+  })
+  expect(shelfDraw).toHaveBeenCalledTimes(3)
+  expect(drawImage).toHaveBeenCalledTimes(3)
+  for (const node of liveNodes) {
+    expect(node.dataset.gl).toBe('ready')
+  }
+
+  // 每枚奖杯相位错落（非机械同步）且在共享时钟下平滑摆动
+  const p0 = trophyMesh3d.trophyPhaseOffset('warmup')
+  const p1 = trophyMesh3d.trophyPhaseOffset('ten')
+  expect(p0).not.toBe(p1)
+  const yaws = [0, 1.8, 3.6, 5.4].map((t) => trophyMesh3d.trophyIdlePose(t, p0).yaw)
+  expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.35)
+
+  act(() => root.unmount())
+  expect(releaseSpy).toHaveBeenCalledWith('trophy-shelf')
+})

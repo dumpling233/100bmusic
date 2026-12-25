@@ -80,6 +80,41 @@ export const TROPHY_CAM_Z = 2.98
 export const TROPHY_CENTER_Y = 0.025
 export const TROPHY_DEFAULT_HOST_SCALE = 1.24
 
+const TWO_PI = Math.PI * 2
+
+export type TrophyPose = {
+  yaw: number
+  pitch: number
+  roll: number
+  floatY: number
+}
+
+/**
+ * Deterministic per-trophy phase stagger (0..7.2s) so won trophies across the museum
+ * grid sway with natural organic variety while allowing Focus Banner, Shelf, and
+ * AwardStage to hand off the exact same live 3D angle seamlessly on open & close.
+ */
+export function trophyPhaseOffset(id: string): number {
+  let h = 0
+  for (let i = 0; i < id.length; i++) {
+    h = (h * 31 + id.charCodeAt(i)) | 0
+  }
+  return (Math.abs(h) % 720) / 100
+}
+
+/**
+ * Shared museum showcase idle 3D sway pose evaluated from continuous clock time (seconds).
+ */
+export function trophyIdlePose(timeSec: number, phaseOffset = 0, blend = 1): TrophyPose {
+  const t = timeSec + phaseOffset
+  const yaw =
+    (Math.sin((t * TWO_PI) / 7.2) * 0.21 + Math.sin((t * TWO_PI) / 12.1) * 0.034) * blend
+  const pitch = (0.032 + Math.cos((t * TWO_PI) / 6.0) * 0.026) * blend
+  const roll = Math.sin((t * TWO_PI) / 7.8) * 0.014 * blend
+  const floatY = Math.sin((t * TWO_PI) / 4.0) * 0.018 * blend
+  return { yaw, pitch, roll, floatY }
+}
+
 export function trophyFovRad(hostScale = 1): number {
   return 2 * Math.atan(TROPHY_TAN_HALF_BASE_FOV * hostScale)
 }
@@ -1060,7 +1095,7 @@ export class TrophyWebGLRenderer {
   }
 }
 
-export type TrophyPoolSlot = 'trophy-focus' | 'trophy-stage'
+export type TrophyPoolSlot = 'trophy-focus' | 'trophy-stage' | 'trophy-shelf'
 type PooledEntry = { canvas: HTMLCanvasElement; renderer: TrophyWebGLRenderer }
 const trophyPool = new Map<TrophyPoolSlot, PooledEntry>()
 

@@ -97,3 +97,77 @@ it('入场途中连点关闭只触发一次回程，动画完成事件缺失也�
   act(() => vi.advanceTimersByTime(500))
   expect(scene()).toBeNull()
 })
+
+it('点击奖杯卡打开与收起时卡片壳体与 3D 奖杯同步整体一镜到底并完整还原源卡', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const finishCallbacks: Array<() => void> = []
+  const animate = vi.fn(function (this: HTMLElement) {
+    const anim = {
+      cancel: vi.fn(),
+      set onfinish(cb: (() => void) | null) {
+        if (cb) finishCallbacks.push(cb)
+      },
+    }
+    return anim
+  })
+  HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate
+
+  const game = newGame()
+  game.trophies = ['warmup']
+  update({ game })
+  act(() => root.render(<TrophyPage />))
+
+  const button = host.querySelector<HTMLButtonElement>('.trophy-piece.won')!
+  const source = button.querySelector<HTMLElement>('.award-source')!
+  button.style.setProperty('--rx', '3deg')
+  button.style.setProperty('--ry', '-4deg')
+
+  const rect = (left: number, top: number, width: number, height: number): DOMRect =>
+    ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => {},
+    }) as DOMRect
+
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect(40, 260, 140, 190))
+  vi.spyOn(source, 'getBoundingClientRect').mockReturnValue(rect(56, 290, 108, 108))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this === button) return rect(40, 260, 140, 190)
+    if (this === source) return rect(56, 290, 108, 108)
+    if (this.classList.contains('award-scene')) return rect(420, 120, 432, 560)
+    if (this.classList.contains('award-slot')) return rect(514, 180, 244, 244)
+    return rect(0, 0, 0, 0)
+  })
+
+  act(() => button.click())
+
+  const dlg = scene()!
+  expect(dlg).toBeTruthy()
+  expect(dlg.classList.contains('has-shell-morph')).toBe(true)
+  expect(button.classList.contains('is-stage-origin')).toBe(true)
+  expect(button.style.getPropertyValue('--rx')).toBe('')
+  expect(source.style.visibility).toBe('hidden')
+  // 入场同步驱动 award-figure + award-shell 两层一镜到底动画
+  expect(animate).toHaveBeenCalledTimes(2)
+
+  // 点击返回奖杯架，同步驱动退场一镜到底动画
+  act(() => dlg.querySelector<HTMLButtonElement>('.award-return')!.click())
+  expect(dlg.classList.contains('is-leaving')).toBe(true)
+  expect(dlg.classList.contains('is-shell-returning')).toBe(true)
+  expect(animate).toHaveBeenCalledTimes(4)
+
+  // 落点完成后原卡与奖杯可见性及焦点完整恢复
+  act(() => {
+    for (const cb of finishCallbacks) cb()
+  })
+  expect(scene()).toBeNull()
+  expect(button.classList.contains('is-stage-origin')).toBe(false)
+  expect(source.style.visibility).toBe('')
+  expect(document.activeElement).toBe(button)
+})

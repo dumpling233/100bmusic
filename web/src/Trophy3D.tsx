@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MutableRefObject,
+  type PointerEvent,
+} from 'react'
 import { TrophyArt } from './TrophyArt'
 import {
   TROPHY_DEFAULT_HOST_SCALE,
@@ -6,9 +15,12 @@ import {
   hexToRgb,
   projectLocalPoint,
   releaseTrophyRenderer,
+  trophyIdlePose,
   trophyModelMatrix,
+  trophyPhaseOffset,
   trophyProjectionMatrix,
   type TrophyPoolSlot,
+  type TrophyPose,
   type TrophyWebGLRenderer,
 } from './trophyMesh3d'
 import { trophyVisualSpec, type TrophyArtItem } from './trophyVisual'
@@ -37,22 +49,44 @@ function layoutDim(el: HTMLElement): [number, number] {
   return [el.clientWidth || el.offsetWidth || 0, el.clientHeight || el.offsetHeight || 0]
 }
 
+function shortestAngleDelta(from: number, to: number): number {
+  let d = (to - from) % TWO_PI
+  if (d > Math.PI) d -= TWO_PI
+  if (d < -Math.PI) d += TWO_PI
+  return d
+}
+
 export function Trophy3D({
   item,
   won,
   slot,
   interactive = false,
+  instant = false,
   celebrate = false,
+  paused = false,
+  returning = false,
+  returnToLive = false,
+  phaseOffset,
+  initialPose = null,
+  poseRef,
   onInteract,
 }: {
   item: TrophyArtItem
   won: boolean
   slot: TrophyPoolSlot
   interactive?: boolean
+  instant?: boolean
   celebrate?: boolean
+  paused?: boolean
+  returning?: boolean
+  returnToLive?: boolean
+  phaseOffset?: number
+  initialPose?: TrophyPose | null
+  poseRef?: MutableRefObject<TrophyPose | null>
   onInteract?: () => void
 }) {
   const spec = useMemo(() => trophyVisualSpec(item, won), [item, won])
+  const effectivePhase = phaseOffset ?? trophyPhaseOffset(item.id)
   const hostRef = useRef<HTMLDivElement>(null)
   const glHostRef = useRef<HTMLDivElement>(null)
   const fxRef = useRef<HTMLCanvasElement>(null)
@@ -62,15 +96,29 @@ export function Trophy3D({
 
   const specRef = useRef(spec)
   specRef.current = spec
+  const phaseRef = useRef(effectivePhase)
+  phaseRef.current = effectivePhase
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
+  const returningRef = useRef(returning)
+  returningRef.current = returning
+  const returnToLiveRef = useRef(returnToLive)
+  returnToLiveRef.current = returnToLive
+  const poseOutRef = useRef(poseRef)
+  poseOutRef.current = poseRef
   const interactRef = useRef(onInteract)
   interactRef.current = onInteract
+  const wakeRef = useRef<(() => void) | null>(null)
+  const startPose = initialPose
 
   const phys = useRef({
-    yaw: celebrate ? -0.9 : 0,
-    pitch: celebrate ? 0.06 : 0,
-    roll: 0,
-    targetYaw: 0,
-    targetPitch: 0,
+    yaw: startPose ? startPose.yaw : celebrate ? -0.9 : 0,
+    pitch: startPose ? startPose.pitch : celebrate ? 0.06 : 0,
+    roll: startPose ? startPose.roll : 0,
+    floatY: startPose ? startPose.floatY : 0,
+    swayAge: startPose ? 1 : 0,
+    targetYaw: startPose ? startPose.yaw : 0,
+    targetPitch: startPose ? startPose.pitch : 0,
     vyaw: celebrate ? 5.6 : 0,
     vpitch: 0,
     inspectHold: 0,
@@ -114,8 +162,26 @@ export function Trophy3D({
     }
   }, [spec.id, spec.won])
 
-  // Persistent Pooled WebGL 60fps Render Loop — renders true 3D geometry on Frame 0 (zero texture wait)
+  // Wake or synchronously refresh Frame 0 when paused toggles off (e.g. closing AwardStage back to Focus Banner)
+  useLayoutEffect(() => {
+    if (!paused) {
+      wakeRef.current?.()
+    }
+  }, [paused])
+
+  // Cancel active drag immediately when return-to-shelf animation begins
   useEffect(() => {
+    if (!returning) return
+    drag.current = null
+    phys.current.dragging = false
+    phys.current.inspectHold = 0
+    phys.current.hoverX = 0
+    phys.current.hoverY = 0
+    setDragging(false)
+  }, [returning])
+
+  // Persistent Pooled WebGL 60fps Render Loop — renders true 3D geometry on Frame 0 (zero texture wait)
+  useLayoutEffect(() => {
     const host = hostRef.current
     const glHost = glHostRef.current
     const fxCanvas = fxRef.current
@@ -129,8 +195,10 @@ export function Trophy3D({
       renderer = pooled.renderer
       glCanvas = pooled.canvas
       glHost.replaceChildren(glCanvas)
+      host.dataset.gl = 'ready'
       setWebglReady(true)
     } catch {
+      host.dataset.gl = 'fallback'
       setWebglReady(false)
       return
     }
@@ -201,10 +269,9 @@ export function Trophy3D({
     const modelBuf = new Float32Array(16)
     let raf = 0
     let lastTs = performance.now()
-    let floatPhase = 0
 
     const scheduleNext = () => {
-      if (!alive || document.hidden || raf) return
+      if (!alive || document.hidden || pausedRef.current || raf) return
       raf = requestAnimationFrame(render)
     }
 
@@ -225,6 +292,7 @@ export function Trophy3D({
         cancelAnimationFrame(raf)
         raf = 0
       }
+      host.dataset.gl = 'fallback'
       setWebglReady(false)
     }
     const onContextRestored = () => {
@@ -234,10 +302,8 @@ export function Trophy3D({
     glCanvas.addEventListener('webglcontextlost', onContextLost)
     glCanvas.addEventListener('webglcontextrestored', onContextRestored)
 
-    const render = (ts: number) => {
-      raf = 0
-      if (!alive || !renderer || document.hidden) return
-      raf = requestAnimationFrame(render)
+    const drawCurrentFrame = (ts: number, advancePhysics: boolean) => {
+      if (!alive || !renderer) return
 
       // Self-heal layout dimensions if CSS layout or DPR changed after initial mount
       const [curGlW, curGlH] = layoutDim(glHost)
@@ -252,66 +318,87 @@ export function Trophy3D({
         syncSizes()
       }
 
-      const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000))
+      const dt = advancePhysics ? Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000)) : 0
       lastTs = ts
       const timeSec = ts * 0.001
       const p = phys.current
       const curSpec = specRef.current
+      const phase = phaseRef.current
 
-      if (!p.dragging && p.inspectHold <= 0) floatPhase += dt
-
-      // Spring-pop scale & specular flash decay
-      p.vScale += ((1 - p.popScale) * 185 - p.vScale * 13.5) * dt
-      p.popScale += p.vScale * dt
-      if (p.flash > 0.002) p.flash = Math.max(0, p.flash - dt * 2.0)
-      else p.flash = 0
-
-      // Smoothly ramp idle sway in over first 0.65s so one-shot flight from shelf starts at exact 0 deg
-      const swayBlend = Math.min(1, floatPhase / 0.65)
-
-      // Unrestricted 360° museum turntable inertia + gentle inspection dwell + smooth return spring
-      if (p.dragging) {
-        p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 18)
-        p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 18)
-        if (ts - p.lastDragTs > 45) {
-          p.vyaw *= Math.pow(0.08, dt)
-          p.vpitch *= Math.pow(0.08, dt)
+      if (advancePhysics) {
+        if (!p.dragging && p.inspectHold <= 0 && !returningRef.current) {
+          p.swayAge = Math.min(1, p.swayAge + dt / 0.65)
         }
-      } else if (p.inspectHold > 0) {
-        // Free-coasting weighty turntable inertia so the user can admire side/back/top angles
-        p.inspectHold = Math.max(0, p.inspectHold - dt)
-        p.vyaw *= Math.pow(0.16, dt)
-        p.vpitch *= Math.pow(0.10, dt)
-        p.yaw += p.vyaw * dt
-        p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
-      } else {
-        // Gentle idle sculptural sway (+/- 14 deg) revealing true 3D depth across every facet
-        const idleYaw =
-          (Math.sin((floatPhase * TWO_PI) / 7.2) * 0.21 +
-            Math.sin((floatPhase * TWO_PI) / 12.1) * 0.034) *
-          swayBlend
-        const idlePitch = (0.032 + Math.cos((floatPhase * TWO_PI) / 6.0) * 0.026) * swayBlend
-        const baseRestYaw = p.hoverX * 0.34 + idleYaw
-        const restPitch = -p.hoverY * 0.18 + idlePitch
-        // Return gracefully to the nearest 2π front-facing orientation (never snaps backward past 180°)
-        const restYaw = Math.round((p.yaw - baseRestYaw) / TWO_PI) * TWO_PI + baseRestYaw
-        const stiffness = 24
-        const damping = 6.4
-        p.vyaw += ((restYaw - p.yaw) * stiffness - p.vyaw * damping) * dt
-        p.vpitch += ((restPitch - p.pitch) * stiffness - p.vpitch * damping) * dt
-        p.yaw += p.vyaw * dt
-        p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
-        if (Math.abs(p.yaw) > Math.PI && Math.abs(p.vyaw) < 0.03 && Math.abs(restYaw - p.yaw) < 0.03) {
-          p.yaw = ((p.yaw + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI
+
+        // Spring-pop scale & specular flash decay
+        p.vScale += ((1 - p.popScale) * 185 - p.vScale * 13.5) * dt
+        p.popScale += p.vScale * dt
+        if (p.flash > 0.002) p.flash = Math.max(0, p.flash - dt * 2.0)
+        else p.flash = 0
+
+        if (returningRef.current) {
+          // Smoothly converge back onto the exact resting shelf pose (live sway or static 0°)
+          // before touchdown so handoff back to the list has zero angular jump!
+          const goal = returnToLiveRef.current
+            ? trophyIdlePose(timeSec, phase, 1)
+            : { yaw: 0, pitch: 0, roll: 0, floatY: 0 }
+          const k = 1 - Math.exp(-dt * 15)
+          p.yaw += shortestAngleDelta(p.yaw, goal.yaw) * k
+          p.pitch += (goal.pitch - p.pitch) * k
+          p.roll += (goal.roll - p.roll) * k
+          p.floatY += (goal.floatY - p.floatY) * k
+          p.popScale += (1 - p.popScale) * k
+          p.vyaw = 0
+          p.vpitch = 0
+        } else if (p.dragging) {
+          p.yaw += (p.targetYaw - p.yaw) * Math.min(1, dt * 18)
+          p.pitch += (p.targetPitch - p.pitch) * Math.min(1, dt * 18)
+          if (ts - p.lastDragTs > 45) {
+            p.vyaw *= Math.pow(0.08, dt)
+            p.vpitch *= Math.pow(0.08, dt)
+          }
+          const targetRoll = -Math.sin(p.yaw) * 0.018
+          p.roll += (targetRoll - p.roll) * Math.min(1, dt * 10)
+        } else if (p.inspectHold > 0) {
+          // Free-coasting weighty turntable inertia so the user can admire side/back/top angles
+          p.inspectHold = Math.max(0, p.inspectHold - dt)
+          p.vyaw *= Math.pow(0.16, dt)
+          p.vpitch *= Math.pow(0.10, dt)
+          p.yaw += p.vyaw * dt
+          p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
+          const targetRoll = -Math.sin(p.yaw) * 0.018
+          p.roll += (targetRoll - p.roll) * Math.min(1, dt * 10)
+        } else {
+          // Continuous clock-locked gentle sculptural sway matching all won shelf trophies
+          const swayBlend = p.swayAge
+          const idle = trophyIdlePose(timeSec, phase, swayBlend)
+          const baseRestYaw = p.hoverX * 0.34 + idle.yaw
+          const restPitch = -p.hoverY * 0.18 + idle.pitch
+          // Return gracefully to the nearest 2π front-facing orientation (never snaps backward past 180°)
+          const restYaw = Math.round((p.yaw - baseRestYaw) / TWO_PI) * TWO_PI + baseRestYaw
+          const stiffness = 24
+          const damping = 6.4
+          p.vyaw += ((restYaw - p.yaw) * stiffness - p.vyaw * damping) * dt
+          p.vpitch += ((restPitch - p.pitch) * stiffness - p.vpitch * damping) * dt
+          p.yaw += p.vyaw * dt
+          p.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, p.pitch + p.vpitch * dt))
+          if (Math.abs(p.yaw) > Math.PI && Math.abs(p.vyaw) < 0.03 && Math.abs(restYaw - p.yaw) < 0.03) {
+            p.yaw = ((p.yaw + Math.PI) % TWO_PI + TWO_PI) % TWO_PI - Math.PI
+          }
+          p.floatY += (idle.floatY - p.floatY) * Math.min(1, dt * 10)
+          const targetRoll = idle.roll + p.hoverX * 0.016
+          p.roll += (targetRoll - p.roll) * Math.min(1, dt * 10)
         }
       }
 
-      const floatY = Math.sin((floatPhase * TWO_PI) / 4.0) * 0.018 * swayBlend
-      const targetRoll =
-        p.dragging || p.inspectHold > 0
-          ? -Math.sin(p.yaw) * 0.018
-          : Math.sin((floatPhase * TWO_PI) / 7.8) * 0.014 * swayBlend + p.hoverX * 0.016
-      p.roll += (targetRoll - p.roll) * Math.min(1, dt * 10)
+      if (poseOutRef.current) {
+        poseOutRef.current.current = {
+          yaw: p.yaw,
+          pitch: p.pitch,
+          roll: p.roll,
+          floatY: p.floatY,
+        }
+      }
 
       const w = glSize.w
       const h = glSize.h
@@ -322,7 +409,7 @@ export function Trophy3D({
           pitch: p.pitch,
           roll: p.roll,
           scale: p.popScale,
-          floatY,
+          floatY: p.floatY,
         },
         modelBuf,
       )
@@ -374,7 +461,7 @@ export function Trophy3D({
         }
         fxCtx.clearRect(0, 0, fw, fh)
         p.fxDirty = hasFx
-        if (hasFx) {
+        if (hasFx && advancePhysics) {
           const metalRgb = hexToRgb(curSpec.metalColor)
           const accentRgb = hexToRgb(curSpec.accentHex)
           const dragDecay = Math.pow(0.22, dt)
@@ -413,9 +500,43 @@ export function Trophy3D({
       }
     }
 
+    const render = (ts: number) => {
+      raf = 0
+      if (!alive || !renderer || document.hidden || pausedRef.current) return
+      raf = requestAnimationFrame(render)
+      drawCurrentFrame(ts, true)
+    }
+
+    wakeRef.current = () => {
+      if (!alive || !renderer || pausedRef.current || document.hidden) return
+      const now = performance.now()
+      const live = trophyIdlePose(now * 0.001, phaseRef.current, 1)
+      phys.current.yaw = live.yaw
+      phys.current.pitch = live.pitch
+      phys.current.roll = live.roll
+      phys.current.floatY = live.floatY
+      phys.current.swayAge = 1
+      phys.current.vyaw = 0
+      phys.current.vpitch = 0
+      lastTs = now
+      const [curGlW, curGlH] = layoutDim(glHost)
+      if (curGlW > 1 && curGlH > 1) {
+        drawCurrentFrame(now, false)
+      }
+      scheduleNext()
+    }
+
+    // In real browsers with layout dimensions ready, paint Frame 0 synchronously BEFORE first paint
+    // so AwardStage's one-shot open flight shows the live 3D sculpture immediately with zero fade flash.
+    const [initGlW, initGlH] = layoutDim(glHost)
+    if (initGlW > 1 && initGlH > 1 && !pausedRef.current) {
+      drawCurrentFrame(performance.now(), false)
+    }
+
     scheduleNext()
     return () => {
       alive = false
+      wakeRef.current = null
       if (raf) cancelAnimationFrame(raf)
       document.removeEventListener('visibilitychange', onVisibility)
       glCanvas?.removeEventListener('webglcontextlost', onContextLost)
@@ -510,6 +631,7 @@ export function Trophy3D({
         'trophy3d' +
         (webglReady ? ' is-webgl' : '') +
         (interactive ? ' is-interactive' : '') +
+        (instant ? ' is-instant' : '') +
         (dragging ? ' is-dragging' : '')
       }
       data-gl={webglReady ? 'ready' : 'fallback'}

@@ -263,6 +263,10 @@
   opacity: 0;
   pointer-events: none;
 }
+.trophy3d.is-instant .trophy3d-fallback,
+.trophy3d.is-instant .trophy3d-gl-host {
+  transition: none;
+}
 .trophy3d-gl-host {
   position: absolute;
   inset: -12%;
@@ -274,6 +278,24 @@
   filter: drop-shadow(0 12px 18px #040210b0);
 }
 .trophy3d[data-gl='ready'] .trophy3d-gl-host {
+  opacity: 1;
+}
+.trophy-shelf-live {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.trophy-shelf-live .trophy3d-gl-host {
+  filter: drop-shadow(0 10px 14px #04020eb8);
+}
+.trophy-shelf-live[data-gl='ready'] .trophy3d-fallback {
+  opacity: 0;
+  pointer-events: none;
+}
+.trophy-shelf-live[data-gl='ready'] .trophy3d-gl-host {
   opacity: 1;
 }
 .trophy3d-gl {
@@ -417,6 +439,18 @@
 }
 .award-source {
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.trophy-piece.is-stage-origin,
+.trophy-focus.is-stage-origin {
+  opacity: 0;
+  transform: none !important;
+  transition: none !important;
+  pointer-events: none;
+}
+.trophy-piece.is-stage-origin .award-source,
+.trophy-focus.is-stage-origin .award-source {
+  transform: none !important;
+  transition: none !important;
 }
 
 .trophy-focus-copy {
@@ -711,7 +745,7 @@ dialog.award-theatre[open] {
 dialog.award-theatre[open]::backdrop {
   background: radial-gradient(ellipse at 50% 38%, #150e2ee0, #060412f0 74%);
   backdrop-filter: blur(8px);
-  animation: award-dim 230ms ease-out;
+  animation: award-dim 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .award-scene {
   width: min(100%, 432px);
@@ -720,12 +754,12 @@ dialog.award-theatre[open]::backdrop {
   text-align: center;
   padding: 22px 24px 20px;
 }
-.award-scene::before {
+.award-shell {
   position: absolute;
-  content: '';
   z-index: -1;
   inset: 0;
   border-radius: 28px;
+  pointer-events: none;
   background:
     radial-gradient(ellipse 75% 42% at 50% 6%, color-mix(in srgb, var(--metal) 22%, transparent), transparent 62%),
     radial-gradient(ellipse 65% 40% at 50% 38%, color-mix(in srgb, var(--trophy-accent, var(--metal)) 16%, transparent), transparent 68%),
@@ -736,6 +770,22 @@ dialog.award-theatre[open]::backdrop {
     0 0 36px color-mix(in srgb, var(--metal) 20%, transparent),
     inset 0 1px 0 #ffffff22;
   animation: award-dim 270ms ease-out;
+  will-change: transform, opacity;
+}
+.award-theatre.has-shell-morph .award-shell {
+  animation: none;
+}
+.award-theatre.has-shell-morph :is(.trophy-stage-reticle, .award-close, .award-scene-caption, .award-drag-hint, .award-return) {
+  animation: award-content-in 300ms 100ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.award-theatre.has-shell-morph .award-description {
+  animation: award-content-in 320ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.award-theatre.has-shell-morph .award-scene-light::before {
+  animation: award-dim 320ms 90ms ease-out both;
+}
+.award-theatre.has-shell-morph .award-scene-light::after {
+  animation: podium-open 340ms 110ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .award-close {
   position: absolute;
@@ -923,13 +973,35 @@ dialog.award-theatre[open]::backdrop {
   border-radius: 14px;
   box-shadow: 0 8px 22px #9f7eff38;
 }
-.award-theatre.is-leaving .award-scene > :not(.award-scene-light),
-.award-theatre.is-leaving .award-scene::before,
+.award-theatre.is-leaving .award-scene > :not(.award-scene-light):not(.award-shell),
+.award-theatre.is-leaving:not(.is-shell-returning) .award-shell,
 .award-theatre.is-leaving .award-plinth::before,
 .award-theatre.is-leaving .award-plinth::after,
 .award-theatre.is-leaving :is(.award-rays, .award-sparks),
 dialog.award-theatre[open].is-leaving::backdrop {
   animation: award-out 265ms ease-in both;
+}
+.award-theatre.is-leaving.is-shell-returning .award-scene > :not(.award-scene-light):not(.award-shell),
+.award-theatre.is-leaving.is-shell-returning .award-plinth::before,
+.award-theatre.is-leaving.is-shell-returning .award-plinth::after,
+.award-theatre.is-leaving.is-shell-returning :is(.award-rays, .award-sparks) {
+  animation: award-content-out 160ms ease-out both;
+}
+dialog.award-theatre[open].is-leaving.is-shell-returning::backdrop {
+  animation: award-out 330ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes award-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes award-content-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 
 @keyframes trophy-prism-shift {

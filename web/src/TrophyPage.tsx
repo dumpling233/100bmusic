@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { Check, ChevronRight, Sparkles, Trophy as TrophyIcon } from 'lucide-react'
 import { CosmicSelect } from './CosmicSelect'
 import { rarities } from './game'
@@ -7,14 +7,54 @@ import { recordingIndex, update, useSession } from './session'
 import { trophies, trophyCategories, trophyParts, trophyProgress, trophyStats, type Trophy } from './trophies'
 import { Trophy3D } from './Trophy3D'
 import { TrophyArt } from './TrophyArt'
-import { AwardStage, ProgressTrack, trophyStyle, type Award } from './AwardStage'
+import { AwardStage, ProgressTrack, trophyStyle, type Award, type OriginPose } from './AwardStage'
+import { trophyIdlePose, trophyPhaseOffset, type TrophyPose } from './trophyMesh3d'
+import { TrophyShelfLiveController } from './trophyShelfLive'
 import { medalColors, medalNames, trophyVisualSpec } from './trophyVisual'
 import './trophy.css'
 
 type Filter = 'all' | 'active' | 'won'
 type Category = Trophy['category'] | '全部类别'
 
-function tiltPiece(e: PointerEvent<HTMLButtonElement>) {
+function ShelfWonTrophy({
+  item,
+  controller,
+}: {
+  item: Trophy
+  controller: TrophyShelfLiveController
+}) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const glHostRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const spec = useMemo(() => trophyVisualSpec(item, true), [item])
+
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    const glHost = glHostRef.current
+    const canvas = canvasRef.current
+    if (!host || !glHost || !canvas) return
+    controller.register(item.id, spec, host, glHost, canvas)
+    return () => controller.unregister(item.id)
+  }, [item.id, spec, controller])
+
+  return (
+    <div ref={hostRef} className="trophy-shelf-live" data-gl="fallback" data-tier={spec.tier}>
+      <div className="trophy3d-fallback">
+        <TrophyArt item={item} won />
+      </div>
+      <div ref={glHostRef} className="trophy3d-gl-host" aria-hidden="true">
+        <canvas ref={canvasRef} className="trophy3d-gl" />
+      </div>
+    </div>
+  )
+}
+
+function tiltPiece(
+  e: PointerEvent<HTMLButtonElement>,
+  id: string,
+  won: boolean,
+  controller: TrophyShelfLiveController,
+) {
   if (e.pointerType !== 'mouse') return
   const r = e.currentTarget.getBoundingClientRect()
   if (r.width <= 0 || r.height <= 0) return
@@ -24,23 +64,37 @@ function tiltPiece(e: PointerEvent<HTMLButtonElement>) {
   e.currentTarget.style.setProperty('--ry', (x * 12 - 6).toFixed(2) + 'deg')
   e.currentTarget.style.setProperty('--mx', (x * 100).toFixed(1) + '%')
   e.currentTarget.style.setProperty('--my', (y * 100).toFixed(1) + '%')
+  if (won) controller.setHover(id, x * 2 - 1, y * 2 - 1)
 }
 
-function resetPieceTilt(e: PointerEvent<HTMLButtonElement>) {
+function resetPieceTilt(
+  e: PointerEvent<HTMLButtonElement>,
+  id: string,
+  won: boolean,
+  controller: TrophyShelfLiveController,
+) {
   e.currentTarget.style.removeProperty('--rx')
   e.currentTarget.style.removeProperty('--ry')
   e.currentTarget.style.removeProperty('--mx')
   e.currentTarget.style.removeProperty('--my')
+  if (won) controller.clearHover(id)
 }
 
 function TrophyShelf({
   awards,
   inspect,
   stageOpen,
+  controller,
 }: {
   awards: Award[]
-  inspect: (entry: Award, button: HTMLButtonElement) => void
+  inspect: (
+    entry: Award,
+    button: HTMLButtonElement,
+    originPose: OriginPose | null,
+    onBeforeReveal?: () => void,
+  ) => void
   stageOpen: boolean
+  controller: TrophyShelfLiveController
 }) {
   const focus =
     awards
@@ -48,6 +102,8 @@ function TrophyShelf({
       .sort((a, b) => b.progress.current / b.item.target - a.progress.current / a.item.target)[0] ??
     awards.at(-1)!
   const focusSpec = trophyVisualSpec(focus.item, focus.won)
+  const focusPhase = trophyPhaseOffset(focus.item.id)
+  const focusPoseRef = useRef<TrophyPose | null>(null)
 
   return (
     <>
@@ -55,7 +111,13 @@ function TrophyShelf({
         type="button"
         className={'trophy-focus tier-' + focus.item.tier + (focus.won ? ' is-won' : '')}
         style={trophyStyle(focus.item)}
-        onClick={(e) => inspect(focus, e.currentTarget)}
+        onClick={(e) => {
+          const btn = e.currentTarget
+          const live = btn.querySelector('.trophy3d')?.getAttribute('data-gl') === 'ready'
+          const pose =
+            focusPoseRef.current ?? trophyIdlePose(performance.now() * 0.001, focusPhase, 1)
+          inspect(focus, btn, live ? { pose, phaseOffset: focusPhase, live: true } : null)
+        }}
       >
         <span className="trophy-stage-reticle" aria-hidden="true">
           <i className="reticle-corner reticle-tl" />
@@ -65,11 +127,14 @@ function TrophyShelf({
         </span>
         <span className="award-plinth">
           <span className="award-source">
-            {stageOpen ? (
-              <TrophyArt item={focus.item} won={focus.won} large />
-            ) : (
-              <Trophy3D item={focus.item} won={focus.won} slot="trophy-focus" />
-            )}
+            <Trophy3D
+              item={focus.item}
+              won={focus.won}
+              slot="trophy-focus"
+              paused={stageOpen}
+              phaseOffset={focusPhase}
+              poseRef={focusPoseRef}
+            />
           </span>
         </span>
         <span className="trophy-focus-copy" key={focus.item.id}>
@@ -107,9 +172,19 @@ function TrophyShelf({
               key={item.id}
               className={'trophy-piece tier-' + item.tier + (won ? ' won' : '')}
               style={trophyStyle(item)}
-              onClick={(e) => inspect(entry, e.currentTarget)}
-              onPointerMove={tiltPiece}
-              onPointerLeave={resetPieceTilt}
+              onClick={(e) => {
+                const btn = e.currentTarget
+                if (won) {
+                  const captured = controller.getLivePose(item.id)
+                  inspect(entry, btn, captured, () => {
+                    controller.paintNow(item.id)
+                  })
+                } else {
+                  inspect(entry, btn, null)
+                }
+              }}
+              onPointerMove={(e) => tiltPiece(e, item.id, won, controller)}
+              onPointerLeave={(e) => resetPieceTilt(e, item.id, won, controller)}
               aria-label={
                 item.title +
                 '，' +
@@ -125,7 +200,7 @@ function TrophyShelf({
               <span className="trophy-niche-beam" aria-hidden="true" />
               <span className="award-plinth">
                 <span className="award-source">
-                  <TrophyArt item={item} won={won} />
+                  {won ? <ShelfWonTrophy item={item} controller={controller} /> : <TrophyArt item={item} won={false} />}
                 </span>
               </span>
               <strong>{item.title}</strong>
@@ -150,7 +225,25 @@ export function TrophyPage() {
   const catalog = useSession(recordingIndex)
   const [filter, setFilter] = useState<Filter>('all')
   const [category, setCategory] = useState<Category>('全部类别')
-  const [detail, setDetail] = useState<{ id: Trophy['id']; button: HTMLButtonElement }>()
+  const [detail, setDetail] = useState<{
+    id: Trophy['id']
+    button: HTMLButtonElement
+    originPose: OriginPose | null
+    onBeforeReveal?: () => void
+  }>()
+  const [stageClosing, setStageClosing] = useState(false)
+  const controllerRef = useRef<TrophyShelfLiveController | null>(null)
+  if (!controllerRef.current) {
+    controllerRef.current = new TrophyShelfLiveController()
+  }
+  const controller = controllerRef.current
+
+  useEffect(() => {
+    return () => {
+      controller.dispose()
+      controllerRef.current = null
+    }
+  }, [controller])
   const stats = useMemo(() => trophyStats(catalog, owned ?? []), [catalog, owned])
   const entries = useMemo(
     () =>
@@ -180,6 +273,12 @@ export function TrophyPage() {
   const visible = categoryEntries.filter(({ won }) => filter === 'all' || won === (filter === 'won'))
   const remainingXp = entries.reduce((sum, { item, won }) => sum + (won ? 0 : item.xp), 0)
   const selected = detail && entries.find(({ item }) => item.id === detail.id)
+  const stageOpen = !!(detail && selected)
+  const pauseBackground3d = stageOpen && !stageClosing
+
+  useLayoutEffect(() => {
+    controller.setPaused(pauseBackground3d)
+  }, [controller, pauseBackground3d])
 
   return (
     <main className="trophy-page" aria-label="奖杯">
@@ -264,8 +363,12 @@ export function TrophyPage() {
       {visible.length ? (
         <TrophyShelf
           awards={visible}
-          stageOpen={!!(detail && selected)}
-          inspect={({ item }, button) => setDetail({ id: item.id, button })}
+          stageOpen={pauseBackground3d}
+          controller={controller}
+          inspect={({ item }, button, originPose, onBeforeReveal) => {
+            setStageClosing(false)
+            setDetail({ id: item.id, button, originPose, onBeforeReveal })
+          }}
         />
       ) : (
         <div className="trophy-empty" role="status">
@@ -288,8 +391,14 @@ export function TrophyPage() {
         <AwardStage
           entries={[selected]}
           origin={detail.button}
+          originPose={detail.originPose}
+          onClosingStart={() => setStageClosing(true)}
+          onBeforeReveal={detail.onBeforeReveal}
           parts={trophyParts(selected.item.id, game, stats)}
-          close={() => setDetail(undefined)}
+          close={() => {
+            setStageClosing(false)
+            setDetail(undefined)
+          }}
         />
       )}
     </main>
