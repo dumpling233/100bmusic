@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { trophies, trophyCategories } from './trophies'
-import { buildTrophyGeometry } from './trophyMesh3d'
+import {
+  TROPHY_HALF_DEPTH,
+  TROPHY_HALF_SIZE,
+  TROPHY_XY_SLICES,
+  TROPHY_YZ_SLICES,
+  buildTrophyGeometry,
+} from './trophyMesh3d'
 import { sculptureForCategory, trophyVisualSpec } from './trophyVisual'
 
 const mesh = buildTrophyGeometry()
@@ -29,7 +35,7 @@ const triangles = Array.from({ length: indices.length / 3 }, (_, i) =>
   [0, 1, 2].map((j) => vertices[indices[i * 3 + j]]),
 )
 
-it('复用同一份静态 3D 奖杯网格，所有顶点属性与 WebGL 16 位索引有效', () => {
+it('复用同一份静态独立立体 3D 雕塑网格，所有顶点属性与 WebGL 16 位索引有效', () => {
   expect(buildTrophyGeometry()).toBe(mesh)
   expect(indices).toBeInstanceOf(Uint16Array)
   expect(indices.length % 3).toBe(0)
@@ -43,8 +49,38 @@ it('复用同一份静态 3D 奖杯网格，所有顶点属性与 WebGL 16 位�
   expect(new Set(parts)).toEqual(new Set([0, 1, 2, 3]))
 })
 
-it('水晶棱镜体、三层八角底座与双 3D 星环各自构成完全闭合流形，旋转 360° 零裂缝', () => {
-  for (const partId of [0, 1, 2, 3]) {
+it('无玻璃盒且无额外底座：雕塑正背面、体素挤出切片与双 3D 闭合星环结构正确', () => {
+  // Part 0: sculpted front (+1) & mirrored back (-1) domed caps spanning exact [-0.6, +0.6] and [0..1] UV
+  const capVerts = vertices.filter((v) => v.part === 0)
+  const frontCaps = capVerts.filter((v) => v.side > 0)
+  const backCaps = capVerts.filter((v) => v.side < 0)
+  expect(frontCaps.length).toBeGreaterThan(0)
+  expect(backCaps.length).toBe(frontCaps.length)
+  for (const v of capVerts) {
+    expect(Math.abs(v.x)).toBeLessThanOrEqual(TROPHY_HALF_SIZE + 1e-5)
+    expect(Math.abs(v.y)).toBeLessThanOrEqual(TROPHY_HALF_SIZE + 1e-5)
+    expect(Math.abs(v.z)).toBeGreaterThanOrEqual(TROPHY_HALF_DEPTH - 1e-5)
+    expect(v.u).toBeGreaterThanOrEqual(0)
+    expect(v.u).toBeLessThanOrEqual(1)
+    expect(v.v).toBeGreaterThanOrEqual(0)
+    expect(v.v).toBeLessThanOrEqual(1)
+  }
+
+  // Part 1: XY depth extrusion slices + YZ side-profile ribs strictly inside +/-TROPHY_HALF_DEPTH
+  const sliceTris = triangles.filter(([a]) => a.part === 1)
+  expect(sliceTris.length).toBe((TROPHY_XY_SLICES + TROPHY_YZ_SLICES) * 4)
+  for (const v of vertices.filter((vert) => vert.part === 1)) {
+    expect(Math.abs(v.x)).toBeLessThanOrEqual(TROPHY_HALF_SIZE + 1e-5)
+    expect(Math.abs(v.y)).toBeLessThanOrEqual(TROPHY_HALF_SIZE + 1e-5)
+    expect(Math.abs(v.z)).toBeLessThan(TROPHY_HALF_DEPTH)
+    expect(v.u).toBeGreaterThanOrEqual(0)
+    expect(v.u).toBeLessThanOrEqual(1)
+    expect(v.v).toBeGreaterThanOrEqual(0)
+    expect(v.v).toBeLessThanOrEqual(1)
+  }
+
+  // Part 2 & 3: closed watertight 3D torus orbital rings
+  for (const partId of [2, 3]) {
     const partTris = triangles.filter(([a, b, c]) => a.part === partId && b.part === partId && c.part === partId)
     expect(partTris.length).toBeGreaterThan(0)
     const edges = new Set<string>()
@@ -63,20 +99,23 @@ it('水晶棱镜体、三层八角底座与双 3D 星环各自构成完全闭合
   }
 })
 
-it('所有三角形面积为正、法线朝外，侧壁采用独立金属边缘材质，且不透明部件先于水晶本体绘制', () => {
-  let sawMonolith = false
-  let rimTris = 0
+it('所有三角形面积为正、法线朝外，绘制顺序满足 3D 星环 -> 实体挤出层 -> 正背面抗锯齿雕塑', () => {
+  // Draw order ranks: rings (2, 3) -> 0, extrusion core (1) -> 1, front/back caps (0) -> 2
+  const stageRank = (part: number) => (part >= 2 ? 0 : part === 1 ? 1 : 2)
+  let maxRankSeen = 0
+
   for (const [a, b, c] of triangles) {
     expect(a.part === b.part && b.part === c.part).toBe(true)
-    if (a.part === 0) sawMonolith = true
-    else expect(sawMonolith).toBe(false)
+    const rank = stageRank(a.part)
+    expect(rank).toBeGreaterThanOrEqual(maxRankSeen)
+    maxRankSeen = rank
 
-    const ux = b.x - a.x,
-      uy = b.y - a.y,
-      uz = b.z - a.z
-    const vx = c.x - a.x,
-      vy = c.y - a.y,
-      vz = c.z - a.z
+    const ux = b.x - a.x
+    const uy = b.y - a.y
+    const uz = b.z - a.z
+    const vx = c.x - a.x
+    const vy = c.y - a.y
+    const vz = c.z - a.z
     const cx = uy * vz - uz * vy
     const cy = uz * vx - ux * vz
     const cz = ux * vy - uy * vx
@@ -88,13 +127,8 @@ it('所有三角形面积为正、法线朝外，侧壁采用独立金属边缘�
     const any = (a.ny + b.ny + c.ny) / 3
     const anz = (a.nz + b.nz + c.nz) / 3
     expect(cx * anx + cy * any + cz * anz).toBeGreaterThan(0)
-
-    if (a.part === 0 && a.u < 0) {
-      expect(b.u < 0 && c.u < 0).toBe(true)
-      rimTris++
-    }
   }
-  expect(rimTris).toBe(16) // 8 octagonal-arch bevel segments * 2 triangles
+  expect(maxRankSeen).toBe(2)
 })
 
 it('6 大奖杯类别映射到 6 套独立 3D 雕塑贴图，64 枚奖杯均具唯一编号与合法金属档位', () => {

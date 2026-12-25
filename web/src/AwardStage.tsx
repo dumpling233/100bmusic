@@ -108,10 +108,14 @@ export function AwardStage({
     const enter = art.animate(
       [
         { transform: start || 'translateY(45px) scale(.35) rotateY(-145deg)', opacity: start ? 1 : 0 },
-        { transform: 'translateY(-6px) scale(1.06) rotateY(12deg)', opacity: 1, offset: 0.76 },
+        {
+          transform: start ? 'translateY(-4px) scale(1.03)' : 'translateY(-6px) scale(1.06) rotateY(12deg)',
+          opacity: 1,
+          offset: 0.76,
+        },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: start ? 460 : 760, easing: 'cubic-bezier(.19,.73,.24,1)' },
+      { duration: start ? 440 : 760, easing: 'cubic-bezier(.19,.73,.24,1)' },
     )
     flight.current = enter
     return () => enter.cancel()
@@ -160,7 +164,7 @@ export function AwardStage({
   return createPortal(
     <dialog
       ref={dialog}
-      className={'award-theatre tier-' + item.tier}
+      className={'award-theatre tier-' + item.tier + (won ? ' is-won' : ' is-locked')}
       aria-label={celebration ? '获得奖杯' : '奖杯详情'}
       onCancel={(e) => {
         e.preventDefault()
@@ -213,7 +217,7 @@ export function AwardStage({
         </div>
         <div className="award-drag-hint" aria-hidden="true">
           <Rotate3d size={13} />
-          拖拽 360° 旋转观赏 · 背面刻有专属铭牌
+          拖拽 360° 旋转观赏
         </div>
         <div className="award-description" key={item.id} aria-live="polite">
           <span className="award-eyebrow">

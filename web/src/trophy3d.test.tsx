@@ -153,3 +153,78 @@ it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextl
   act(() => root.unmount())
   expect(releaseSpy).toHaveBeenCalledWith('trophy-stage')
 })
+
+it('Trophy3D 按布局尺寸与最高 3x DPR 计算 WebGL 缓冲，免疫 WAAPI 进场 scale 缩放模糊并保持 1:1 投影', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const rafQueue: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    rafQueue.push(cb)
+    return rafQueue.length
+  })
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(3)
+
+  const glCanvas = document.createElement('canvas')
+  const beginFrame = vi.fn()
+  const drawTrophy = vi.fn()
+  vi.spyOn(trophyMesh3d, 'acquireTrophyRenderer').mockReturnValue({
+    canvas: glCanvas,
+    renderer: {
+      beginFrame,
+      drawTrophy,
+      syncArtwork: vi.fn(),
+      syncBackplate: vi.fn(),
+      isContextLost: () => false,
+    } as unknown as trophyMesh3d.TrophyWebGLRenderer,
+  })
+  vi.spyOn(trophyMesh3d, 'releaseTrophyRenderer').mockImplementation(() => {})
+
+  act(() => root.render(<Trophy3D item={trophies[0]} won slot="trophy-stage" interactive />))
+
+  const wrapper = host.querySelector<HTMLElement>('.trophy3d')!
+  const glHost = host.querySelector<HTMLElement>('.trophy3d-gl-host')!
+
+  // Mock real CSS layout size (200px wrapper, 248px glHost = 1.24x bleed) while getBoundingClientRect()
+  // is shrunk to 0.35x by AwardStage's WAAPI enter animation
+  Object.defineProperty(wrapper, 'clientWidth', { configurable: true, get: () => 200 })
+  Object.defineProperty(wrapper, 'clientHeight', { configurable: true, get: () => 200 })
+  Object.defineProperty(glHost, 'clientWidth', { configurable: true, get: () => 248 })
+  Object.defineProperty(glHost, 'clientHeight', { configurable: true, get: () => 248 })
+  vi.spyOn(glHost, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 86.8,
+    height: 86.8,
+    right: 86.8,
+    bottom: 86.8,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  })
+
+  // Trigger a single render tick — render() re-reads clientWidth/clientHeight & 3x DPR
+  const tick = rafQueue.shift()!
+  act(() => tick(performance.now()))
+
+  // 248px * 3x DPR = 744px (NOT 86.8 * 2 = 174px!)
+  expect(beginFrame).toHaveBeenCalledWith(744, 744)
+  expect(drawTrophy).toHaveBeenCalledTimes(1)
+
+  // Verify 1:1 projection lock: front face corner (+0.6, +0.6, +0.072) projects to exact 1/1.24 NDC
+  const call = drawTrophy.mock.calls[0][0] as { proj: Float32Array; model: Float32Array }
+  const corner = trophyMesh3d.projectLocalPoint(
+    trophyMesh3d.TROPHY_HALF_SIZE,
+    trophyMesh3d.TROPHY_HALF_SIZE,
+    trophyMesh3d.TROPHY_HALF_DEPTH,
+    call.proj,
+    call.model,
+  )
+  expect(corner.ndcX).toBeCloseTo(1 / 1.24, 2)
+  expect(corner.ndcY).toBeCloseTo(1 / 1.24, 2)
+
+  // Verify DPR is capped cleanly at 3 even on 4x screens
+  vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(4)
+  const tick2 = rafQueue.shift()!
+  act(() => tick2(performance.now() + 16))
+  expect(beginFrame).toHaveBeenLastCalledWith(744, 744)
+})

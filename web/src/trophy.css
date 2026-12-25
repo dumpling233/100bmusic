@@ -202,33 +202,37 @@
   opacity: 0.56;
 }
 
-/* Micro faceted tier gemstone inlay along sculpture base */
+/* Micro faceted tier gemstone inlay nestled cleanly below sculpture base */
 .trophy-art-gems {
   position: absolute;
-  bottom: 4.5%;
+  bottom: 1%;
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   pointer-events: none;
 }
 .trophy-art-gems i {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   transform: rotate(45deg);
   border-radius: 1px;
   background: linear-gradient(135deg, #ffffff, var(--metal));
-  box-shadow: 0 0 6px color-mix(in srgb, var(--metal) 80%, transparent);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--metal) 78%, transparent);
 }
 .trophy-art.is-locked .trophy-art-gems i {
   background: #676385;
   box-shadow: none;
-  opacity: 0.65;
+  opacity: 0.58;
+}
+.trophy-art.is-large .trophy-art-gems {
+  bottom: 0.5%;
+  gap: 4.5px;
 }
 .trophy-art.is-large .trophy-art-gems i {
-  width: 6.5px;
-  height: 6.5px;
+  width: 5px;
+  height: 5px;
 }
 
 /* ==========================================================================
@@ -253,7 +257,7 @@
   position: relative;
   width: 100%;
   height: 100%;
-  transition: opacity 200ms ease-out;
+  transition: opacity 180ms ease-out 40ms;
 }
 .trophy3d[data-gl='ready'] .trophy3d-fallback {
   opacity: 0;
@@ -261,13 +265,13 @@
 }
 .trophy3d-gl-host {
   position: absolute;
-  inset: -14%;
-  width: 128%;
-  height: 128%;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 220ms ease-out;
-  filter: drop-shadow(0 16px 22px #040210b8);
+  transition: opacity 160ms ease-out;
+  filter: drop-shadow(0 12px 18px #040210b0);
 }
 .trophy3d[data-gl='ready'] .trophy3d-gl-host {
   opacity: 1;
@@ -369,31 +373,31 @@
   z-index: -1;
 }
 .award-plinth::before {
-  inset: -24%;
+  inset: -22%;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--metal) 30%, transparent) 0%,
-    color-mix(in srgb, var(--trophy-accent, var(--metal)) 16%, transparent) 48%,
+    color-mix(in srgb, var(--metal) 26%, transparent) 0%,
+    color-mix(in srgb, var(--trophy-accent, var(--metal)) 14%, transparent) 48%,
     transparent 82%
   );
 }
 .award-plinth::after {
-  bottom: 1%;
-  width: 104%;
-  height: 14%;
-  border-radius: 100%;
+  bottom: 2%;
+  width: 86%;
+  height: 10.5%;
+  border-radius: 50%;
   background: radial-gradient(
-    ellipse,
-    #060412e6 14%,
-    color-mix(in srgb, var(--metal) 32%, #291f4d) 54%,
-    #181232 70%,
-    transparent 86%
+    ellipse at center,
+    #04020ed4 16%,
+    color-mix(in srgb, var(--metal) 24%, #1c1538) 54%,
+    color-mix(in srgb, var(--metal) 10%, transparent) 74%,
+    transparent 90%
   );
-  border: 1px solid color-mix(in srgb, var(--metal) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--metal) 46%, transparent);
   box-shadow:
-    0 4px 0 #1f173c,
-    0 8px 18px #040210cc,
-    0 0 22px color-mix(in srgb, var(--metal) 36%, transparent);
+    0 6px 16px #03010ec4,
+    0 0 18px color-mix(in srgb, var(--metal) 26%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--metal) 36%, transparent);
 }
 
 .trophy-focus .award-plinth {
@@ -407,8 +411,11 @@
   width: 100%;
   aspect-ratio: 1;
 }
+.award-source,
+.award-slot {
+  margin-bottom: 4%;
+}
 .award-source {
-  margin-bottom: 7%;
   transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -454,7 +461,8 @@
 }
 .trophy-focus-foot {
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid #ffffff16;
@@ -465,11 +473,13 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   color: #a99ec9;
+  white-space: nowrap;
 }
 .trophy-inspect-cue {
   gap: 5px;
   color: var(--metal);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .trophy-progress-row {
@@ -586,16 +596,16 @@
 }
 
 .trophy-piece .award-plinth {
-  width: min(74%, 112px);
+  width: min(76%, 114px);
   margin-top: 2px;
 }
 .trophy-piece:not(.won) .award-plinth::before {
-  opacity: 0.34;
+  opacity: 0.3;
 }
 .trophy-piece:not(.won) .award-plinth::after {
-  opacity: 0.56;
-  border-color: #7c72a666;
-  box-shadow: 0 3px 0 #1c1633;
+  opacity: 0.52;
+  border-color: #7c72a655;
+  box-shadow: 0 4px 10px #03010ea6;
 }
 .trophy-piece.won {
   background:
@@ -746,14 +756,26 @@ dialog.award-theatre[open]::backdrop {
 }
 .award-scene-light {
   margin: 12px auto 12px;
-  width: min(72%, 30svh, 236px);
+  width: min(74%, 31svh, 244px);
 }
 .award-scene-light::after {
-  width: 118%;
+  width: 88%;
   animation: podium-open 530ms ease-out both;
 }
-.award-slot {
-  margin-bottom: 6%;
+.award-theatre.is-locked .award-scene-light::before {
+  opacity: 0.48;
+}
+.award-theatre.is-locked .award-scene-light::after {
+  border-color: #9e93cc48;
+  box-shadow:
+    0 6px 16px #03010ec4,
+    0 0 14px #9e93cc26;
+}
+.award-theatre.is-locked .award-rays {
+  opacity: 0.09;
+}
+.award-theatre.is-locked .award-sparks {
+  display: none;
 }
 .award-drag-hint {
   justify-content: center;
@@ -996,12 +1018,27 @@ dialog.award-theatre[open].is-leaving::backdrop {
     gap: 3px;
   }
   .trophy-focus {
-    padding: 15px 12px;
-    gap: 5%;
+    padding: 18px 18px 18px 16px;
+    gap: 12px;
     border-radius: 18px;
   }
+  .trophy-focus .trophy-stage-reticle,
+  .award-scene .trophy-stage-reticle {
+    inset: 8px;
+  }
+  .trophy-focus .trophy-stage-reticle .reticle-corner,
+  .award-scene .trophy-stage-reticle .reticle-corner {
+    width: 12px;
+    height: 12px;
+  }
   .trophy-focus .award-plinth {
-    width: 34%;
+    width: 35%;
+    min-width: 108px;
+    max-width: 132px;
+  }
+  .trophy-focus-badges {
+    gap: 5px 6px;
+    margin-bottom: 4px;
   }
   .trophy-focus-copy strong {
     font-size: 19px;
@@ -1040,7 +1077,7 @@ dialog.award-theatre[open].is-leaving::backdrop {
     width: 90%;
   }
   .trophy-piece .award-plinth {
-    width: min(78%, 94px);
+    width: min(80%, 96px);
   }
   .trophy-niche-head {
     font-size: 10px;
@@ -1088,7 +1125,9 @@ dialog.award-theatre[open].is-leaving::backdrop {
   .award-source,
   .trophy-meter i,
   .trophy-piece,
-  .trophy-art-sheen {
+  .trophy-art-sheen,
+  .trophy3d-fallback,
+  .trophy3d-gl-host {
     transition: none;
   }
   .trophy-piece {

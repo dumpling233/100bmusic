@@ -1,14 +1,18 @@
 /**
- * Zero-dependency, persistent-pool WebGL 3D Sculpted Trophy Engine.
- * Built with the same architecture and craft as packMesh3d.ts:
- * - Watertight closed 3D geometry: chamfered crystal award monolith (front relief + solid beveled
- *   sides + engraved brushed-metal collector backplate), solid 3-tier octagonal metallic-obsidian
- *   pedestal, and twin 3D orbiting vinyl/starlight halo rings with depth-buffered occlusion.
- * - GPU GLSL metallic tier grading (Bronze / Silver / 24K Gold / Prismatic Iridescent / Locked
- *   Smoked Obsidian), luminance-derived Sobel relief normal lighting, 3-point studio speculars,
- *   luxury diagonal shimmer sweep, and Fresnel crystal edge refraction.
- * - Persistent pooled WebGL canvas+renderer slots ('trophy-focus', 'trophy-stage') preventing
- *   context exhaustion and shader recompilation across modal/tab switches.
+ * Zero-dependency, persistent-pool WebGL 3D Freestanding Volumetric Sculpted Trophy Engine.
+ * - Renders ONLY the exact sculpted 3D trophy silhouette directly in 3D space (ZERO glass slab,
+ *   ZERO duplicate pedestal): subtle convex-domed front & back sculpted faces + tightly spaced
+ *   XY & YZ volumetric extrusion slices that discard transparent pixels cleanly so the solid
+ *   metallic thickness of every horn, vinyl disc, microphone, harp, laurel vault, and sculpted
+ *   pedestal gleams seamlessly at every angle (0° -> 35° -> 88°/90° -> 180°).
+ * - Exact W3C CSS-filter-equivalent 4-tier GPU metallic grading (Bronze / Silver / 24K Gold /
+ *   Prismatic Iridescent / Locked Smoked Obsidian) for 1:1 visual parity with shelf TrophyArt.
+ * - Back face renders the sculpted solid metallic back with a silhouette-clipped collector
+ *   engraving (100B MUSIC, title, serial NO. XX / 64) inlaid strictly onto the solid metal.
+ * - Delicate optional 3D orbiting metallic torus rings with true depth occlusion for earned
+ *   Tier 3 Gold (1 ring) and Tier 4 Prismatic (2 rings) trophies.
+ * - WebGL 1 NPOT-safe LINEAR + CLAMP_TO_EDGE filtering works natively on both 512x512 and
+ *   768x768 WebP assets without mipmap blackouts, and preserves highp precision across ANGLE.
  */
 
 import { hexToRgb, mat4Model, mat4Perspective, projectLocalPoint } from './packMesh3d'
@@ -20,21 +24,28 @@ import {
 
 export { hexToRgb, mat4Model, mat4Perspective, projectLocalPoint }
 
+export const TROPHY_HALF_SIZE = 0.6
+export const TROPHY_HALF_DEPTH = 0.072
+export const TROPHY_XY_SLICES = 40
+export const TROPHY_YZ_SLICES = 64
+
 const VERT_SRC = `
 precision highp float;
 attribute vec3 aPos;
 attribute vec3 aNorm;
 attribute vec2 aUv;
-attribute float aSide; // +1 front, -1 back, 0 rim/pedestal/ring
-attribute float aPart; // 0 crystal monolith, 1 stepped pedestal, 2 primary 3D ring, 3 secondary 3D ring
+attribute float aSide; // +1 front cap, -1 back cap, 0 volumetric extrusion slices & 3D rings
+attribute float aPart; // 0 front/back sculpted caps, 1 volumetric extrusion core, 2 primary ring, 3 secondary ring
 
 uniform mat4 uProj;
 uniform mat4 uModel;
+uniform mat3 uRot;
 uniform float uTime;
-uniform float uRingCount; // 0, 1, or 2
+uniform float uRingCount; // 0, 1 (Gold), or 2 (Prismatic)
 
 varying vec2 vUv;
 varying vec3 vNormal;
+varying vec3 vLocalNorm;
 varying vec3 vViewPos;
 varying float vSide;
 varying float vPart;
@@ -47,26 +58,26 @@ void main() {
   if (aPart > 1.5) {
     float active = (aPart < 2.5) ? step(0.5, uRingCount) : step(1.5, uRingCount);
     if (active < 0.5) {
-      // Collapse inactive rings cleanly to degenerate zero-area points off-axis
+      // Collapse inactive rings cleanly outside clip space
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       vUv = aUv;
       vNormal = vec3(0.0, 0.0, 1.0);
+      vLocalNorm = vec3(0.0, 0.0, 1.0);
       vViewPos = vec3(0.0, 0.0, 1.0);
       vSide = aSide;
       vPart = aPart;
       vLocal = pos;
       return;
     }
-    // Live 3D orbital precession in local trophy space with true depth occlusion!
+    // Live 3D orbital precession around sculpture heart (y = +0.07) with true depth occlusion
     float isSecond = step(2.5, aPart);
-    float spin = uTime * (isSecond > 0.5 ? -0.62 : 0.48) + isSecond * 1.4;
-    float tiltX = isSecond > 0.5 ? -0.46 : 0.38;
-    float tiltZ = isSecond > 0.5 ? 0.42 : -0.28;
+    float spin = uTime * (isSecond > 0.5 ? -0.58 : 0.44) + isSecond * 1.45;
+    float tiltX = isSecond > 0.5 ? -0.42 : 0.36;
+    float tiltZ = isSecond > 0.5 ? 0.38 : -0.30;
     float cs = cos(spin), ss = sin(spin);
     float cx = cos(tiltX), sx = sin(tiltX);
     float cz = cos(tiltZ), sz = sin(tiltZ);
 
-    // Center rings around the upper trophy sculpture heart (y = 0.14)
     vec3 p = pos;
     vec3 n = norm;
     // Spin around local Y
@@ -78,7 +89,7 @@ void main() {
     // Tilt around Z
     p = vec3(p.x * cz - p.y * sz, p.x * sz + p.y * cz, p.z);
     n = vec3(n.x * cz - n.y * sz, n.x * sz + n.y * cz, n.z);
-    p.y += 0.14;
+    p.y += 0.07;
     pos = p;
     norm = n;
   }
@@ -86,7 +97,8 @@ void main() {
   vec4 mvPos = uModel * vec4(pos, 1.0);
   gl_Position = uProj * mvPos;
   vViewPos = -mvPos.xyz;
-  vNormal = normalize(mat3(uModel) * norm);
+  vLocalNorm = normalize(norm);
+  vNormal = normalize(uRot * vLocalNorm);
   vUv = aUv;
   vSide = aSide;
   vPart = aPart;
@@ -99,17 +111,20 @@ precision highp float;
 
 uniform sampler2D uFrontTex;
 uniform sampler2D uBackTex;
+uniform mat3 uRot;
+uniform vec2 uTexel;
 uniform vec3 uAccent;
 uniform float uTier;     // 1 bronze, 2 silver, 3 gold, 4 prismatic
 uniform float uWon;      // 1 earned, 0 locked
 uniform vec2 uPointer;   // -1..1
 uniform float uTime;
 uniform float uHolo;
-uniform float uFlash;    // 0..1 celebratory / switch glint sweep
+uniform float uFlash;    // 0..1 tap / celebratory metallic flash sweep
 uniform float uAlpha;
 
 varying vec2 vUv;
 varying vec3 vNormal;
+varying vec3 vLocalNorm;
 varying vec3 vViewPos;
 varying float vSide;
 varying float vPart;
@@ -119,148 +134,208 @@ vec3 rainbow(float t) {
   return 0.56 + 0.44 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
 }
 
-// Physical 3-stop metallic grading curve on neutral studio platinum luminance
-vec3 gradeMetal(float lum, float tier, float won, vec3 accent, float iridPhase) {
+// Exact W3C Filter Effects Level 1 matrices for 1:1 color parity with shelf TrophyArt CSS
+vec3 cssSepia(vec3 c, float p) {
+  float q = 1.0 - p;
+  return clamp(vec3(
+    dot(c, vec3(0.393 + 0.607 * q, 0.769 - 0.769 * q, 0.189 - 0.189 * q)),
+    dot(c, vec3(0.349 - 0.349 * q, 0.686 + 0.314 * q, 0.168 - 0.168 * q)),
+    dot(c, vec3(0.272 - 0.272 * q, 0.534 - 0.534 * q, 0.131 + 0.869 * q))
+  ), 0.0, 1.0);
+}
+
+vec3 cssSaturate(vec3 c, float s) {
+  return clamp(vec3(
+    dot(c, vec3(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s)),
+    dot(c, vec3(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s)),
+    dot(c, vec3(0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s))
+  ), 0.0, 1.0);
+}
+
+vec3 cssHueRotate(vec3 c, float deg) {
+  float rad = deg * 0.017453292519943295;
+  float cs = cos(rad);
+  float sn = sin(rad);
+  return clamp(vec3(
+    dot(c, vec3(0.213 + cs * 0.787 - sn * 0.213, 0.715 - cs * 0.715 - sn * 0.715, 0.072 - cs * 0.072 + sn * 0.928)),
+    dot(c, vec3(0.213 - cs * 0.213 + sn * 0.143, 0.715 + cs * 0.285 + sn * 0.140, 0.072 - cs * 0.072 - sn * 0.283)),
+    dot(c, vec3(0.213 - cs * 0.213 - sn * 0.787, 0.715 - cs * 0.715 + sn * 0.715, 0.072 + cs * 0.928 + sn * 0.072))
+  ), 0.0, 1.0);
+}
+
+vec3 cssContrast(vec3 c, float k) {
+  return clamp((c - 0.5) * k + 0.5, 0.0, 1.0);
+}
+
+// 1:1 CSS metallic grading chain applied directly to studio sculpture RGB
+vec3 gradeSculpture(vec3 rgb, float tier, float won, vec3 accent, float iridPhase) {
   if (won < 0.5) {
-    // Smoked gunmetal & matte museum obsidian for un-earned sculptures
-    vec3 lo = vec3(0.055, 0.055, 0.095);
-    vec3 mid = vec3(0.18, 0.185, 0.27);
-    vec3 hi = vec3(0.46, 0.47, 0.59);
-    return lum < 0.55
-      ? mix(lo, mid, lum / 0.55)
-      : mix(mid, hi, (lum - 0.55) / 0.45);
+    vec3 locked = cssSaturate(cssContrast(clamp(rgb * 0.46, 0.0, 1.0), 1.16), 0.22);
+    // Subtle cool museum obsidian shadow depth
+    return locked * vec3(0.95, 0.96, 1.05);
   }
   if (tier < 1.5) {
-    // Tier 1: Cast Rose-Bronze / Burnished Copper
-    vec3 lo = vec3(0.14, 0.055, 0.035);
-    vec3 mid = vec3(0.77, 0.43, 0.25);
-    vec3 hi = vec3(1.00, 0.89, 0.77);
-    return lum < 0.52
-      ? mix(lo, mid, lum / 0.52)
-      : mix(mid, hi, (lum - 0.52) / 0.48);
+    // Tier 1 Bronze: sepia(0.84) saturate(1.78) hue-rotate(-18deg) brightness(0.98) contrast(1.08)
+    vec3 c = cssSepia(rgb, 0.84);
+    c = cssSaturate(c, 1.78);
+    c = cssHueRotate(c, -18.0);
+    c = clamp(c * 0.98, 0.0, 1.0);
+    return cssContrast(c, 1.08);
   }
   if (tier < 2.5) {
-    // Tier 2: Mirror Sterling Silver / Cryo-Platinum
-    vec3 lo = vec3(0.08, 0.12, 0.20);
-    vec3 mid = vec3(0.67, 0.79, 0.93);
-    vec3 hi = vec3(0.98, 1.00, 1.00);
-    return lum < 0.54
-      ? mix(lo, mid, lum / 0.54)
-      : mix(mid, hi, (lum - 0.54) / 0.46);
+    // Tier 2 Silver: sepia(0.18) saturate(1.42) hue-rotate(176deg) brightness(1.09) contrast(1.08)
+    vec3 c = cssSepia(rgb, 0.18);
+    c = cssSaturate(c, 1.42);
+    c = cssHueRotate(c, 176.0);
+    c = clamp(c * 1.09, 0.0, 1.0);
+    return cssContrast(c, 1.08);
   }
   if (tier < 3.5) {
-    // Tier 3: 24K Championship Brushed Gold
-    vec3 lo = vec3(0.19, 0.10, 0.02);
-    vec3 mid = vec3(0.94, 0.67, 0.17);
-    vec3 hi = vec3(1.00, 0.96, 0.78);
-    return lum < 0.50
-      ? mix(lo, mid, lum / 0.50)
-      : mix(mid, hi, (lum - 0.50) / 0.50);
+    // Tier 3 24K Gold: sepia(0.95) saturate(2.55) hue-rotate(4deg) brightness(1.09) contrast(1.10)
+    vec3 c = cssSepia(rgb, 0.95);
+    c = cssSaturate(c, 2.55);
+    c = cssHueRotate(c, 4.0);
+    c = clamp(c * 1.09, 0.0, 1.0);
+    return cssContrast(c, 1.10);
   }
-  // Tier 4: Prismatic Diamond-Chrome with live iridescent dispersion
-  vec3 lo = vec3(0.11, 0.08, 0.22);
-  vec3 mid = mix(vec3(0.84, 0.82, 0.98), rainbow(iridPhase), 0.34);
-  vec3 hi = mix(vec3(1.00, 0.99, 1.00), rainbow(iridPhase + 0.18), 0.22);
-  vec3 base = lum < 0.52
-    ? mix(lo, mid, lum / 0.52)
-    : mix(mid, hi, (lum - 0.52) / 0.48);
-  return mix(base, base * (0.85 + 0.30 * accent), 0.22);
+  // Tier 4 Prismatic Diamond-Chrome: brightness(1.13) contrast(1.10) saturate(1.22) + live dispersion
+  vec3 c = cssSaturate(cssContrast(clamp(rgb * 1.13, 0.0, 1.0), 1.10), 1.22);
+  float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+  vec3 prism = mix(rainbow(iridPhase), accent, 0.24);
+  float prismMask = smoothstep(0.18, 0.88, lum);
+  return mix(c, clamp(c * (0.86 + 0.36 * prism) + prism * 0.12, 0.0, 1.0), 0.38 * prismMask);
+}
+
+vec3 tierMetalKey(float tier, float won, vec3 accent, float iridPhase) {
+  if (won < 0.5) return vec3(0.46, 0.48, 0.62);
+  if (tier < 1.5) return vec3(0.91, 0.64, 0.49);
+  if (tier < 2.5) return vec3(0.76, 0.88, 0.99);
+  if (tier < 3.5) return vec3(1.00, 0.84, 0.44);
+  return mix(vec3(0.90, 0.82, 1.00), rainbow(iridPhase), 0.45);
 }
 
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(vViewPos);
   float ndv = max(dot(N, V), 0.0);
-  float fresnel = pow(1.0 - ndv, 2.4);
+  float fresnel = pow(1.0 - ndv, 2.5);
 
   // Studio 3-point museum lighting: interactive key light + warm rim + crisp top catchlight
-  vec3 L1 = normalize(vec3(-0.34 + uPointer.x * 0.95 + sin(uTime * 0.7) * 0.16, 0.76 - uPointer.y * 0.72, 1.38));
-  vec3 L2 = normalize(vec3(0.82, -0.22, 0.85));
-  vec3 L3 = normalize(vec3(-0.56, 0.92, 0.55));
+  vec3 L1 = normalize(vec3(-0.30 + uPointer.x * 0.92 + sin(uTime * 0.65) * 0.14, 0.74 - uPointer.y * 0.68, 1.44));
+  vec3 L2 = normalize(vec3(0.84, -0.18, 0.82));
+  vec3 L3 = normalize(vec3(-0.54, 0.92, 0.56));
 
-  float iridPhase = ndv * 2.3 + vLocal.x * 0.95 - vLocal.y * 0.65 + uTime * 0.18 + uPointer.x * 0.55;
-  vec3 tierTint = gradeMetal(0.76, uTier, uWon, uAccent, iridPhase);
-  vec3 holoCol = mix(uAccent, rainbow(iridPhase), uTier > 3.5 ? 0.82 : 0.45);
+  float iridPhase = ndv * 2.1 + vLocal.x * 0.95 - vLocal.y * 0.65 + uTime * 0.20 + uPointer.x * 0.55;
+  vec3 tierTint = tierMetalKey(uTier, uWon, uAccent, iridPhase);
+  vec3 holoCol = mix(uAccent, rainbow(iridPhase), uTier > 3.5 ? 0.80 : 0.42);
 
-  // Luxury moving diagonal catchlight sweep + celebratory flash wave
-  float sweepPos = mod(uTime * 0.34, 4.2) - 1.6;
-  float diag = vLocal.x * 0.8 + vLocal.y * 0.46 - sweepPos;
-  float sweepGlint = exp(-diag * diag * 26.0) * (uWon > 0.5 ? 0.34 : 0.12);
+  // Luxury moving diagonal metallic catchlight sweep + celebratory / tap flash wave
+  float sweepPos = mod(uTime * 0.32, 4.4) - 1.7;
+  float diag = vLocal.x * 0.82 + vLocal.y * 0.46 - sweepPos;
+  float sweepGlint = exp(-diag * diag * 26.0) * (uWon > 0.5 ? 0.30 : 0.10);
 
   float flashPos = (1.0 - uFlash) * 2.8 - 1.4;
-  float flashDiag = vLocal.x * 0.85 - vLocal.y * 0.4 - flashPos;
-  float flashGlint = uFlash * exp(-flashDiag * flashDiag * 20.0) * 0.95;
+  float flashDiag = vLocal.x * 0.85 - vLocal.y * 0.42 - flashPos;
+  float flashGlint = uFlash * exp(-flashDiag * flashDiag * 20.0) * 0.92;
 
-  // --- PART 2 & 3: Real 3D Orbiting Metallic / Prismatic Halo Rings ---
+  // --- PART 2 & 3: Delicate 3D Orbiting Metallic / Prismatic Torus Rings (Tier 3 & Tier 4) ---
   if (vPart > 1.5) {
     float diff1 = max(dot(N, L1), 0.0);
     vec3 H1 = normalize(L1 + V);
     vec3 H3 = normalize(L3 + V);
-    float spec = pow(max(dot(N, H1), 0.0), 32.0) * 0.95 + pow(max(dot(N, H3), 0.0), 18.0) * 0.48;
-    vec3 ringBase = uTier > 3.5 ? mix(tierTint, rainbow(iridPhase + vPart * 0.35), 0.52) : mix(tierTint, uAccent, 0.24);
-    vec3 lit = ringBase * (0.48 + diff1 * 0.58) + vec3(1.0) * spec * 0.72 + holoCol * fresnel * 0.68;
-    gl_FragColor = vec4(lit, 0.92 * uAlpha);
-    return;
-  }
-
-  // --- PART 1: Solid 3D Stepped Octagonal Obsidian & Metal Pedestal ---
-  if (vPart > 0.5) {
-    float diff1 = max(dot(N, L1), 0.0);
-    float diff2 = max(dot(N, L2), 0.0);
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
-    vec3 H3 = normalize(L3 + V);
-    float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
-    float spec2 = pow(max(dot(N, H2), 0.0), 18.0);
-    float spec3 = pow(max(dot(N, H3), 0.0), 22.0);
-
-    // Metallic collars at top bevel (y > -0.525) & base rim (y < -0.695); brushed dark obsidian waist in between
-    float isTrim = max(smoothstep(-0.545, -0.515, vLocal.y), smoothstep(-0.685, -0.71, vLocal.y));
-    // Luminous accent light channel inlaid right under the upper metal collar
-    float lightChannel = exp(-pow((vLocal.y + 0.558) * 95.0, 2.0)) * (uWon > 0.5 ? 1.0 : 0.25);
-    // Subtle horizontal brushed lathe grain
-    float grain = 0.96 + 0.04 * sin(vLocal.y * 260.0 + vLocal.x * 18.0);
-
-    vec3 obsidian = vec3(0.085, 0.082, 0.13) * grain;
-    vec3 trimMetal = gradeMetal(0.72 * grain, uTier, uWon, uAccent, iridPhase);
-    vec3 baseCol = mix(obsidian, trimMetal, isTrim);
-
-    vec3 lit = baseCol * (0.48 + diff1 * 0.55 + diff2 * 0.18);
-    lit += mix(vec3(1.0), tierTint, 0.35) * (spec1 * (0.45 + isTrim * 0.55) + spec3 * 0.32 + sweepGlint * 0.45);
-    lit += uAccent * spec2 * 0.24;
-    lit += mix(tierTint, uAccent, 0.55) * fresnel * (0.28 + isTrim * 0.35);
-    lit += mix(uAccent, vec3(1.0), 0.32) * lightChannel * 1.15;
-    lit += mix(vec3(1.0), tierTint, 0.3) * flashGlint * 0.5;
-
+    float spec = pow(max(dot(N, H1), 0.0), 34.0) * 0.95 + pow(max(dot(N, H3), 0.0), 18.0) * 0.46;
+    vec3 ringBase = uTier > 3.5
+      ? mix(tierTint, rainbow(iridPhase + vPart * 0.35), 0.52)
+      : mix(tierTint, uAccent, 0.20);
+    vec3 lit = ringBase * (0.48 + diff1 * 0.58)
+      + vec3(1.0) * (spec * 0.74 + flashGlint * 0.45)
+      + holoCol * fresnel * 0.68;
     gl_FragColor = vec4(lit, uAlpha);
     return;
   }
 
-  // --- PART 0: Sculpted 3D Beveled Crystal Collector's Award Monolith ---
-  if (vUv.x < 0.0) {
-    // Solid beveled metallic-crystal side walls (watertight at 90-deg side inspection!)
-    float diff1 = max(dot(N, L1), 0.0);
+  // --- PART 1: Solid Volumetric Extrusion Slices (40 XY depth slices + 64 recessed YZ side-profile ribs) ---
+  if (vPart > 0.5) {
+    vec4 s = texture2D(uFrontTex, vUv);
+    float zSign = clamp(vLocal.z / 0.072, -1.0, 1.0);
+    float zNorm = abs(zSign);
+    float isYzRib = step(0.5, abs(vLocalNorm.x));
+    // Recessed YZ ribs sit strictly inside the 40 XY slices so only ultra-smooth XY contours show at 0-84 deg,
+    // while YZ ribs seamlessly bridge exact 85-95 deg edge-on views with zero gaps or waffle steps
+    float cutoff = isYzRib > 0.5 ? 0.52 : mix(0.45, 0.48, smoothstep(0.90, 1.0, zNorm));
+    if (s.a < cutoff) discard;
+
+    // Unified multi-scale alpha-gradient outward side-wall normal (identical across XY & YZ slices -> zero waffle!)
+    vec2 t1 = uTexel * 3.5;
+    vec2 t2 = uTexel * 11.0;
+    float aL1 = texture2D(uFrontTex, clamp(vUv + vec2(-t1.x, 0.0), 0.0, 1.0)).a;
+    float aR1 = texture2D(uFrontTex, clamp(vUv + vec2( t1.x, 0.0), 0.0, 1.0)).a;
+    float aU1 = texture2D(uFrontTex, clamp(vUv + vec2(0.0, -t1.y), 0.0, 1.0)).a;
+    float aD1 = texture2D(uFrontTex, clamp(vUv + vec2(0.0,  t1.y), 0.0, 1.0)).a;
+
+    float aL2 = texture2D(uFrontTex, clamp(vUv + vec2(-t2.x, 0.0), 0.0, 1.0)).a;
+    float aR2 = texture2D(uFrontTex, clamp(vUv + vec2( t2.x, 0.0), 0.0, 1.0)).a;
+    float aU2 = texture2D(uFrontTex, clamp(vUv + vec2(0.0, -t2.y), 0.0, 1.0)).a;
+    float aD2 = texture2D(uFrontTex, clamp(vUv + vec2(0.0,  t2.y), 0.0, 1.0)).a;
+
+    vec2 grad = vec2(
+      (aL1 - aR1) * 0.58 + (aL2 - aR2) * 0.42,
+      (aD1 - aU1) * 0.58 + (aD2 - aU2) * 0.42
+    );
+    float gradLen = length(grad);
+    vec2 radialXY = vec2(vLocal.x, vLocal.y * 0.35);
+    float radLen = length(radialXY);
+    vec2 fallbackXY = radLen > 0.01 ? radialXY / radLen : vec2(1.0, 0.0);
+    vec2 outXY = mix(fallbackXY, grad / max(gradLen, 0.001), smoothstep(0.015, 0.16, gradLen));
+    vec3 localSideN = normalize(vec3(outXY, zSign * 0.42));
+    vec3 sideN = normalize(uRot * localSideN);
+
+    float diff1 = max(dot(sideN, L1), 0.0);
+    float diff2 = max(dot(sideN, L2), 0.0);
     vec3 H1 = normalize(L1 + V);
     vec3 H3 = normalize(L3 + V);
-    float spec = pow(max(dot(N, H1), 0.0), 48.0) * 0.92 + pow(max(dot(N, H3), 0.0), 20.0) * 0.42;
-    float spine = exp(-vSide * vSide * 26.0);
-    vec3 rimBase = mix(tierTint * 0.72, uAccent, 0.22 + spine * 0.26);
-    vec3 lit = rimBase * (0.52 + diff1 * 0.54) + vec3(1.0) * (spec + sweepGlint * 0.6) + holoCol * fresnel * 0.72;
-    gl_FragColor = vec4(lit, (0.86 + 0.14 * fresnel) * uAlpha);
+    float spec1 = pow(max(dot(sideN, H1), 0.0), 42.0);
+    float spec3 = pow(max(dot(sideN, H3), 0.0), 20.0);
+    float sideFresnel = pow(1.0 - max(dot(sideN, V), 0.0), 2.3);
+
+    // Smooth solid cast-metal rim with rounded bevel crown along Z (zero filigree striping / zero zebra lines)
+    float baseShadow = smoothstep(0.70, 0.90, vUv.y);
+    float crown = 0.84 + 0.16 * cos(zSign * 1.570796);
+    vec3 castMetal = uWon > 0.5
+      ? mix(tierTint * 0.62, tierTint * 0.36, baseShadow)
+      : mix(vec3(0.20, 0.21, 0.29), vec3(0.12, 0.125, 0.18), baseShadow);
+    vec3 graded = gradeSculpture(s.rgb, uTier, uWon, uAccent, iridPhase);
+    vec3 sideBase = mix(castMetal, graded * 0.72, 0.14) * crown;
+    float wonScale = uWon > 0.5 ? 1.0 : 0.34;
+
+    vec3 sideLit = sideBase * (0.54 + diff1 * 0.58 + diff2 * 0.18);
+    sideLit += mix(vec3(1.0), tierTint, 0.36) * (spec1 * 0.80 + spec3 * 0.34 + sweepGlint * 0.52) * wonScale;
+    sideLit += holoCol * sideFresnel * (0.24 + uHolo * 0.42) * (uWon > 0.5 ? 1.0 : 0.40);
+    sideLit += mix(vec3(1.0), tierTint, 0.32) * flashGlint * 0.62;
+    sideLit = sideLit / (vec3(1.0) + max(sideLit - vec3(0.90), vec3(0.0)) * 0.55);
+
+    gl_FragColor = vec4(sideLit, uAlpha);
     return;
   }
 
-  if (vSide > 0.0) {
-    // FRONT FACE: High-detail sculpted 3D trophy artwork with GPU Sobel relief normal lighting!
-    vec4 s = texture2D(uFrontTex, vUv);
-    float tex = 1.0 / 512.0;
-    float lL = dot(texture2D(uFrontTex, vUv + vec2(-tex, 0.0)).rgb, vec3(0.3, 0.59, 0.11));
-    float lR = dot(texture2D(uFrontTex, vUv + vec2(tex, 0.0)).rgb, vec3(0.3, 0.59, 0.11));
-    float lD = dot(texture2D(uFrontTex, vUv + vec2(0.0, tex)).rgb, vec3(0.3, 0.59, 0.11));
-    float lU = dot(texture2D(uFrontTex, vUv + vec2(0.0, -tex)).rgb, vec3(0.3, 0.59, 0.11));
+  // --- PART 0 (vSide > 0): FRONT SCULPTED FACE (100% freestanding, ZERO glass overlay!) ---
+  vec4 s = texture2D(uFrontTex, vUv);
+  if (s.a < 0.04) discard;
 
-    // Perturb 3D surface normal by sculpture relief slope so moving light glides across grooves & facets
-    vec3 reliefN = normalize(N + vec3((lL - lR) * 1.15, (lD - lU) * 1.15, 0.0) * s.a);
+  float lL = dot(texture2D(uFrontTex, clamp(vUv + vec2(-uTexel.x, 0.0), 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float lR = dot(texture2D(uFrontTex, clamp(vUv + vec2( uTexel.x, 0.0), 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float lU = dot(texture2D(uFrontTex, clamp(vUv + vec2(0.0, -uTexel.y), 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+  float lD = dot(texture2D(uFrontTex, clamp(vUv + vec2(0.0,  uTexel.y), 0.0, 1.0)).rgb, vec3(0.299, 0.587, 0.114));
+
+  float lum = dot(s.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 graded = gradeSculpture(s.rgb, uTier, uWon, uAccent, iridPhase);
+  float wonScale = uWon > 0.5 ? 1.0 : 0.30;
+
+  if (vSide > 0.0) {
+    // Gentle Sobel micro-relief (~0.42) keeps fine grooves, filigree & strings 100% tack-sharp
+    vec3 localReliefN = normalize(vLocalNorm + vec3((lL - lR) * 0.42, (lD - lU) * 0.42, 0.0) * s.a);
+    vec3 reliefN = normalize(uRot * localReliefN);
+
     float diff1 = max(dot(reliefN, L1), 0.0);
     float diff2 = max(dot(reliefN, L2), 0.0);
     vec3 H1 = normalize(L1 + V);
@@ -269,52 +344,56 @@ void main() {
     float ndh1 = max(dot(reliefN, H1), 0.0);
     float ndh2 = max(dot(reliefN, H2), 0.0);
     float ndh3 = max(dot(reliefN, H3), 0.0);
+    float reliefFresnel = pow(1.0 - max(dot(reliefN, V), 0.0), 2.7);
 
-    float lum = dot(s.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 statueCol = gradeMetal(lum, uTier, uWon, uAccent, iridPhase);
-    // Keep neutral cool diamond sparkle on brightest crystal facets
-    float crystalSpark = smoothstep(0.86, 0.99, lum) * s.a;
-    statueCol = mix(statueCol, vec3(1.0, 0.995, 1.0), crystalSpark * (uWon > 0.5 ? 0.34 : 0.10));
+    // Neutral front illumination centered around 1.0 for 1:1 visual parity with list TrophyArt
+    vec3 statueLit = graded * (0.78 + diff1 * 0.22 + diff2 * 0.06);
+    float specMask = smoothstep(0.10, 0.78, lum);
+    float specBand = pow(ndh1, 22.0) * 0.20 + pow(ndh1, 82.0) * 0.44;
+    float upperGlint = pow(ndh3, 28.0) * 0.20;
+    float rimKick = pow(ndh2, 18.0) * 0.22;
 
-    float satBand = pow(ndh1, 18.0) * 0.28 + pow(ndh1, 76.0) * 0.56;
-    float upperGlint = pow(ndh3, 28.0) * 0.30;
-    float rimKick = pow(ndh2, 18.0) * 0.28;
-    float reliefFresnel = pow(1.0 - max(dot(reliefN, V), 0.0), 2.5);
+    statueLit += mix(vec3(1.0), tierTint, 0.36) * (specBand + upperGlint) * (0.35 + 0.65 * specMask) * 0.42 * wonScale;
+    statueLit += mix(vec3(1.0), tierTint, 0.38) * sweepGlint * (0.38 + 0.62 * specMask) * wonScale;
+    statueLit += mix(tierTint, uAccent, 0.52) * rimKick * 0.28 * wonScale;
+    statueLit += holoCol * reliefFresnel * (0.14 + uHolo * 0.34) * (uWon > 0.5 ? 1.0 : 0.40);
+    statueLit += mix(vec3(1.0), holoCol, 0.38) * flashGlint * 0.72;
+    statueLit = statueLit / (vec3(1.0) + max(statueLit - vec3(0.90), vec3(0.0)) * 0.55);
 
-    vec3 statueLit = statueCol * (0.76 + diff1 * 0.34 + diff2 * 0.12);
-    statueLit += mix(vec3(1.0), tierTint, 0.35) * (satBand + sweepGlint * 0.72 + upperGlint * 0.45) * (uWon > 0.5 ? 0.42 : 0.18);
-    statueLit += mix(tierTint, uAccent, 0.55) * rimKick * (uWon > 0.5 ? 0.38 : 0.16);
-    statueLit += holoCol * reliefFresnel * (0.18 + uHolo * 0.44);
-    statueLit += mix(vec3(1.0), holoCol, 0.42) * flashGlint * 0.75;
-    // Soft filmic highlight compression preserves micro-grooves & filigree without white clipping
-    statueLit = statueLit / (vec3(1.0) + max(statueLit - vec3(0.82), vec3(0.0)) * 0.65);
-
-    // Perimeter glass bevel border on the crystal monolith (delicate translucent museum prism!)
-    float edgeDist = max(abs(vUv.x - 0.5) * 2.0, abs(vUv.y - 0.5) * 2.0);
-    float bevelBorder = smoothstep(0.87, 0.985, edgeDist);
-    vec3 glassCol = mix(vec3(0.16, 0.14, 0.30), tierTint, 0.38) * (0.52 + diff1 * 0.40)
-      + holoCol * (fresnel * 0.78 + bevelBorder * 0.46)
-      + vec3(1.0) * (pow(max(dot(N, H1), 0.0), 54.0) * 0.52 + sweepGlint * 0.65 + flashGlint * 0.7);
-    float glassAlpha = clamp(0.025 + fresnel * 0.30 + bevelBorder * 0.44 + sweepGlint * 0.12, 0.0, 0.80);
-
-    vec3 finalCol = mix(glassCol, statueLit, s.a);
-    float finalAlpha = max(s.a, glassAlpha) * uAlpha;
-    gl_FragColor = vec4(finalCol, finalAlpha);
+    gl_FragColor = vec4(statueLit, s.a * uAlpha);
     return;
   }
 
-  // BACK FACE (vSide < 0): Engraved brushed metallic commemorative collector backplate!
-  vec4 backSample = texture2D(uBackTex, vUv);
-  float diff1 = max(dot(N, L1), 0.0);
-  float diff2 = max(dot(N, L2), 0.0);
+  // --- PART 0 (vSide < 0): BACK SCULPTED METALLIC FACE + SILHOUETTE-CLIPPED COLLECTOR ENGRAVING ---
+  vec3 localBackN = normalize(vLocalNorm + vec3((lL - lR) * 0.28, (lD - lU) * 0.28, 0.0) * s.a);
+  vec3 backN = normalize(uRot * localBackN);
+
+  float diff1 = max(dot(backN, L1), 0.0);
+  float diff2 = max(dot(backN, L2), 0.0);
   vec3 H1 = normalize(L1 + V);
   vec3 H3 = normalize(L3 + V);
-  float spec = pow(max(dot(N, H1), 0.0), 36.0) * 0.34 + pow(max(dot(N, H3), 0.0), 22.0) * 0.18;
-  vec3 litBack = backSample.rgb * (0.76 + diff1 * 0.30 + diff2 * 0.10);
-  litBack += mix(vec3(1.0), tierTint, 0.42) * (spec + sweepGlint * 0.32 + flashGlint * 0.5);
-  litBack += holoCol * fresnel * (0.20 + uHolo * 0.36);
-  litBack = litBack / (vec3(1.0) + max(litBack - vec3(0.84), vec3(0.0)) * 0.7);
-  gl_FragColor = vec4(litBack, backSample.a * uAlpha);
+  float spec1 = pow(max(dot(backN, H1), 0.0), 34.0);
+  float spec3 = pow(max(dot(backN, H3), 0.0), 20.0);
+  float backFresnel = pow(1.0 - max(dot(backN, V), 0.0), 2.5);
+
+  // Gleaming cast & brushed solid metallic back matching the exact trophy silhouette
+  float brush = 0.94 + 0.06 * sin(vLocal.y * 280.0 + vLocal.x * 16.0);
+  vec3 backMetal = mix(graded * 0.66, tierTint * (0.24 + 0.44 * lum), 0.42) * brush;
+
+  // Collector stamp mirrored horizontally in U so lettering reads left-to-right from behind (180 deg)
+  vec2 stampUv = vec2(1.0 - vUv.x, vUv.y);
+  vec4 stamp = texture2D(uBackTex, stampUv);
+  float interiorMask = smoothstep(0.65, 0.96, s.a);
+  float inlay = stamp.a * interiorMask;
+  vec3 backBase = mix(backMetal, stamp.rgb, inlay * 0.90);
+
+  vec3 backLit = backBase * (0.68 + diff1 * 0.36 + diff2 * 0.14);
+  backLit += mix(vec3(1.0), tierTint, 0.40) * (spec1 * (0.42 + inlay * 0.25) + spec3 * 0.24 + sweepGlint * 0.42) * wonScale;
+  backLit += holoCol * backFresnel * (0.20 + uHolo * 0.36) * (uWon > 0.5 ? 1.0 : 0.40);
+  backLit += mix(vec3(1.0), holoCol, 0.40) * flashGlint * 0.58;
+  backLit = backLit / (vec3(1.0) + max(backLit - vec3(0.90), vec3(0.0)) * 0.55);
+
+  gl_FragColor = vec4(backLit, s.a * uAlpha);
 }
 `
 
@@ -330,10 +409,12 @@ export type TrophyGeometry = {
 let cachedGeometry: TrophyGeometry | null = null
 
 /**
- * Builds a 100% closed watertight 3D manifold mesh composed of:
- * 0) Chamfered octagonal-arch crystal collector's monolith (front + back + thick beveled side walls)
- * 1) Solid 3-tier 12-sided beveled obsidian-and-metal championship pedestal
- * 2-3) Twin closed 3D torus orbital rings animated in the vertex shader with true depth occlusion
+ * Builds a freestanding, silhouette-accurate 3D volumetric trophy mesh (ZERO glass slab,
+ * ZERO duplicate pedestal):
+ * 2-3) Optional closed watertight 3D torus orbital rings (Tier 3 Gold / Tier 4 Prismatic)
+ * 1) Volumetric 3D extruded metallic core: 24 double-sided XY depth slices + 36 double-sided YZ
+ *    side-profile ribs spanning z in [-0.070, +0.070] for gap-free solid 3D thickness at every angle
+ * 0) Subtle convex-domed front (+1) & back (-1) sculpted faces mapped 1:1 to [0..1] UV
  */
 export function buildTrophyGeometry(): TrophyGeometry {
   if (cachedGeometry) return cachedGeometry
@@ -371,76 +452,10 @@ export function buildTrophyGeometry(): TrophyGeometry {
     indices.push(a, b, c)
   }
 
-  // Build opaque geometry FIRST (Pedestal -> 3D Orbital Rings) and semi-translucent
-  // Crystal Award Monolith LAST so WebGL DEPTH_TEST + BLEND renders the front arc of the
-  // orbital rings IN FRONT of the monolith and the back arc cleanly BEHIND/THROUGH clear crystal!
-
-  // --- PART 1: Solid 3-Tier 12-Sided Beveled Octagonal Championship Pedestal (y in [-0.74, -0.50]) ---
-  const segs = 12
-  // Profile from top cap downward: [y, radiusX, radiusZ]
-  const profile: [number, number, number][] = [
-    [-0.50, 0.34, 0.22],
-    [-0.525, 0.39, 0.25],
-    [-0.545, 0.39, 0.25],
-    [-0.562, 0.37, 0.235],
-    [-0.675, 0.42, 0.27],
-    [-0.695, 0.48, 0.305],
-    [-0.74, 0.50, 0.32],
-  ]
-  const ringAngle = (k: number) => ((k + 0.5) / segs) * Math.PI * 2
-  const ringPt = (pIdx: number, k: number): [number, number, number] => {
-    const [y, rx, rz] = profile[pIdx]
-    const a = ringAngle(k % segs)
-    return [Math.cos(a) * rx, y, Math.sin(a) * rz]
-  }
-
-  // Pedestal top cap (facing +Y -> CCW from +Y is decreasing angle in XZ)
-  const topCenter = pushVert(0, profile[0][0], 0, 0, 1, 0, 0.5, 0.5, 0, 1)
-  const topRing: number[] = []
-  for (let k = 0; k < segs; k++) {
-    const [x, y, z] = ringPt(0, k)
-    topRing.push(pushVert(x, y, z, 0, 1, 0, 0.5, 0.5, 0, 1))
-  }
-  for (let k = 0; k < segs; k++) {
-    pushTri(topCenter, topRing[(k + 1) % segs], topRing[k])
-  }
-
-  // Pedestal faceted stepped bands (outward normal = (b - a) x (d - a))
-  for (let p = 0; p < profile.length - 1; p++) {
-    for (let k = 0; k < segs; k++) {
-      const a = ringPt(p, k)
-      const b = ringPt(p, (k + 1) % segs)
-      const c = ringPt(p + 1, (k + 1) % segs)
-      const d = ringPt(p + 1, k)
-      const ux = b[0] - a[0],
-        uy = b[1] - a[1],
-        uz = b[2] - a[2]
-      const vx = d[0] - a[0],
-        vy = d[1] - a[1],
-        vz = d[2] - a[2]
-      const nx = uy * vz - uz * vy
-      const ny = uz * vx - ux * vz
-      const nz = ux * vy - uy * vx
-      const va = pushVert(a[0], a[1], a[2], nx, ny, nz, 0.5, 0.5, 0, 1)
-      const vb = pushVert(b[0], b[1], b[2], nx, ny, nz, 0.5, 0.5, 0, 1)
-      const vc = pushVert(c[0], c[1], c[2], nx, ny, nz, 0.5, 0.5, 0, 1)
-      const vd = pushVert(d[0], d[1], d[2], nx, ny, nz, 0.5, 0.5, 0, 1)
-      pushTri(va, vb, vc)
-      pushTri(va, vc, vd)
-    }
-  }
-
-  // Pedestal bottom cap (facing -Y -> CCW from -Y is increasing angle)
-  const lastP = profile.length - 1
-  const botCenter = pushVert(0, profile[lastP][0], 0, 0, -1, 0, 0.5, 0.5, 0, 1)
-  const botRing: number[] = []
-  for (let k = 0; k < segs; k++) {
-    const [x, y, z] = ringPt(lastP, k)
-    botRing.push(pushVert(x, y, z, 0, -1, 0, 0.5, 0.5, 0, 1))
-  }
-  for (let k = 0; k < segs; k++) {
-    pushTri(botCenter, botRing[k], botRing[(k + 1) % segs])
-  }
+  // Draw order:
+  // 1. Opaque 3D orbiting rings (part 2, 3) so front arcs occlude sculpture & back arcs show through holes
+  // 2. Opaque alpha-tested volumetric extrusion core (part 1) for solid depth thickness
+  // 3. Anti-aliased front & back sculpted faces (part 0) LAST for razor-sharp fringe-free edges
 
   // --- PART 2 & 3: Closed Watertight 3D Torus Orbital Rings ---
   function addTorusRing(majorR: number, minorR: number, partId: number) {
@@ -449,12 +464,12 @@ export function buildTrophyGeometry(): TrophyGeometry {
     const base = positions.length / 3
     for (let i = 0; i < uSegs; i++) {
       const u = (i / uSegs) * Math.PI * 2
-      const cu = Math.cos(u),
-        su = Math.sin(u)
+      const cu = Math.cos(u)
+      const su = Math.sin(u)
       for (let j = 0; j < vSegs; j++) {
         const v = (j / vSegs) * Math.PI * 2
-        const cv = Math.cos(v),
-          sv = Math.sin(v)
+        const cv = Math.cos(v)
+        const sv = Math.sin(v)
         const r = majorR + minorR * cv
         const x = r * cu
         const y = minorR * sv
@@ -479,81 +494,102 @@ export function buildTrophyGeometry(): TrophyGeometry {
     }
   }
 
-  addTorusRing(0.69, 0.015, 2)
-  addTorusRing(0.75, 0.013, 3)
+  addTorusRing(0.58, 0.011, 2)
+  addTorusRing(0.62, 0.0095, 3)
 
-  // --- PART 0: Watertight 1:1 Chamfered Octagonal-Arch Crystal Monolith (y in [-0.50, +0.66]) ---
-  // Exact 1:1 width/height (1.16 x 1.16) keeps vinyl discs & rings perfectly circular,
-  // with sculpture baseline seated flush onto the 3D octagonal pedestal at y = -0.50.
-  const minX = -0.58,
-    maxX = 0.58,
-    minY = -0.50,
-    maxY = 0.66
-  const contour: [number, number][] = [
-    [-0.47, -0.50],
-    [0.47, -0.50],
-    [0.58, -0.39],
-    [0.58, 0.50],
-    [0.41, 0.66],
-    [-0.41, 0.66],
-    [-0.58, 0.50],
-    [-0.58, -0.39],
-  ]
-  const nC = contour.length
-  const halfZ = 0.068
-  const bulgeZ = 0.092
-  const cx0 = 0
-  const cy0 = (minY + maxY) * 0.5
-
-  // Map artwork bottom baseline (486/512 = 0.949) flush to y = minY (-0.50)
-  const uvFront = (x: number, y: number): [number, number] => [
-    (x - minX) / (maxX - minX),
-    0.949 * (1 - (y - minY) / (maxY - minY)),
-  ]
-  const uvBack = (x: number, y: number): [number, number] => [
-    1 - (x - minX) / (maxX - minX),
-    1 - (y - minY) / (maxY - minY),
+  const H = TROPHY_HALF_SIZE
+  const uvFromXY = (x: number, y: number): [number, number] => [
+    (x + H) / (2 * H),
+    1 - (y + H) / (2 * H),
   ]
 
-  // Front cap (fan from center with gentle convex lens normal)
-  const frontCenter = pushVert(cx0, cy0, bulgeZ, 0, 0, 1, 0.5, 0.949 * 0.5, 1, 0)
-  const frontRing: number[] = []
-  for (let i = 0; i < nC; i++) {
-    const [x, y] = contour[i]
-    const [u, v] = uvFront(x, y)
-    frontRing.push(pushVert(x, y, halfZ, x * 0.16, (y - cy0) * 0.14, 1, u, v, 1, 0))
-  }
-  for (let i = 0; i < nC; i++) {
-    pushTri(frontCenter, frontRing[i], frontRing[(i + 1) % nC])
-  }
-
-  // Back cap (CW from +Z -> CCW from -Z, mirrored U so text reads left-to-right when spun 180deg!)
-  const backCenter = pushVert(cx0, cy0, -bulgeZ, 0, 0, -1, 0.5, 0.5, -1, 0)
-  const backRing: number[] = []
-  for (let i = 0; i < nC; i++) {
-    const [x, y] = contour[i]
-    const [u, v] = uvBack(x, y)
-    backRing.push(pushVert(x, y, -halfZ, x * 0.16, (y - cy0) * 0.14, -1, u, v, -1, 0))
-  }
-  for (let i = 0; i < nC; i++) {
-    pushTri(backCenter, backRing[(i + 1) % nC], backRing[i])
+  // --- PART 1A: 40 Tightly Spaced Double-Sided XY Volumetric Extrusion Slices ---
+  const xySpan = TROPHY_HALF_DEPTH - 0.003 // +/- 0.069 (tightly meets caps)
+  for (let s = 0; s < TROPHY_XY_SLICES; s++) {
+    const t = (s / (TROPHY_XY_SLICES - 1)) * 2 - 1
+    const z = t * xySpan
+    // +Z facing quad
+    const f0 = pushVert(-H, -H, z, 0, 0, 1, 0, 1, 0, 1)
+    const f1 = pushVert(H, -H, z, 0, 0, 1, 1, 1, 0, 1)
+    const f2 = pushVert(H, H, z, 0, 0, 1, 1, 0, 0, 1)
+    const f3 = pushVert(-H, H, z, 0, 0, 1, 0, 0, 0, 1)
+    pushTri(f0, f1, f2)
+    pushTri(f0, f2, f3)
+    // -Z facing quad (allows CULL_FACE to stay enabled while viewing from behind)
+    const b0 = pushVert(-H, -H, z, 0, 0, -1, 0, 1, 0, 1)
+    const b1 = pushVert(H, -H, z, 0, 0, -1, 1, 1, 0, 1)
+    const b2 = pushVert(H, H, z, 0, 0, -1, 1, 0, 0, 1)
+    const b3 = pushVert(-H, H, z, 0, 0, -1, 0, 0, 0, 1)
+    pushTri(b0, b2, b1)
+    pushTri(b0, b3, b2)
   }
 
-  // Thick solid beveled side walls joining frontRing and backRing cleanly (vUv.x = -1 -> metallic side shader)
-  for (let i = 0; i < nC; i++) {
-    const [x0, y0] = contour[i]
-    const [x1, y1] = contour[(i + 1) % nC]
-    const ex = x1 - x0
-    const ey = y1 - y0
-    const nx = ey
-    const ny = -ex
-    const f0 = pushVert(x0, y0, halfZ, nx, ny, 0, -1, 0, 1, 0)
-    const f1 = pushVert(x1, y1, halfZ, nx, ny, 0, -1, 0, 1, 0)
-    const b1 = pushVert(x1, y1, -halfZ, nx, ny, 0, -1, 0, -1, 0)
-    const b0 = pushVert(x0, y0, -halfZ, nx, ny, 0, -1, 0, -1, 0)
-    pushTri(f0, b0, b1)
-    pushTri(f0, b1, f1)
+  // --- PART 1B: 64 Recessed Double-Sided YZ Side-Profile Ribs (gap-free even at exact 88-90 deg!) ---
+  const yzHalfZ = TROPHY_HALF_DEPTH - 0.005 // +/- 0.067 (slightly recessed behind XY slices)
+  const yzMaxX = H * 0.92
+  for (let r = 0; r < TROPHY_YZ_SLICES; r++) {
+    const t = (r / (TROPHY_YZ_SLICES - 1)) * 2 - 1
+    const x = t * yzMaxX
+    const u = (x + H) / (2 * H)
+    // +X facing quad: (-H,+Z) -> (-H,-Z) -> (+H,-Z) -> (+H,+Z)
+    const p0 = pushVert(x, -H, yzHalfZ, 1, 0, 0, u, 1, 0, 1)
+    const p1 = pushVert(x, -H, -yzHalfZ, 1, 0, 0, u, 1, 0, 1)
+    const p2 = pushVert(x, H, -yzHalfZ, 1, 0, 0, u, 0, 0, 1)
+    const p3 = pushVert(x, H, yzHalfZ, 1, 0, 0, u, 0, 0, 1)
+    pushTri(p0, p1, p2)
+    pushTri(p0, p2, p3)
+    // -X facing quad
+    const n0 = pushVert(x, -H, yzHalfZ, -1, 0, 0, u, 1, 0, 1)
+    const n1 = pushVert(x, -H, -yzHalfZ, -1, 0, 0, u, 1, 0, 1)
+    const n2 = pushVert(x, H, -yzHalfZ, -1, 0, 0, u, 0, 0, 1)
+    const n3 = pushVert(x, H, yzHalfZ, -1, 0, 0, u, 0, 0, 1)
+    pushTri(n0, n2, n1)
+    pushTri(n0, n3, n2)
   }
+
+  // --- PART 0: Subtle Convex-Domed Sculpted Front (+1) & Back (-1) Caps ---
+  const gridN = 8
+  const stride = gridN + 1
+  const domeBulge = 0.012
+
+  function addSculptCap(side: 1 | -1) {
+    const base = positions.length / 3
+    for (let j = 0; j <= gridN; j++) {
+      const ty = j / gridN
+      const y = -H + ty * 2 * H
+      const nyCoord = y / H
+      for (let i = 0; i <= gridN; i++) {
+        const tx = i / gridN
+        const x = -H + tx * 2 * H
+        const nxCoord = x / H
+        const r2 = Math.min(1, 0.5 * (nxCoord * nxCoord + nyCoord * nyCoord))
+        const z = side * (TROPHY_HALF_DEPTH + domeBulge * (1 - r2))
+        // Analytical outward normal matching convex dome curvature
+        const gx = (domeBulge * x) / (H * H)
+        const gy = (domeBulge * y) / (H * H)
+        const [u, v] = uvFromXY(x, y)
+        pushVert(x, y, z, gx, gy, side, u, v, side, 0)
+      }
+    }
+    for (let j = 0; j < gridN; j++) {
+      for (let i = 0; i < gridN; i++) {
+        const v00 = base + j * stride + i
+        const v10 = v00 + 1
+        const v01 = v00 + stride
+        const v11 = v01 + 1
+        if (side > 0) {
+          pushTri(v00, v10, v11)
+          pushTri(v00, v11, v01)
+        } else {
+          pushTri(v00, v11, v10)
+          pushTri(v00, v01, v11)
+        }
+      }
+    }
+  }
+
+  addSculptCap(1)
+  addSculptCap(-1)
 
   cachedGeometry = {
     positions: new Float32Array(positions),
@@ -571,11 +607,12 @@ const artworkCache = new Map<TrophySculptureKey, HTMLImageElement>()
 const artworkPromises = new Map<TrophySculptureKey, Promise<HTMLImageElement | null>>()
 
 export function getLoadedTrophyArtwork(key: TrophySculptureKey): HTMLImageElement | null {
-  return artworkCache.get(key) ?? null
+  const img = artworkCache.get(key)
+  return img && img.complete && img.naturalWidth > 0 ? img : null
 }
 
 export function loadTrophyArtwork(key: TrophySculptureKey): Promise<HTMLImageElement | null> {
-  const existing = artworkCache.get(key)
+  const existing = getLoadedTrophyArtwork(key)
   if (existing) return Promise.resolve(existing)
   let pending = artworkPromises.get(key)
   if (!pending) {
@@ -586,9 +623,16 @@ export function loadTrophyArtwork(key: TrophySculptureKey): Promise<HTMLImageEle
       }
       const img = new Image()
       img.decoding = 'async'
-      img.onload = () => {
+      const finish = () => {
         artworkCache.set(key, img)
         resolve(img)
+      }
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(finish, finish)
+        } else {
+          finish()
+        }
       }
       img.onerror = () => {
         artworkPromises.delete(key)
@@ -601,12 +645,12 @@ export function loadTrophyArtwork(key: TrophySculptureKey): Promise<HTMLImageEle
   return pending
 }
 
-// --- Procedural Engraved Brushed-Metal Collector Backplate Generator ---
-const backPlateCache = new Map<string, HTMLCanvasElement>()
+// --- Silhouette-Clipped Metallic Collector Stamp Generator (Transparent Canvas, NO Box!) ---
+const backStampCache = new Map<string, HTMLCanvasElement>()
 
 function getTrophyBackCanvas(spec: TrophyVisualSpec): HTMLCanvasElement {
-  const cacheKey = `${spec.id}:${spec.won ? 1 : 0}:${spec.tier}`
-  const hit = backPlateCache.get(cacheKey)
+  const cacheKey = `${spec.id}:${spec.won ? 1 : 0}:${spec.tier}:${spec.sculpture}`
+  const hit = backStampCache.get(cacheKey)
   if (hit) return hit
 
   const canvas = document.createElement('canvas')
@@ -615,133 +659,66 @@ function getTrophyBackCanvas(spec: TrophyVisualSpec): HTMLCanvasElement {
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
-  // Metallic background gradient aligned with trophy tier
-  const palettes: Record<number, [string, string, string]> = {
-    1: ['#341b11', '#6b3b24', '#26120c'],
-    2: ['#162133', '#3d5370', '#121a2a'],
-    3: ['#302009', '#7d5617', '#241606'],
-    4: ['#1e1638', '#4a3578', '#151029'],
-  }
-  const [c0, c1, c2] = spec.won ? palettes[spec.tier] : ['#11101d', '#222136', '#0d0c18']
-  const bg = ctx.createLinearGradient(0, 0, 512, 512)
-  bg.addColorStop(0, c0)
-  bg.addColorStop(0.5, c1)
-  bg.addColorStop(1, c2)
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, 512, 512)
+  ctx.clearRect(0, 0, 512, 512)
 
-  // Subtle concentric vinyl lathe grooves
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.055)'
-  ctx.lineWidth = 1.2
-  for (let r = 42; r <= 230; r += 9) {
-    ctx.beginPath()
-    ctx.arc(256, 236, r, 0, Math.PI * 2)
-    ctx.stroke()
-  }
+  // Center horizontally on the solid sculpted octagonal base of each trophy back
+  // (gramophone base sits slightly off-center on the mirrored back)
+  const cx = spec.sculpture === 'open' ? 236 : 256
+  const ink = spec.won ? spec.metalColor : '#9fa4c4'
+  const brightInk = spec.won ? '#fff8e8' : '#d6d9ec'
 
-  // Fine horizontal brushed-metal texture lines
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)'
-  for (let y = 0; y < 512; y += 3) {
-    ctx.beginPath()
-    ctx.moveTo(0, y)
-    ctx.lineTo(512, y)
-    ctx.stroke()
-  }
-
-  // Ornate chamfered octagonal inner frame
-  const ink = spec.won ? spec.metalColor : '#9490b3'
-  ctx.strokeStyle = ink
-  ctx.globalAlpha = 0.72
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(82, 42)
-  ctx.lineTo(430, 42)
-  ctx.lineTo(470, 82)
-  ctx.lineTo(470, 430)
-  ctx.lineTo(430, 470)
-  ctx.lineTo(82, 470)
-  ctx.lineTo(42, 430)
-  ctx.lineTo(42, 82)
-  ctx.closePath()
-  ctx.stroke()
-
-  ctx.globalAlpha = 0.34
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.moveTo(92, 56)
-  ctx.lineTo(420, 56)
-  ctx.lineTo(456, 92)
-  ctx.lineTo(456, 420)
-  ctx.lineTo(420, 456)
-  ctx.lineTo(92, 456)
-  ctx.lineTo(56, 420)
-  ctx.lineTo(56, 92)
-  ctx.closePath()
-  ctx.stroke()
-
-  // Top 100B MUSIC collector crest
-  ctx.globalAlpha = 0.92
-  ctx.fillStyle = ink
+  // Subtle metallic emblem diamonds at top edge of base
   ctx.textAlign = 'center'
-  ctx.font = '800 22px "Space Grotesk", sans-serif'
-  ctx.fillText('100B MUSIC', 256, 108)
-  ctx.globalAlpha = 0.62
-  ctx.font = '600 13px "Space Grotesk", sans-serif'
-  ctx.fillText('COLLECTOR TROPHY EDITION', 256, 130)
-
-  // Engraved tier diamonds
-  ctx.globalAlpha = 0.95
-  ctx.fillStyle = spec.won ? spec.metalColor : '#7a7699'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = ink
+  ctx.globalAlpha = 0.86
   const count = spec.tier
   for (let i = 0; i < count; i++) {
-    const dx = 256 + (i - (count - 1) / 2) * 26
-    const dy = 166
+    const dx = cx + (i - (count - 1) / 2) * 14
+    const dy = 403
     ctx.beginPath()
-    ctx.moveTo(dx, dy - 9)
-    ctx.lineTo(dx + 7, dy)
-    ctx.lineTo(dx, dy + 9)
-    ctx.lineTo(dx - 7, dy)
+    ctx.moveTo(dx, dy - 4.5)
+    ctx.lineTo(dx + 3.8, dy)
+    ctx.lineTo(dx, dy + 4.5)
+    ctx.lineTo(dx - 3.8, dy)
     ctx.closePath()
     ctx.fill()
   }
 
-  // Engraved trophy Chinese title
-  ctx.fillStyle = spec.won ? '#fffdf8' : '#c6c3dc'
-  ctx.font = '700 40px "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif'
-  ctx.fillText(spec.title, 256, 258, 370)
-
-  // Category & Tier medal label
-  ctx.fillStyle = ink
-  ctx.globalAlpha = 0.88
-  ctx.font = '600 20px "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif'
-  ctx.fillText(`${spec.category} · ${spec.medalName}奖杯`, 256, 304)
-
-  // Milestone note
-  if (spec.note) {
-    ctx.fillStyle = 'rgba(235, 230, 252, 0.78)'
-    ctx.font = '500 17px "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif'
-    ctx.fillText(spec.note, 256, 350, 368)
-  }
-
-  // Bottom horizontal hairline + serial stamp
+  // Fine engraved hairline framing the collector stamp on the pedestal back
   ctx.strokeStyle = ink
-  ctx.globalAlpha = 0.38
-  ctx.lineWidth = 1.5
+  ctx.globalAlpha = 0.52
+  ctx.lineWidth = 1.4
   ctx.beginPath()
-  ctx.moveTo(136, 388)
-  ctx.lineTo(376, 388)
+  ctx.moveTo(cx - 64, 413)
+  ctx.lineTo(cx + 64, 413)
+  ctx.moveTo(cx - 56, 474)
+  ctx.lineTo(cx + 56, 474)
   ctx.stroke()
 
-  ctx.globalAlpha = 0.9
+  // Engraved "100B MUSIC" crest
+  ctx.globalAlpha = 0.88
   ctx.fillStyle = ink
-  ctx.font = '700 18px "Space Grotesk", monospace'
-  ctx.fillText(`${spec.medalCode}  ·  ${spec.serial}`, 256, 424)
+  ctx.font = '800 12px "Space Grotesk", sans-serif'
+  ctx.fillText('100B MUSIC', cx, 424, 132)
 
-  if (backPlateCache.size >= 24) {
-    const oldest = backPlateCache.keys().next().value
-    if (oldest) backPlateCache.delete(oldest)
+  // Engraved trophy title
+  ctx.globalAlpha = 0.96
+  ctx.fillStyle = brightInk
+  ctx.font = '700 20px "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif'
+  ctx.fillText(spec.title, cx, 445, 146)
+
+  // Engraved serial number
+  ctx.globalAlpha = 0.88
+  ctx.fillStyle = ink
+  ctx.font = '700 12.5px "Space Grotesk", monospace'
+  ctx.fillText(spec.serial, cx, 464, 132)
+
+  if (backStampCache.size >= 24) {
+    const oldest = backStampCache.keys().next().value
+    if (oldest) backStampCache.delete(oldest)
   }
-  backPlateCache.set(cacheKey, canvas)
+  backStampCache.set(cacheKey, canvas)
   return canvas
 }
 
@@ -772,6 +749,9 @@ export class TrophyWebGLRenderer {
   private backTex: WebGLTexture
   private uploadedFront: HTMLImageElement | null = null
   private uploadedBackKey = ''
+  private frontTexW = 768
+  private frontTexH = 768
+  private rotBuf = new Float32Array(9)
   private loc: Record<string, WebGLUniformLocation | null>
   private aPos: number
   private aNorm: number
@@ -829,8 +809,10 @@ export class TrophyWebGLRenderer {
     this.loc = {
       uProj: gl.getUniformLocation(prog, 'uProj'),
       uModel: gl.getUniformLocation(prog, 'uModel'),
+      uRot: gl.getUniformLocation(prog, 'uRot'),
       uFrontTex: gl.getUniformLocation(prog, 'uFrontTex'),
       uBackTex: gl.getUniformLocation(prog, 'uBackTex'),
+      uTexel: gl.getUniformLocation(prog, 'uTexel'),
       uAccent: gl.getUniformLocation(prog, 'uAccent'),
       uTier: gl.getUniformLocation(prog, 'uTier'),
       uWon: gl.getUniformLocation(prog, 'uWon'),
@@ -843,7 +825,7 @@ export class TrophyWebGLRenderer {
     }
 
     this.frontTex = this.createPlaceholderTex(new Uint8Array([0, 0, 0, 0]))
-    this.backTex = this.createPlaceholderTex(new Uint8Array([32, 26, 54, 255]))
+    this.backTex = this.createPlaceholderTex(new Uint8Array([0, 0, 0, 0]))
   }
 
   private createPlaceholderTex(px: Uint8Array): WebGLTexture {
@@ -863,24 +845,31 @@ export class TrophyWebGLRenderer {
   }
 
   syncArtwork(img: HTMLImageElement | null) {
-    if (!img || this.uploadedFront === img) return
+    if (!img || this.uploadedFront === img || !img.complete || !img.naturalWidth) return
     const gl = this.gl
     gl.bindTexture(gl.TEXTURE_2D, this.frontTex)
+    // NPOT-safe WebGL 1 setup (supports 512x512 & 768x768 natively without generateMipmap errors)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    gl.generateMipmap(gl.TEXTURE_2D)
+    this.frontTexW = img.naturalWidth || 768
+    this.frontTexH = img.naturalHeight || 768
     this.uploadedFront = img
   }
 
   syncBackplate(spec: TrophyVisualSpec) {
-    const key = `${spec.id}:${spec.won ? 1 : 0}:${spec.tier}`
+    const key = `${spec.id}:${spec.won ? 1 : 0}:${spec.tier}:${spec.sculpture}`
     if (this.uploadedBackKey === key) return
     const gl = this.gl
     const canvas = getTrophyBackCanvas(spec)
     gl.bindTexture(gl.TEXTURE_2D, this.backTex)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-    gl.generateMipmap(gl.TEXTURE_2D)
     this.uploadedBackKey = key
   }
 
@@ -930,7 +919,22 @@ export class TrophyWebGLRenderer {
     this.syncArtwork(params.artwork)
     this.syncBackplate(params.spec)
     const [r, g, b] = hexToRgb(params.spec.accentHex)
-    const ringCount = params.spec.won ? (params.spec.tier === 4 ? 2 : params.spec.tier >= 2 ? 1 : 0) : 0
+    // Tier 3 Gold = 1 ring, Tier 4 Prismatic = 2 rings; Bronze, Silver & Locked stay pure freestanding
+    const ringCount = params.spec.won ? (params.spec.tier === 4 ? 2 : params.spec.tier === 3 ? 1 : 0) : 0
+
+    // Extract normalized pure 3x3 rotation matrix from column-major model matrix
+    const m = params.model
+    const invScale = 1 / (Math.hypot(m[0], m[1], m[2]) || 1)
+    const rot = this.rotBuf
+    rot[0] = m[0] * invScale
+    rot[1] = m[1] * invScale
+    rot[2] = m[2] * invScale
+    rot[3] = m[4] * invScale
+    rot[4] = m[5] * invScale
+    rot[5] = m[6] * invScale
+    rot[6] = m[8] * invScale
+    rot[7] = m[9] * invScale
+    rot[8] = m[10] * invScale
 
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.frontTex)
@@ -942,6 +946,8 @@ export class TrophyWebGLRenderer {
 
     gl.uniformMatrix4fv(this.loc.uProj, false, params.proj)
     gl.uniformMatrix4fv(this.loc.uModel, false, params.model)
+    gl.uniformMatrix3fv(this.loc.uRot, false, rot)
+    gl.uniform2f(this.loc.uTexel, 1 / this.frontTexW, 1 / this.frontTexH)
     gl.uniform3f(this.loc.uAccent, r, g, b)
     gl.uniform1f(this.loc.uTier, params.spec.tier)
     gl.uniform1f(this.loc.uWon, params.spec.won ? 1 : 0)

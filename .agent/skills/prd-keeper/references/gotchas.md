@@ -30,6 +30,8 @@
 - `styles.css` 在 `main.tsx` 中晚于子组件 CSS 引入，`.foil { transform: rotateZ(6deg); }` 会覆盖同优先级的 `.pack3d-btn { transform: none; }` 导致整个 WebGL 按钮及 2D 特效画布整体歪斜 6°；WebGL 覆盖必须用 `.foil.pack3d-btn.is-webgl` 提高优先级，且所有叠在 3D 卡包上的光学特效都必须经 `proj * model` 投影对齐、使用 `globalCompositeOperation = 'lighter'` 加法混合并预留大画幅避免方框硬裁切。
 - `packMesh3d.ts` 的正面图有透明留边。用贴图透明度裁掉整个片元会让侧视时的边界再次断开。改卡包贴图或网格时要同时检查左右 90°、顶封撕开和回弹。封边与相邻面必须使用相同的位置、`aSide` 和 `aSeal`，否则静止时闭合的边也会在动画中裂开。
 - WebGL 1（GLSL ES 1.00）中顶点着色器默认浮点精度为 `highp`，若片元着色器声明 `precision mediump float;` 且两者共用同一 uniform（如 `uTime`），ANGLE/Chromium 会在 `linkProgram` 阶段直接报错失败；所有共用 uniform 的 WebGL 1 着色器对必须统一声明 `precision highp float;`，且半透明外罩应排在不透明实体（底座、3D 星环）之后绘制以保证 `DEPTH_TEST` 与 `BLEND` 正确遮挡。
+- WebGL 1 上传非 2 的幂（NPOT，例如 `768×768`）贴图时禁止调用 `gl.generateMipmap` 且须设置 `TEXTURE_MIN_FILTER = gl.LINEAR` 与 `CLAMP_TO_EDGE`，否则该纹理会被 WebGL 1 判定为不完整并渲染为纯黑。
+- 当 WebGL 容器位于 WAAPI `transform: scale(...)` 入场动画节点内部时，测量画布物理分辨率必须使用 CSS 布局尺寸（`clientWidth` / `clientHeight`）并在渲染循环中复查，禁止使用 `getBoundingClientRect()`；`ResizeObserver` 不会因 CSS transform 重触发，用外接矩形会把 WebGL 缓冲永久锁死在动画首帧的缩小尺寸导致高分屏明显模糊。
 
 - 开包记录仅保留最近 100 批，且批次与单包并非一一对应。长期的分包种目标须在开包事务中按实际包数累计，不能从历史卡片或库存变动倒推。合并备份时与成长数据取同一份，不叠加次数。
 
