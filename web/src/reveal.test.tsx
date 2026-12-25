@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import data from '../public/catalog.json'
 import { parseCatalog } from './library'
 import { newGame } from './game'
-import { Reveal, flipIntervalMs, getFanWindow } from './Reveal'
+import { Reveal, flipIntervalMs } from './Reveal'
 import { update, useSession } from './session'
 
 const batch = parseCatalog(data)
@@ -76,10 +76,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('普通/专题开包仅展示卡片与下方两个翻开按钮，无消息浮层与圆形试听按钮，翻完变为查看图鉴与返回', () => {
+it('普通/专题开包采用宽敞平铺模式，无扇形切换与消息浮层，翻完变为查看图鉴与返回', () => {
   const initial = useSession.getState()
   render(false, false)
-  expect(host.querySelector('.reveal-toast, .reveal-bar, .saved, .card-play')).toBeNull()
+  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
+  expect(host.querySelector('.reveal-mode-switch, .fan-stage, .reveal-toast, .reveal-bar, .saved, .card-play')).toBeNull()
   expect(actionTexts()).toEqual(['顺序翻开', '全部翻开'])
 
   click('[aria-label="翻开第 2 张卡"]')
@@ -87,9 +88,9 @@ it('普通/专题开包仅展示卡片与下方两个翻开按钮，无消息浮
   click(order)
   expect(fronts()).toEqual([true, true, false, false])
   expect(actionTexts()).toEqual(['暂停翻开', '全部翻开'])
-  advance()
+  advance(500)
   click(order)
-  advance()
+  advance(500)
   expect(fronts()).toEqual([true, true, true, false])
   click(order)
   expect(fronts()).toEqual([true, true, true, true])
@@ -144,7 +145,7 @@ it('单张卡包不展示顺序翻开，页面关闭时清除待执行的翻卡�
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('批量开包先覆盖入场再逐张自动翻开，下方同样只有顺序翻开与全部翻开，翻完切换为查看图鉴与返回主页', () => {
+it('批量开包平铺入场后按舒缓节奏逐张顺序翻开，未翻远端卡片惰性不挂载正面，翻完后退回扁平 2D 释放 3D 层', () => {
   const records = parseCatalog(data).slice(0, 8)
   update({
     openedAll: true,
@@ -153,38 +154,42 @@ it('批量开包先覆盖入场再逐张自动翻开，下方同样只有顺序�
   })
   render(false, false)
   expect(host.querySelector('main')?.classList.contains('dense-cards')).toBe(true)
-  expect(host.querySelector('.reveal-toast, .reveal-bar, .saved, .card-play')).toBeNull()
-  // 初始全部覆盖等待入场动画完成
+  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
+  expect(host.querySelector('.reveal-mode-switch, .fan-stage, .reveal-toast, .reveal-bar, .saved, .card-play')).toBeNull()
+
+  // 初始全部覆盖且仅预热前 2 张正面（后 6 张不挂载重型正面 DOM）
   expect(fronts()).toEqual(Array(8).fill(false))
+  expect(host.querySelectorAll('.face')).toHaveLength(2)
   expect(actionTexts()).toEqual(['顺序翻开', '全部翻开'])
 
   // 错峰入场完成后自动开始逐张翻开
   advance(400)
   expect(fronts()[0]).toBe(true)
   expect(fronts()[7]).toBe(false)
+  expect(host.querySelector('.dealt-slot[data-slot-id="0"]')?.getAttribute('data-flipping')).toBe('true')
   expect(actionTexts()).toEqual(['暂停翻开', '全部翻开'])
 
   // 暂停后不再继续自动翻开
   click(order)
   const pausedCount = fronts().filter(Boolean).length
-  advance(500)
+  advance(800)
   expect(fronts().filter(Boolean)).toHaveLength(pausedCount)
+  // 第 1 张翻开落地后自动展平为 2D（data-settled="true"）并卸载卡背释放 GPU 层
+  expect(host.querySelector('.dealt-slot[data-slot-id="0"]')?.getAttribute('data-settled')).toBe('true')
+  expect(host.querySelector('.dealt-slot[data-slot-id="0"] .back')).toBeNull()
   expect(actionTexts()).toEqual(['继续翻开', '全部翻开'])
 
-  // 继续后按清脆节奏自动翻到最后一张并切换为结果按钮，短暂停留后 FLIP 展开为宽敞平铺总览
+  // 继续后按舒缓节拍（420ms）逐张翻完
   click(order)
-  for (let i = 0; i < 6; i++) advance(240)
+  for (let i = 0; i < 6; i++) advance(430)
   expect(fronts()).toEqual(Array(8).fill(true))
   expect(actionTexts()).toEqual(['查看图鉴', '返回主页'])
-  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('fan')
-  advance(700)
-  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
-  // 等待共享 Canvas VFX 粒子自然淡出并自动停帧，确认零遗留定时器
+  // 等待翻卡结算与共享 Canvas VFX 自然淡出停帧，确认零遗留定时器
   advance(1800)
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('超 60 张批量开包在扇形模式严格窗口化（最多 8 张 DOM 卡），全部翻开一镜到底切入 60 张平铺总览并支持翻页查看', () => {
+it('超 60 张批量开包按页平铺展示 60 张，全部翻开跳过视口外卡片 3D 动画并支持翻页查看', () => {
   const records = parseCatalog(data).slice(0, 61)
   const melody = { id: 1, seed: 5, rarity: 'N' as const, collectedAt: 1, favorite: false }
   update({
@@ -197,14 +202,14 @@ it('超 60 张批量开包在扇形模式严格窗口化（最多 8 张 DOM 卡�
   })
   const snapshot = useSession.getState()
   render(false, false)
-  // 扇形堆叠默认窗口化：60 张一页仅挂载 8 张 DOM 卡片保障 60fps
-  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('fan')
-  expect(fronts()).toHaveLength(8)
-  expect(host.querySelector('.reveal-progress-count')?.textContent).toBe('1/60')
-  expect(host.querySelector('.record-pages button:first-child:disabled')).toBeTruthy()
-  click('.flip-all')
-  // 全部翻开立即切换至宽敞平铺总览展示本页全部 60 张
   expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
+  expect(fronts()).toHaveLength(60)
+  expect(host.querySelector('.reveal-progress-count')?.textContent).toBe('0/60')
+  // 惰性正面挂载：60 张未翻时仅预热前 2 张正面
+  expect(host.querySelectorAll('.face')).toHaveLength(2)
+  expect(host.querySelector('.record-pages button:first-child:disabled')).toBeTruthy()
+
+  click('.flip-all')
   expect(fronts()).toEqual(Array(60).fill(true))
   expect(actionTexts()).toEqual(['查看图鉴', '返回主页'])
 
@@ -212,7 +217,7 @@ it('超 60 张批量开包在扇形模式严格窗口化（最多 8 张 DOM 卡�
   expect(host.querySelector('.record-pages span')?.textContent).toBe('2 / 2')
   expect(fronts()).toEqual([false, false])
   advance(400)
-  advance(260)
+  advance(450)
   expect(fronts()).toEqual([true, true])
 
   const faces = host.querySelectorAll<HTMLElement>('.face-clickable')
@@ -247,132 +252,65 @@ it('右箭头跳过已翻卡，Esc 返回主页，弹窗打开时拦截快捷键
   expect(home).toHaveBeenCalledTimes(1)
 })
 
-it('顺序翻开按稀有度节奏变速（N/UC/R 轻快 ~240ms，SR+ 停顿赏析），高阶卡背展示柔光悬念环', () => {
-  expect(flipIntervalMs('R', 5, false)).toBe(240)
-  expect(flipIntervalMs('SR', 5, false)).toBeGreaterThanOrEqual(500)
-  expect(flipIntervalMs('SSR', 5, false)).toBeGreaterThanOrEqual(550)
-  expect(flipIntervalMs('SEC', 5, false)).toBeGreaterThanOrEqual(680)
+it('平铺顺序翻开节奏更舒缓（普通 420ms / 批量 320-360ms，SR+ 渐进停顿）且实时滚动跟随下方正在翻开的卡片', () => {
+  expect(flipIntervalMs('R', 5, false)).toBe(420)
+  expect(flipIntervalMs('R', 16, true)).toBe(360)
+  expect(flipIntervalMs('R', 40, true)).toBe(320)
+  expect(flipIntervalMs('SR', 5, false)).toBeGreaterThanOrEqual(560)
+  expect(flipIntervalMs('SSR', 5, false)).toBeGreaterThanOrEqual(700)
+  expect(flipIntervalMs('SEC', 5, false)).toBeGreaterThanOrEqual(940)
 
-  const records = parseCatalog(data).slice(0, 3)
+  const scrollSpy = vi.fn()
+  vi.stubGlobal('scrollTo', scrollSpy)
+  vi.stubGlobal('innerHeight', 800)
+
+  const records = parseCatalog(data).slice(0, 6)
   update({
-    openedAll: false,
+    openedAll: true,
+    quantity: 3,
     batch: [
       { record: records[0], rarity: 'SSR' },
       { record: records[1], rarity: 'R' },
       { record: records[2], rarity: 'SEC' },
+      { record: records[3], rarity: 'R' },
+      { record: records[4], rarity: 'R' },
+      { record: records[5], rarity: 'R' },
     ],
   })
   render(false, false)
 
-  // 顶张为高阶 SSR 卡，未翻开前展示低开销悬念光环
-  expect(host.querySelector('.dealt-slot[data-fan-rel="0"]')?.getAttribute('data-suspense')).toBe('high')
-  expect(host.querySelector('.dealt-slot[data-fan-rel="0"] .card-suspense-aura')).toBeTruthy()
-
-  // 启动顺序翻开：立即翻开第 1 张 SSR
-  click(order)
-  expect(fronts()).toEqual([true, false, false])
-  // 260ms 时仍处于 SSR 赏析停顿，不应抢翻第 2 张
-  advance(260)
-  expect(fronts()).toEqual([true, false, false])
-  // 达到 SSR 节拍后翻开第 2 张 R
-  advance(360)
-  expect(fronts()).toEqual([true, true, false])
-  // R 卡节拍轻快（240ms），翻开第 3 张 SEC
-  advance(250)
-  expect(fronts()).toEqual([true, true, true])
-  expect(actionTexts()).toEqual(['查看图鉴', '返回主页'])
-  // 终章为高阶 SEC，稍作停留后自动展开为平铺总览
-  advance(920)
-  expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
-})
-
-it('扇形堆叠支持左右滑动翻卡与翻阅、点卡进入详情，以及 扇形↔平铺 FLIP 切换（尊重减少动态效果）', () => {
-  const animateMock = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation)
-  const origAnimate = HTMLElement.prototype.animate
-  HTMLElement.prototype.animate = animateMock as unknown as typeof HTMLElement.prototype.animate
+  // 模拟第 3 张（索引 2）位于屏幕底部视口外，检验批量自动翻到该卡时自动平滑滚动跟随
   const rectSpy = vi
     .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
     .mockImplementation(function (this: HTMLElement) {
       if (this.classList.contains('dealt-slot')) {
         const idx = Number(this.dataset.slotId ?? 0)
-        return new DOMRect(40 + idx * 30, 80, 220, 315)
+        return new DOMRect(20, 120 + idx * 340, 175, 250)
       }
-      if (this.classList.contains('dealt')) return new DOMRect(0, 60, 420, 380)
       return new DOMRect(0, 0, 0, 0)
     })
 
   try {
-    render(false, false)
-    const stage = host.querySelector<HTMLElement>('.fan-stage')!
-    expect(host.querySelector('.reveal-progress-count')?.textContent).toBe('1/4')
-
-    const swipe = (fromX: number, toX: number) => {
-      act(() => {
-        stage.dispatchEvent(
-          Object.assign(new MouseEvent('pointerdown', { bubbles: true, clientX: fromX, clientY: 200 }), {
-            pointerId: 1,
-          }),
-        )
-        stage.dispatchEvent(
-          Object.assign(new MouseEvent('pointermove', { bubbles: true, clientX: toX, clientY: 204 }), {
-            pointerId: 1,
-          }),
-        )
-        stage.dispatchEvent(
-          Object.assign(new MouseEvent('pointerup', { bubbles: true, clientX: toX, clientY: 204 }), {
-            pointerId: 1,
-          }),
-        )
-      })
-    }
-
-    // 未翻开顶卡向左滑 -> 顺滑撕翻该卡
-    swipe(240, 140)
-    expect(fronts()).toEqual([true, false, false, false])
-
-    // 点击已翻开的中心主卡 -> 一镜到底进入详情
-    advance(200)
-    const heroFace = host.querySelector<HTMLButtonElement>('.dealt-slot[data-fan-rel="0"] .face-clickable')!
-    act(() => heroFace.click())
-    expect(listen).toHaveBeenCalledWith(batch[0].record, heroFace)
-
-    // 已翻开主卡向左滑 -> 推入左侧扇形弧，下一张卡滑至中央
-    swipe(240, 140)
-    expect(host.querySelector('.reveal-progress-count')?.textContent).toBe('2/4')
-    // 向右滑 -> 翻回上一张已翻卡
-    swipe(140, 240)
-    expect(host.querySelector('.reveal-progress-count')?.textContent).toBe('1/4')
-
-    // 切换 扇形 -> 平铺 触发合成层 FLIP 动画
-    const modeButtons = [...host.querySelectorAll<HTMLButtonElement>('.reveal-mode-switch button')]
-    expect(modeButtons.map((b) => b.textContent?.trim())).toEqual(['扇形', '平铺'])
-    act(() => modeButtons[1].click())
-    expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('grid')
-    expect(animateMock).toHaveBeenCalled()
-
-    // 开启 prefers-reduced-motion 后切换回扇形跳过 FLIP 动画
-    animateMock.mockClear()
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: q.includes('prefers-reduced-motion: reduce'),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
-    act(() => modeButtons[0].click())
-    expect(host.querySelector('main')?.getAttribute('data-view-mode')).toBe('fan')
-    expect(animateMock).not.toHaveBeenCalled()
+    scrollSpy.mockClear()
+    // 入场后自动翻第 1 张 SSR
+    advance(400)
+    expect(fronts()).toEqual([true, false, false, false, false, false])
+    // 450ms 时仍处于 SSR 赏析停顿，不抢翻第 2 张
+    advance(450)
+    expect(fronts()).toEqual([true, false, false, false, false, false])
+    // 达到 SSR 720ms 节拍后翻开第 2 张 R（位于视口下沿外，应触发平滑跟随滚动！）
+    advance(300)
+    expect(fronts()).toEqual([true, true, false, false, false, false])
+    advance(30)
+    expect(scrollSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        top: expect.any(Number),
+        behavior: 'smooth',
+      }),
+    )
+    const callArg = scrollSpy.mock.calls.at(-1)![0] as { top: number }
+    expect(callArg.top).toBeGreaterThan(0)
   } finally {
-    HTMLElement.prototype.animate = origAnimate
     rectSpy.mockRestore()
   }
-})
-
-it('getFanWindow 在超大批次任意聚焦位始终严格限制 <= 8 张卡片并包含当前聚焦卡', () => {
-  for (let pos = 0; pos < 60; pos++) {
-    const { winStart, winEnd } = getFanWindow(60, pos)
-    expect(winEnd - winStart).toBeLessThanOrEqual(8)
-    expect(pos).toBeGreaterThanOrEqual(winStart)
-    expect(pos).toBeLessThan(winEnd)
-  }
-  expect(getFanWindow(4, 2)).toEqual({ winStart: 0, winEnd: 4 })
-  expect(getFanWindow(60, 10)).toEqual({ winStart: 7, winEnd: 15 })
 })

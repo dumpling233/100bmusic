@@ -17,7 +17,7 @@ function reflect({ currentTarget: card, clientX, clientY, pointerType }: Pointer
   if (
     pointerType !== 'mouse' ||
     !frame?.matches(inspectableFrameSelector) ||
-    frame.closest('[data-dragging="true"], .dealt-slot[data-fan-rel]:not([data-fan-rel="0"])')
+    frame.closest('[data-flipping="true"]')
   ) {
     return
   }

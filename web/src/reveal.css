@@ -11,19 +11,14 @@ main.reveal {
   transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
 }
 
-/* === Stage Header: Progress Pill + Fan/Grid Mode Switcher === */
+/* === Stage Progress Pill (shown cleanly while cards are still being flipped) === */
 .reveal .reveal-stage-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
   width: min(1200px, 100%);
   margin: 0 auto 14px;
   padding: 0 2px;
-}
-
-.reveal.is-fan-mode .reveal-stage-bar {
-  width: min(640px, 100%);
 }
 
 .reveal .reveal-progress-pill {
@@ -31,10 +26,10 @@ main.reveal {
   align-items: center;
   gap: 10px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 15px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(24, 19, 44, 0.78);
+  background: rgba(20, 16, 38, 0.86);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
   color: #ece4ff;
   font-size: 13px;
@@ -65,7 +60,7 @@ main.reveal {
 }
 
 .reveal .reveal-progress-track {
-  width: 64px;
+  width: 72px;
   height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
@@ -80,181 +75,14 @@ main.reveal {
   border-radius: inherit;
   transform-origin: left center;
   background: linear-gradient(90deg, #a78bfa, #f0b8ff);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reveal .reveal-progress-sub {
   font-size: 12px;
   color: #c9bdf0;
-  padding-left: 6px;
+  padding-left: 8px;
   border-left: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.reveal .reveal-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(20, 16, 38, 0.84);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.reveal .reveal-mode-switch button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #d4cce8;
-  background: transparent;
-  border: 1px solid transparent;
-  transition:
-    color 160ms ease,
-    background-color 160ms ease,
-    border-color 160ms ease,
-    opacity 160ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.reveal .reveal-mode-switch button:hover:enabled:not(.is-active) {
-  color: #f6f1ff;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.reveal .reveal-mode-switch button.is-active {
-  color: #161028;
-  background: linear-gradient(115deg, #b5a3ff, #e6c2ff);
-  border-color: rgba(255, 255, 255, 0.25);
-}
-
-.reveal .reveal-mode-switch button:disabled {
-  opacity: 0.76;
-}
-
-.reveal .reveal-mode-switch button.is-active:disabled {
-  opacity: 0.94;
-}
-
-/* === Fan Deck Stage (WeChat Merged-Photo-Stack Inspired) === */
-.reveal .fan-stage {
-  position: relative;
-  width: min(720px, 100%);
-  margin: 0 auto 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-main.reveal .dealt.dealt-fan {
-  position: relative;
-  display: grid;
-  place-items: center;
-  align-items: center;
-  width: 100%;
-  min-height: clamp(340px, 50svh, 468px);
-  margin: 4px auto 6px;
-  perspective: 1400px;
-  transform-style: preserve-3d;
-}
-
-main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot {
-  grid-area: 1 / 1;
-  position: relative;
-  width: clamp(210px, 23vw, 268px);
-  perspective: 1200px;
-  opacity: var(--fan-opacity, 1);
-  transform: translate3d(
-      calc(var(--fan-x, 0px) + var(--drag-x, 0px)),
-      var(--fan-y, 0px),
-      var(--fan-z, 0px)
-    )
-    rotate(calc(var(--fan-rot, 0deg) + var(--drag-rot, 0deg)))
-    scale(var(--fan-scale, 1));
-  transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 300ms ease-out;
-  animation: fan-deal-in 340ms var(--deal-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot[data-fan-rel='0'] {
-  will-change: transform;
-}
-
-main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot[data-dragging='true'] {
-  transition: none;
-  will-change: transform;
-}
-
-main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot[data-fan-inactive='true'] {
-  pointer-events: none;
-}
-
-@keyframes fan-deal-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 34px, -40px) rotate(var(--fan-rot, 0deg)) scale(0.84);
-  }
-}
-
-.reveal .fan-nav-btn {
-  position: absolute;
-  top: 46%;
-  transform: translateY(-50%);
-  z-index: 26;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: #efe8ff;
-  background: rgba(28, 22, 50, 0.82);
-  border: 1px solid rgba(220, 198, 255, 0.22);
-  box-shadow: 0 8px 20px rgba(4, 2, 14, 0.45);
-  transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease,
-    background-color 180ms ease;
-}
-
-.reveal .fan-nav-prev {
-  left: clamp(4px, 3vw, 24px);
-}
-
-.reveal .fan-nav-next {
-  right: clamp(4px, 3vw, 24px);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .reveal .fan-nav-btn:hover:enabled {
-    background: rgba(54, 41, 94, 0.92);
-    transform: translateY(-50%) scale(1.06);
-  }
-}
-
-.reveal .fan-nav-btn:active:enabled {
-  transform: translateY(-50%) scale(0.94);
-}
-
-.reveal .fan-nav-btn:disabled {
-  opacity: 0.24;
-  pointer-events: none;
-}
-
-.reveal .fan-hint {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  letter-spacing: 0.02em;
-  color: rgba(214, 204, 242, 0.72);
 }
 
 /* === Spacious Grid Stage === */
@@ -278,36 +106,48 @@ main.reveal .dealt.dealt-grid {
 /* Single / small counts stay balanced & heroic rather than hugging left */
 main.reveal .dealt.dealt-grid.count-1 {
   grid-template-columns: minmax(210px, 286px);
-  margin: 18px auto 28px;
+  margin: 22px auto 28px;
 }
 
 main.reveal .dealt.dealt-grid.count-2 {
   grid-template-columns: repeat(2, minmax(180px, 256px));
   gap: 22px;
-  margin: 14px auto 28px;
+  margin: 18px auto 28px;
 }
 
 main.reveal .dealt.dealt-grid.count-3 {
   grid-template-columns: repeat(3, minmax(176px, 246px));
   gap: 20px;
-  margin: 12px auto 28px;
+  margin: 14px auto 28px;
 }
 
 main.reveal .dealt.dealt-grid.count-4 {
   grid-template-columns: repeat(4, minmax(168px, 238px));
   gap: 18px;
-  margin: 10px auto 28px;
+  margin: 12px auto 28px;
 }
 
+/*
+ * Mobile 60fps 3D Architecture:
+ * - Idle face-down & settled face-up slots run purely flat 2D (ZERO perspective / preserve-3d GPU textures).
+ * - ONLY the 1-2 actively flipping slots promote to perspective + preserve-3d + z-index: 8 so they soar
+ *   smoothly above adjacent grid cards in true 3D, then flatten right back to 2D upon landing!
+ */
 main.reveal .dealt.dealt-grid .dealt-slot {
+  position: relative;
   width: 100%;
-  perspective: 1150px;
+  perspective: none;
   contain: layout style;
   animation: deal-card 280ms var(--deal-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-main.reveal .dealt .dealt-slot[data-restored],
-main.reveal .dealt .dealt-slot[data-no-deal='true'] {
+main.reveal .dealt.dealt-grid .dealt-slot[data-flipping='true'] {
+  perspective: 980px;
+  z-index: 8;
+  contain: none;
+}
+
+main.reveal .dealt .dealt-slot[data-restored] {
   animation: none;
 }
 
@@ -322,7 +162,50 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   }
 }
 
-/* === GPU-Only Rarity Suspense Rim Aura (opacity animation ONLY, zero animated box-shadow) === */
+/* === Grounded 3D Lift Shadow (GPU transform + opacity ONLY, zero animated box-shadow) === */
+.reveal .flip-shadow {
+  position: absolute;
+  inset: 4% 5% -2%;
+  border-radius: 10% / 7%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse 86% 78% at 50% 56%,
+    rgba(2, 1, 10, 0.78) 0%,
+    rgba(4, 2, 16, 0.42) 56%,
+    transparent 82%
+  );
+  animation: card-flip-shadow 680ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
+}
+
+.reveal .dealt-slot[data-rare='true'] .flip-shadow {
+  animation-duration: 820ms;
+}
+
+@keyframes card-flip-shadow {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0) scale(0.92, 0.92);
+  }
+  16% {
+    opacity: 0.24;
+    transform: translate3d(0, 4px, 0) scale(0.94, 0.94);
+  }
+  46% {
+    opacity: 0.72;
+    transform: translate3d(0, 22px, 0) scale(0.96, 0.88);
+  }
+  76% {
+    opacity: 0.36;
+    transform: translate3d(0, 10px, 0) scale(0.98, 0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.96, 0.96);
+  }
+}
+
+/* === GPU-Only Rarity Suspense Rim Aura & Pivot Bloom (opacity + transform ONLY) === */
 .reveal .card-suspense-aura {
   position: absolute;
   inset: -4px;
@@ -334,14 +217,13 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
     0 0 22px color-mix(in srgb, var(--card-glow, #d2b6ff) 52%, transparent),
     inset 0 0 12px color-mix(in srgb, var(--card-glow, #d2b6ff) 28%, transparent);
   opacity: 0.55;
-  animation: suspense-breathe 1.5s ease-in-out infinite alternate;
+  animation: suspense-breathe 1.3s ease-in-out infinite alternate;
 }
 
 .reveal .dealt-slot[data-suspense='high'] .card-suspense-aura {
   inset: -5px;
   box-shadow:
-    0 0 30px color-mix(in srgb, var(--card-glow, #ffce80) 68%, transparent),
-    0 0 52px color-mix(in srgb, var(--card-glow, #ffce80) 26%, transparent),
+    0 0 28px color-mix(in srgb, var(--card-glow, #ffce80) 68%, transparent),
     inset 0 0 14px color-mix(in srgb, var(--card-glow, #ffce80) 36%, transparent);
 }
 
@@ -349,36 +231,98 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   inset: -6px;
   border-width: 2px;
   box-shadow:
-    0 0 34px color-mix(in srgb, var(--card-glow, #ffe7a3) 82%, transparent),
-    0 0 64px rgba(255, 211, 105, 0.34),
+    0 0 32px color-mix(in srgb, var(--card-glow, #ffe7a3) 82%, transparent),
     inset 0 0 16px rgba(255, 245, 209, 0.44);
 }
 
 @keyframes suspense-breathe {
   from {
     opacity: 0.34;
-    transform: scale(0.994);
+    transform: scale(0.992);
   }
   to {
     opacity: 0.94;
-    transform: scale(1.012);
+    transform: scale(1.014);
   }
 }
 
-/* === Snappy 60fps 3D Flip Animation (transform ONLY) === */
+.reveal .flip-rim-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9.5% / 6.8%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse 74% 68% at 50% 48%,
+    color-mix(in srgb, var(--card-glow, #d2b6ff) 48%, transparent) 0%,
+    color-mix(in srgb, var(--card-glow, #d2b6ff) 18%, transparent) 52%,
+    transparent 76%
+  );
+  animation: flip-rim-bloom 680ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
+}
+
+.reveal .dealt-slot[data-rare='true'] .flip-rim-glow {
+  inset: -14px;
+  animation-duration: 820ms;
+}
+
+@keyframes flip-rim-bloom {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  52% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+/* === Sculptural 3D Flip Trajectory (Flat 2D at rest, True 3D while flipping!) === */
 .reveal .turn {
   position: relative;
   z-index: 1;
-  transform: translate3d(0, 0, 0) rotateY(0deg);
+  transform-style: flat;
+  transform: none;
 }
 
-.reveal .turn[data-front='true'] {
+.reveal .turn[data-flipping='true'] {
+  transform-style: preserve-3d;
+  will-change: transform;
   transform: translate3d(0, 0, 0) rotateY(180deg);
-  animation: card-flip-lift-land 520ms cubic-bezier(0.22, 0.84, 0.28, 1) both;
+  animation: card-flip-3d-arc 680ms cubic-bezier(0.22, 0.86, 0.3, 1) both;
 }
 
-.reveal .turn[data-front='true'][data-instant='true'] {
+.reveal .dealt-slot[data-rare='true'] .turn[data-flipping='true'] {
+  animation-name: card-flip-3d-rare;
+  animation-duration: 820ms;
+}
+
+/* Once settled face-up, drop rotateY(180deg) & preserve-3d completely for razor-sharp zero-overhead 2D */
+.reveal .turn[data-settled='true'] {
+  transform-style: flat;
+  transform: none;
+  will-change: auto;
   animation: none;
+}
+
+.reveal .turn[data-settled='true'] .face {
+  position: relative;
+  transform: none;
+  backface-visibility: visible;
+}
+
+.reveal .turn[data-front='false'] .face {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.reveal .turn[data-front='true'] .back {
+  pointer-events: none;
 }
 
 .reveal .turn[data-instant='true'] .face :is(.music-card, .mel-card)::after {
@@ -386,30 +330,94 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   display: none;
 }
 
-@keyframes card-flip-lift-land {
+@keyframes card-flip-3d-arc {
   0% {
-    transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg);
+    transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg) rotateZ(0deg);
   }
-  28% {
-    transform: translate3d(0, -16px, 60px) scale(1.065) rotateY(76deg) rotateX(4deg);
+  14% {
+    transform: translate3d(0, 2px, 0) scale(0.974) rotateY(-12deg) rotateX(3.5deg) rotateZ(0.8deg);
   }
-  62% {
-    transform: translate3d(0, -12px, 46px) scale(1.045) rotateY(160deg) rotateX(1.5deg);
+  46% {
+    transform: translate3d(0, -22px, 76px) scale(1.095) rotateY(94deg) rotateX(9deg) rotateZ(-2.2deg);
   }
-  86% {
-    transform: translate3d(0, 2px, 4px) scale(0.994) rotateY(182.5deg) rotateX(-0.8deg);
+  74% {
+    transform: translate3d(0, -8px, 26px) scale(1.032) rotateY(175deg) rotateX(2.5deg) rotateZ(0.5deg);
+  }
+  90% {
+    transform: translate3d(0, 1.5px, 2px) scale(0.994) rotateY(181.4deg) rotateX(-0.7deg) rotateZ(0deg);
   }
   100% {
-    transform: translate3d(0, 0, 0) scale(1) rotateY(180deg) rotateX(0deg);
+    transform: translate3d(0, 0, 0) scale(1) rotateY(180deg) rotateX(0deg) rotateZ(0deg);
   }
 }
 
-.reveal .turn[data-front='true'] .back,
-.reveal .turn[data-front='false'] .face {
+@keyframes card-flip-3d-rare {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotateY(0deg) rotateX(0deg) rotateZ(0deg);
+  }
+  16% {
+    transform: translate3d(0, 3px, 0) scale(0.962) rotateY(-18deg) rotateX(4.5deg) rotateZ(1.1deg);
+  }
+  44% {
+    transform: translate3d(0, -28px, 96px) scale(1.13) rotateY(96deg) rotateX(11deg) rotateZ(-2.8deg);
+  }
+  70% {
+    transform: translate3d(0, -14px, 46px) scale(1.06) rotateY(173deg) rotateX(3.2deg) rotateZ(0.6deg);
+  }
+  89% {
+    transform: translate3d(0, 2px, 3px) scale(0.992) rotateY(181.8deg) rotateX(-0.9deg) rotateZ(0deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotateY(180deg) rotateX(0deg) rotateZ(0deg);
+  }
+}
+
+/* Specular Holographic Light Sweep gliding across front face right as the card pivots past 90deg */
+.reveal .flip-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 7% / 5%;
+  overflow: hidden;
   pointer-events: none;
+  z-index: 4;
+}
+
+.reveal .flip-sheen::before {
+  content: '';
+  position: absolute;
+  inset: -20% -65%;
+  background: linear-gradient(
+    112deg,
+    transparent 32%,
+    color-mix(in srgb, var(--card-glow, #ffffff) 32%, rgba(255, 255, 255, 0.22)) 45%,
+    rgba(255, 255, 255, 0.52) 50%,
+    color-mix(in srgb, var(--card-glow, #ffffff) 26%, rgba(255, 255, 255, 0.14)) 55%,
+    transparent 68%
+  );
+  animation: flip-sheen-sweep 560ms 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal .dealt-slot[data-rare='true'] .flip-sheen::before {
+  animation-duration: 660ms;
+  animation-delay: 240ms;
+}
+
+@keyframes flip-sheen-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-72%, 0, 0);
+  }
+  25% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(72%, 0, 0);
+  }
 }
 
 .reveal .face-content {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -499,7 +507,7 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
 /* === Result Tools & Rarity Tier Filter Strip === */
 .reveal-tools {
   width: 100%;
-  animation: reveal-tools-in 260ms 120ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: reveal-tools-in 260ms 100ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .reveal-tools > div {
@@ -641,18 +649,18 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   border-radius: 9px;
 }
 
-/* === Bottom Action Bar with Obsidian Pill Dock & Generous Clearance Above Nav Dock === */
+/* === Bottom Action Bar with Opaque Obsidian Pill Dock & Generous Clearance Above Nav Dock === */
 .reveal .reveal-actions {
   position: sticky;
   bottom: calc(var(--dock) + 12px);
-  z-index: 6;
+  z-index: 10;
   margin-top: 12px;
   padding: 7px 8px;
   border-radius: 20px;
   gap: 10px;
   background: rgba(12, 9, 24, 0.94);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
     0 14px 36px rgba(4, 2, 14, 0.8),
@@ -695,7 +703,7 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   }
 }
 
-/* === Responsive Breakpoints === */
+/* === Responsive Breakpoints (Preserving V0.34 Spacious Grid Sizes & Distribution) === */
 /* Medium Desktop: 761px - 1080px -> 4 spacious columns */
 @media (max-width: 1080px) {
   main.reveal .dealt.dealt-grid {
@@ -730,18 +738,16 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
-  main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot {
-    width: clamp(200px, 44vw, 246px);
-  }
-  main.reveal .dealt.dealt-fan {
-    min-height: clamp(326px, 50svh, 430px);
-  }
+  /* Drop expensive live backdrop-filter blur on mobile over flipping cards for silky 60fps */
   .reveal .reveal-actions {
     width: min(380px, 94vw);
     gap: 8px;
     padding: 6px 7px;
     border-radius: 18px;
     bottom: calc(var(--dock) + 10px);
+    background: rgba(13, 10, 26, 0.97);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .reveal .reveal-actions button {
     flex: 1 1 0;
@@ -763,36 +769,11 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
   }
   .reveal .reveal-progress-pill {
     height: 34px;
-    padding: 0 11px;
+    padding: 0 12px;
     gap: 8px;
   }
   .reveal .reveal-progress-track {
-    width: 44px;
-  }
-  .reveal .reveal-progress-sub {
-    display: none;
-  }
-  .reveal .reveal-mode-switch button {
-    height: 28px;
-    padding: 0 10px;
-    font-size: 12px;
-  }
-  main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot {
-    width: clamp(188px, 55vw, 224px);
-  }
-  main.reveal .dealt.dealt-fan {
-    min-height: clamp(304px, 47svh, 386px);
-  }
-  .reveal .fan-nav-btn {
-    width: 36px;
-    height: 36px;
-    background: rgba(24, 18, 44, 0.72);
-  }
-  .reveal .fan-nav-prev {
-    left: 0;
-  }
-  .reveal .fan-nav-next {
-    right: 0;
+    width: 56px;
   }
   main.reveal .dealt.dealt-grid,
   main.reveal .dealt.dealt-grid.count-2,
@@ -821,8 +802,10 @@ main.reveal .dealt .dealt-slot[data-no-deal='true'] {
 
 @media (prefers-reduced-motion: reduce) {
   main.reveal .dealt .dealt-slot,
-  main.reveal .dealt.dealt-fan .dealt-slot.is-fan-slot,
-  .reveal .turn[data-front='true'],
+  .reveal .turn[data-flipping='true'],
+  .reveal .flip-shadow,
+  .reveal .flip-rim-glow,
+  .reveal .flip-sheen::before,
   .reveal .card-suspense-aura,
   .reveal-tools,
   .reveal .reveal-actions {
