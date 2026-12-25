@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { newGame } from './game'
+import { update, useSession } from './session'
+import { trophies } from './trophies'
+import { Trophy3D } from './Trophy3D'
+import { TrophyArt } from './TrophyArt'
+import * as trophyMesh3d from './trophyMesh3d'
+import { TrophyPage } from './TrophyPage'
+
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  update({ ...useSession.getInitialState(), game: newGame(), owned: [], sound: false })
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('TrophyArt 使用实体 3D 雕塑 WebP 贴图与金属档位样式，彻底移除旧版几何矢量 SVG', () => {
+  const gold = trophies.find((t) => t.tier === 3)!
+  const prismatic = trophies.find((t) => t.tier === 4)!
+  act(() => root.render(<TrophyArt item={gold} won large />))
+  expect(host.querySelector('svg')).toBeNull()
+  const img = host.querySelector<HTMLImageElement>('img.trophy-art-img')!
+  expect(img).toBeTruthy()
+  expect(img.getAttribute('src')).toContain('trophies/trophy-')
+  expect(host.querySelector('.trophy-art')?.classList.contains('tier-3')).toBe(true)
+  expect(host.querySelector('.trophy-art')?.classList.contains('is-won')).toBe(true)
+  expect(host.querySelectorAll('.trophy-art-gems i')).toHaveLength(3)
+  expect(host.querySelectorAll('.trophy-art-orbit')).toHaveLength(1)
+
+  act(() => root.render(<TrophyArt item={prismatic} won={false} />))
+  expect(host.querySelector('.trophy-art')?.classList.contains('is-locked')).toBe(true)
+  expect(host.querySelectorAll('.trophy-art-orbit')).toHaveLength(0)
+  expect(host.querySelectorAll('.trophy-art-gems i')).toHaveLength(4)
+})
+
+it('TrophyPage 展示四档金属统计条、聚焦 3D 展台与 64 枚壁龛卡片悬停倾斜交互', () => {
+  const game = newGame()
+  game.trophies = ['warmup', 'obsidian']
+  update({ game })
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+
+  act(() => root.render(<TrophyPage />))
+  const tierStats = host.querySelectorAll('.trophy-tier-stat')
+  expect(tierStats).toHaveLength(4)
+  const totalCount = Array.from(tierStats).reduce(
+    (sum, el) => sum + Number(el.querySelector('b')?.textContent?.split('/')[1] ?? 0),
+    0,
+  )
+  expect(totalCount).toBe(trophies.length)
+  expect(tierStats[0].textContent).toContain('青铜')
+  expect(tierStats[3].textContent).toContain('虹彩')
+
+  // 聚焦展台挂载 Trophy3D（减少动态模式下优雅降级为实体 3D 贴图）
+  const focus = host.querySelector('.trophy-focus')!
+  expect(focus.querySelector('.trophy3d')).toBeTruthy()
+  expect(focus.textContent).toContain('3D 全景检视')
+
+  // 壁龛支持鼠标指针倾斜 CSS 变量并在离开时复位
+  const piece = host.querySelector<HTMLButtonElement>('.trophy-piece')!
+  vi.spyOn(piece, 'getBoundingClientRect').mockReturnValue({
+    left: 0,
+    top: 0,
+    width: 100,
+    height: 160,
+    right: 100,
+    bottom: 160,
+    x: 0,
+    y: 0,
+    toJSON: () => {},
+  })
+  piece.dispatchEvent(
+    Object.assign(new MouseEvent('pointermove', { bubbles: true, clientX: 80, clientY: 40 }), {
+      pointerType: 'mouse',
+    }),
+  )
+  expect(piece.style.getPropertyValue('--ry')).not.toBe('')
+  act(() => {
+    piece.dispatchEvent(new MouseEvent('pointerout', { bubbles: true }))
+  })
+  expect(piece.style.getPropertyValue('--ry')).toBe('')
+})
+
+it('Trophy3D 在 WebGL 可用时支持拖拽 360° 交互，遇到 webglcontextlost 平滑降级且卸载释放池槽', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1))
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  const glCanvas = document.createElement('canvas')
+  const acquireSpy = vi.spyOn(trophyMesh3d, 'acquireTrophyRenderer').mockReturnValue({
+    canvas: glCanvas,
+    renderer: {
+      beginFrame: vi.fn(),
+      drawTrophy: vi.fn(),
+      syncArtwork: vi.fn(),
+      syncBackplate: vi.fn(),
+      isContextLost: () => false,
+    } as unknown as trophyMesh3d.TrophyWebGLRenderer,
+  })
+  const releaseSpy = vi.spyOn(trophyMesh3d, 'releaseTrophyRenderer').mockImplementation(() => {})
+  const onInteract = vi.fn()
+
+  act(() =>
+    root.render(
+      <Trophy3D item={trophies[0]} won slot="trophy-stage" interactive onInteract={onInteract} />,
+    ),
+  )
+  expect(acquireSpy).toHaveBeenCalledWith('trophy-stage', 'trophy3d-gl')
+  const wrapper = host.querySelector<HTMLElement>('.trophy3d')!
+  expect(wrapper.dataset.gl).toBe('ready')
+
+  act(() => {
+    wrapper.dispatchEvent(
+      Object.assign(new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }), {
+        isPrimary: true,
+        pointerId: 1,
+      }),
+    )
+  })
+  expect(onInteract).toHaveBeenCalledOnce()
+  expect(wrapper.classList.contains('is-dragging')).toBe(true)
+
+  act(() => {
+    wrapper.dispatchEvent(
+      Object.assign(new MouseEvent('pointerup', { bubbles: true, clientX: 180, clientY: 100 }), {
+        isPrimary: true,
+        pointerId: 1,
+      }),
+    )
+  })
+  expect(wrapper.classList.contains('is-dragging')).toBe(false)
+
+  // WebGL 上下文丢失时阻止默认并无缝降级为 fallback 静态 3D 雕塑图
+  const lost = new Event('webglcontextlost', { cancelable: true })
+  act(() => {
+    glCanvas.dispatchEvent(lost)
+  })
+  expect(lost.defaultPrevented).toBe(true)
+  expect(wrapper.dataset.gl).toBe('fallback')
+
+  act(() => root.unmount())
+  expect(releaseSpy).toHaveBeenCalledWith('trophy-stage')
+})
