@@ -124,22 +124,16 @@ export function MelodyDetails({
             <h2>{title}</h2>
             <p>{style}</p>
           </div>
+          <div className="detail-chips" aria-label="旋律参数">
+            <span className="detail-chip">调式 {key}</span>
+            <span className="detail-chip">{bpm} BPM</span>
+            <span className="detail-chip">时长 {duration.toFixed(1)} 秒</span>
+            <span className="detail-chip">{serial(melody.id)}</span>
+          </div>
           <dl className="detail-meta">
             <div className="meta-row">
-              <dt>调式</dt>
-              <dd>{key}</dd>
-            </div>
-            <div className="meta-row">
-              <dt>速度</dt>
-              <dd>{bpm} BPM</dd>
-            </div>
-            <div className="meta-row">
-              <dt>时长</dt>
-              <dd>{duration.toFixed(1)} 秒</dd>
-            </div>
-            <div className="meta-row">
-              <dt>编号</dt>
-              <dd>{serial(melody.id)}</dd>
+              <dt>风格</dt>
+              <dd>{style}</dd>
             </div>
             <div className="meta-row">
               <dt>收集于</dt>

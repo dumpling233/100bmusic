@@ -44,6 +44,8 @@
 - 批量平铺翻卡网格（最高 60 张）在 3x DPR 移动端禁止同时为所有卡片保持 `transform-style: preserve-3d` 并同时挂载正反双面 DOM（120 层高分纹理会吃爆移动 GPU 显存导致连翻卡顿）；应采用未翻卡惰性不挂载正面（仅预热下 2 张）、仅正在翻开的 1–2 张卡启用 `perspective` + `preserve-3d`、动画落位后立即 `data-settled="true"` 卸载 `.back` 并展平为 2D，同时移动端吸底操作坞禁用实时 `backdrop-filter` 模糊并仅对高阶卡触发全屏 Canvas 爆发。
 
 - 开包记录仅保留最近 100 批，且批次与单包并非一一对应。长期的分包种目标须在开包事务中按实际包数累计，不能从历史卡片或库存变动倒推。合并备份时与成长数据取同一份，不叠加次数。
+- 轻索引 `RecordingIndex` 不含 `album`、`coverArt`、`track` 与 `version` 字段；实现歌手收录专辑分组时，不得直接拿 `RecordingIndex[]` 聚合专辑名，须区分 `groupArtistAlbumsFromIndex`（仅按年代/年份分桶）与 `groupArtistAlbumsFromRecordings`（在 `useRecordings` / `RecordingRows` 分批水合完整 `Recording[]` 后再按真实专辑名、封面与曲序分组）。
+- `web/src/albums.css` 中的 `.tracks-title [role='group']` 是跨模块共享样式，同时被 `Albums.tsx`、`Artists.tsx`（录音清单）和 `TopicBrowser.tsx`（专题曲目）的「全部 / 未收集」分段开关复用；重构 `Albums.tsx` 局部类名（如改为 `.tracks-filter-group`）时必须同时保留 `.tracks-title [role='group']` 规则或各自独立定义样式，防止其他页面的筛选按钮退化为无边框粘连纯文本。
 
 ## 记录门槛
 

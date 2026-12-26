@@ -107,3 +107,163 @@ it('在可自选筛选内允许稍后再选，确认后保留成功弹窗和原�
     vi.unstubAllGlobals()
   }
 })
+
+it('展示策展专辑介绍导聆、可点歌手/地区/风格跳转、代表曲目直达与已收集稀有度徽标', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const show = vi.fn()
+  const showArtist = vi.fn()
+  const showTopic = vi.fn()
+  const owned = new Map<string, Owned>([
+    [jay.recordingIds[0], { recordingId: jay.recordingIds[0], collectedAt: 1, favorite: false, rarity: 'SP' }],
+  ])
+  const progress = getProgress([jay, iu], owned, [])
+  try {
+    update({ catalog: records, albums, sound: false })
+    act(() =>
+      root.render(
+        <Albums
+          progress={progress}
+          owned={owned}
+          selected={jay.albumId}
+          select={vi.fn()}
+          explore={vi.fn()}
+          show={show}
+          showArtist={showArtist}
+          showTopic={showTopic}
+        />,
+      ),
+    )
+
+    // 专辑介绍导聆卡展示官方策展中文导聆
+    const editorial = host.querySelector('[aria-label="专辑介绍"]')!
+    expect(editorial.textContent).toContain('典藏导聆')
+    expect(editorial.textContent).toContain('以母亲之名加冕的华语美学全盛杰作')
+    expect(editorial.textContent).toContain('编曲与听感')
+    expect(editorial.textContent).toContain('时代与影响')
+
+    // 支持收起和重新展开详评
+    const toggle = host.querySelector<HTMLButtonElement>('.album-editorial-toggle')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    act(() => toggle.click())
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('.album-editorial-body')).toBeNull()
+    act(() => toggle.click())
+    expect(host.querySelector('.album-editorial-body')).not.toBeNull()
+
+    // 点击歌手名直达歌手主页
+    const artistBtn = host.querySelector<HTMLButtonElement>('.album-artist-link')!
+    expect(artistBtn.textContent).toContain('周杰伦')
+    act(() => artistBtn.click())
+    expect(showArtist).toHaveBeenCalledWith('周杰伦')
+
+    // 点击地区 / 流派胶囊直达分类页
+    const metaLinks = [...host.querySelectorAll<HTMLButtonElement>('.album-meta-pill.is-link')]
+    expect(metaLinks.map((b) => b.textContent)).toEqual(['中国台湾', '流行'])
+    act(() => metaLinks[0].click())
+    expect(showTopic).toHaveBeenCalledWith({ region: '中国台湾' })
+    act(() => metaLinks[1].click())
+    expect(showTopic).toHaveBeenCalledWith({ genre: '流行' })
+
+    // 点击代表曲目胶囊直达对应录音详情
+    const sunnyPill = [...host.querySelectorAll<HTMLButtonElement>('.album-key-pill.is-playable')].find(
+      (b) => b.textContent === '晴天',
+    )!
+    expect(sunnyPill).toBeTruthy()
+    act(() => sunnyPill.click())
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ recordingId: 'jay-sunny-day-studio' }))
+
+    // 已收集曲目展示稀有度徽标，未收集曲目不展示
+    const rows = [...host.querySelectorAll('.track-row')]
+    expect(rows[0].querySelector('.track-rarity')?.textContent).toBe('SP')
+    expect(rows[1].querySelector('.track-rarity')).toBeNull()
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('支持地区与风格快速筛选、即时搜索、视觉专辑墙展开选专与一键重置筛选', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const progress = getProgress(albums, new Map(), [])
+  let selected = jay.albumId
+  const select = vi.fn((id: string) => {
+    selected = id
+    render()
+  })
+  const render = () =>
+    act(() =>
+      root.render(
+        <Albums
+          progress={progress}
+          selected={selected}
+          select={select}
+          explore={vi.fn()}
+          show={vi.fn()}
+        />,
+      ),
+    )
+
+  try {
+    update({ catalog: records, albums, sound: false })
+    render()
+
+    // 地区与风格快筛条展示真实目录分布
+    const regionStrip = host.querySelector('[aria-label="按地区筛选专辑"]')!
+    const genreStrip = host.querySelector('[aria-label="按风格筛选专辑"]')!
+    expect(regionStrip.textContent).toContain('中国台湾')
+    expect(regionStrip.textContent).toContain('日本')
+    expect(genreStrip.textContent).toContain('流行')
+    expect(genreStrip.textContent).toContain('摇滚')
+
+    // 点击「日本」地区筛选后，仅保留日本专辑并自动切换
+    const jpBtn = [...regionStrip.querySelectorAll<HTMLButtonElement>('.album-facet-pill')].find((b) =>
+      b.textContent?.includes('日本'),
+    )!
+    act(() => jpBtn.click())
+    const jpCount = host.querySelectorAll('.album-switch button').length
+    expect(jpCount).toBeGreaterThan(0)
+    expect(jpCount).toBeLessThan(albums.length)
+    expect(select).toHaveBeenCalled()
+
+    // 一键重置恢复全部 49 张专辑
+    const resetBtn = host.querySelector<HTMLButtonElement>('.album-filter-reset')!
+    act(() => resetBtn.click())
+    expect(host.querySelectorAll('.album-switch button')).toHaveLength(albums.length)
+
+    // 即时搜索定位专辑，清空后恢复全部
+    const searchInput = host.querySelector<HTMLInputElement>('input[aria-label="搜索专辑、歌手或流派"]')!
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      set.call(searchInput, '周杰伦')
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const jayMatches = host.querySelectorAll('.album-switch button').length
+    expect(jayMatches).toBeGreaterThan(0)
+    expect(jayMatches).toBeLessThan(albums.length)
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="清空专辑筛选搜索"]')!.click())
+    expect(host.querySelectorAll('.album-switch button')).toHaveLength(albums.length)
+
+    // 展开视觉专辑墙并点击 Palette 切换且收起专辑墙
+    const wallToggle = host.querySelector<HTMLButtonElement>('.album-wall-toggle')!
+    act(() => wallToggle.click())
+    const wallCards = [...host.querySelectorAll<HTMLButtonElement>('.album-wall-card')]
+    expect(wallCards).toHaveLength(albums.length)
+    const paletteCard = wallCards.find((c) => c.textContent?.includes(iu.title))!
+    expect(paletteCard).toBeTruthy()
+    act(() => paletteCard.click())
+    expect(select).toHaveBeenCalledWith(iu.albumId)
+    expect(host.querySelector('.album-wall')).toBeNull()
+    expect(host.querySelector('.album-title h2')?.textContent).toBe(iu.title)
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

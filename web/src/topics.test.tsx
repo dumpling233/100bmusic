@@ -141,3 +141,29 @@ it('长清单分页跳转，改变任意条件均回到第一页', () => {
   expect(tracks()[0].textContent).toContain('音轨0')
   expect(button('上一页').disabled).toBe(true)
 })
+
+it('视觉 Bento 分类卡片展示实时收集进度，点选流派或地区即联动筛选并呈现中文音乐导赏横幅', () => {
+  const genreCards = [...host.querySelectorAll<HTMLButtonElement>('.topic-bento-card[data-dim="genre"]')]
+  const regionCards = [...host.querySelectorAll<HTMLButtonElement>('.topic-bento-card[data-dim="region"]')]
+  expect(genreCards.length).toBeGreaterThanOrEqual(2)
+  expect(regionCards.length).toBeGreaterThanOrEqual(2)
+  expect(host.querySelector('.topic-editorial-card')).toBeNull()
+
+  const popCard = genreCards.find((c) => c.textContent?.includes('流行'))!
+  expect(popCard.textContent).toContain('已收 1 / 4')
+  act(() => popCard.click())
+  expect(control('流派').value).toBe('流行')
+  expect(popCard.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelectorAll('.topic-editorial-card')).toHaveLength(1)
+  expect(host.querySelector('.topic-editorial-card')?.textContent).toContain('流行')
+
+  const naCard = regionCards.find((c) => c.textContent?.includes('北美'))!
+  act(() => naCard.click())
+  expect(control('地区').value).toBe('北美')
+  expect(host.querySelectorAll('.topic-editorial-card')).toHaveLength(2)
+
+  // 再次点击同一 Bento 卡取消选中该维度
+  act(() => popCard.click())
+  expect(control('流派').value).toBe('')
+  expect(host.querySelectorAll('.topic-editorial-card')).toHaveLength(1)
+})

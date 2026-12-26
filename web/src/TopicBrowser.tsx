@@ -1,15 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowRightCircle,
+  BookOpen,
   CalendarDays,
+  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  Compass,
   Disc3,
   Globe2,
   Music2,
   RotateCcw,
   Shuffle,
+  Sparkles,
 } from 'lucide-react'
 import { Artwork } from './Artwork'
 import { CosmicSelect } from './CosmicSelect'
@@ -17,6 +23,11 @@ import { captureDetailOrigin } from './DetailOverlay'
 import { packSizes } from './game'
 import { RecordingRows } from './RecordingData'
 import type { Recording, RecordingIndex } from './library'
+import {
+  getGenreEditorial,
+  getRegionEditorial,
+  type CategoryEditorial,
+} from './musicEditorial'
 import type { Target } from './profile'
 import { recordingIndex, useSession } from './session'
 import { countUniqueSongs, getCatalogMeta } from './catalogIndex'
@@ -29,6 +40,14 @@ const dimensions = [
   { field: 'decade', label: '年代', Icon: CalendarDays },
 ] as const
 const pageSize = 16
+const bentoLimit = 8
+
+type BentoBucket = {
+  key: string
+  total: number
+  owned: number
+  editorial: CategoryEditorial
+}
 
 // 单遍扫描同时计算三列在另外两项条件下的计数；空筛选直接复用 WeakMap 缓存免扫描全库。
 function allFacetOptions(catalog: RecordingIndex[], facets: Facets) {
@@ -63,6 +82,37 @@ function allFacetOptions(catalog: RecordingIndex[], facets: Facets) {
   }
 }
 
+// 单遍统计每个流派与地区的全库总量和已收集数量，用于视觉 Bento 卡片进度展示。
+function buildBentoStats(catalog: RecordingIndex[], seen: Set<string>) {
+  const genreTotals = new Map<string, { total: number; owned: number }>()
+  const regionTotals = new Map<string, { total: number; owned: number }>()
+  for (let i = 0; i < catalog.length; i++) {
+    const r = catalog[i]
+    const has = seen.has(r.recordingId) ? 1 : 0
+    if (r.genre) {
+      const hit = genreTotals.get(r.genre)
+      if (hit) {
+        hit.total++
+        hit.owned += has
+      } else genreTotals.set(r.genre, { total: 1, owned: has })
+    }
+    if (r.region) {
+      const hit = regionTotals.get(r.region)
+      if (hit) {
+        hit.total++
+        hit.owned += has
+      } else regionTotals.set(r.region, { total: 1, owned: has })
+    }
+  }
+  const genres: BentoBucket[] = [...genreTotals.entries()]
+    .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'zh-CN'))
+    .map(([key, stat]) => ({ key, ...stat, editorial: getGenreEditorial(key) }))
+  const regions: BentoBucket[] = [...regionTotals.entries()]
+    .sort((a, b) => b[1].total - a[1].total || a[0].localeCompare(b[0], 'zh-CN'))
+    .map(([key, stat]) => ({ key, ...stat, editorial: getRegionEditorial(key) }))
+  return { genres, regions }
+}
+
 // 推荐只取仍可收集的完整组合。复用缓存的组合列表，每个组合命中首条未拥有录音即返回，避免每次收藏变更全库扫描。
 function buildRecommendations(catalog: RecordingIndex[], seen: Set<string>) {
   const combos = getCatalogMeta(catalog).topicCombos()
@@ -88,6 +138,52 @@ function nextRecommendation(choices: Facets[], facets: Facets) {
   return choices[(at + 1) % choices.length]
 }
 
+function EditorialCard({
+  kind,
+  editorial,
+}: {
+  kind: 'region' | 'genre'
+  editorial: CategoryEditorial
+}) {
+  return (
+    <article
+      className="topic-editorial-card"
+      style={{ '--ed-accent': editorial.accent } as CSSProperties}
+      aria-label={`${editorial.label}${kind === 'region' ? '地区音乐导赏' : '风格音乐导赏'}`}
+    >
+      <div className="topic-editorial-head">
+        <span className="topic-editorial-kicker">
+          {kind === 'region' ? <Globe2 size={14} aria-hidden="true" /> : <BookOpen size={14} aria-hidden="true" />}
+          {kind === 'region' ? '地区音乐档案' : '流派风格导赏'}
+        </span>
+        {editorial.tags.length > 0 && (
+          <div className="topic-editorial-tags" aria-hidden="true">
+            {editorial.tags.slice(0, 3).map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        )}
+      </div>
+      <h3>
+        {editorial.label}
+        <span>{editorial.subtitle}</span>
+      </h3>
+      <p className="topic-editorial-desc">{editorial.description}</p>
+      {editorial.heritage && <p className="topic-editorial-heritage">{editorial.heritage}</p>}
+    </article>
+  )
+}
+
+function visibleBentoItems(items: BentoBucket[], activeKey: string | undefined, expanded: boolean) {
+  if (expanded || items.length <= bentoLimit) return items
+  const top = items.slice(0, bentoLimit)
+  if (activeKey && !top.some((item) => item.key === activeKey)) {
+    const active = items.find((item) => item.key === activeKey)
+    if (active) return [...top.slice(0, bentoLimit - 1), active]
+  }
+  return top
+}
+
 export function Topics({
   show,
   target,
@@ -106,6 +202,8 @@ export function Topics({
   const facets = controlledFacets ?? localFacets
   const [missing, setMissing] = useState(false)
   const [page, setPage] = useState(1)
+  const [showAllGenres, setShowAllGenres] = useState(false)
+  const [showAllRegions, setShowAllRegions] = useState(false)
   const listHead = useRef<HTMLDivElement>(null)
   const facetsKey = `${facets.genre ?? ''}\0${facets.region ?? ''}\0${facets.decade ?? ''}`
   useEffect(() => {
@@ -114,6 +212,9 @@ export function Topics({
   const seen = useMemo(() => new Set(owned?.map((r) => r.recordingId)), [owned])
   const selected = Object.keys(facets).length > 0
   const facetOptions = useMemo(() => allFacetOptions(catalog, facets), [catalog, facets])
+  const bento = useMemo(() => buildBentoStats(catalog, seen), [catalog, seen])
+  const hitCountByGenre = useMemo(() => new Map(facetOptions.genre), [facetOptions.genre])
+  const hitCountByRegion = useMemo(() => new Map(facetOptions.region), [facetOptions.region])
   const all = useMemo(
     () => (selected ? catalog.filter((r) => matchesTopic(r, facets)) : catalog),
     [catalog, facets, selected],
@@ -130,17 +231,60 @@ export function Topics({
   const pageEntries = useMemo(() => results.slice(start, start + pageSize), [results, start])
   const complete = all.length > 0 && !left.length
 
+  const activeRegionEditorial = useMemo(
+    () => (facets.region ? getRegionEditorial(facets.region) : null),
+    [facets.region],
+  )
+  const activeGenreEditorial = useMemo(
+    () => (facets.genre ? getGenreEditorial(facets.genre) : null),
+    [facets.genre],
+  )
+
+  const displayedGenres = useMemo(
+    () => visibleBentoItems(bento.genres, facets.genre, showAllGenres),
+    [bento.genres, facets.genre, showAllGenres],
+  )
+  const displayedRegions = useMemo(
+    () => visibleBentoItems(bento.regions, facets.region, showAllRegions),
+    [bento.regions, facets.region, showAllRegions],
+  )
+
   function choose(value: Facets) {
     if (onFacetsChange) onFacetsChange(value)
     else setLocalFacets(value)
     setPage(1)
   }
   function change(field: keyof Facets, value: string) {
-    const next = { ...facets }
-    if (!value) delete next[field]
-    else if (field === 'decade') next.decade = Number(value)
-    else next[field] = value
-    choose(next)
+    const nextFacets = { ...facets }
+    if (!value) delete nextFacets[field]
+    else if (field === 'decade') nextFacets.decade = Number(value)
+    else nextFacets[field] = value
+    choose(nextFacets)
+  }
+  function toggleBento(field: 'genre' | 'region', value: string, compatibleCount: number) {
+    if (busy) return
+    if (facets[field] === value) {
+      const nextFacets = { ...facets }
+      delete nextFacets[field]
+      choose(nextFacets)
+      return
+    }
+    // 交集有命中时保留组合条件，避免零命中死胡同时直接切至目标分类。
+    if (compatibleCount > 0) {
+      choose({ ...facets, [field]: value })
+    } else {
+      choose({ [field]: value })
+    }
+  }
+  function toggleDecade(decadeVal: number) {
+    if (busy) return
+    if (facets.decade === decadeVal) {
+      const nextFacets = { ...facets }
+      delete nextFacets.decade
+      choose(nextFacets)
+    } else {
+      choose({ ...facets, decade: decadeVal })
+    }
   }
   function jump(to: number) {
     setPage(to)
@@ -149,11 +293,17 @@ export function Topics({
   }
 
   return (
-    <section aria-label="组合专题" className="topic-browser">
+    <section aria-label="分类探索" className="topic-browser">
       <div className="topic-panel">
         <div className="topic-title">
-          <h2>{selected ? topicLabel(facets) : '组合专题'}</h2>
-          <div>
+          <div className="topic-heading-copy">
+            <span className="topic-kicker">
+              <Compass size={14} aria-hidden="true" />
+              音乐分类探索
+            </span>
+            <h2>{selected ? topicLabel(facets) : '分类探索'}</h2>
+          </div>
+          <div className="topic-title-actions">
             {next && (
               <button onClick={() => choose(next)} disabled={busy}>
                 <Shuffle size={15} />
@@ -172,6 +322,7 @@ export function Topics({
             </button>
           </div>
         </div>
+
         <div className="topic-fields">
           {dimensions.map(({ field, label, Icon }) => (
             <CosmicSelect
@@ -200,6 +351,40 @@ export function Topics({
             />
           ))}
         </div>
+
+        {facetOptions.decade.length > 0 && (
+          <div className="topic-era-strip" role="group" aria-label="按年代快速筛选">
+            <span className="topic-era-label">年代</span>
+            <div className="topic-era-pills">
+              <button
+                type="button"
+                className="topic-era-pill"
+                aria-pressed={facets.decade === undefined}
+                disabled={busy}
+                onClick={() => change('decade', '')}
+              >
+                全部年代
+              </button>
+              {facetOptions.decade.map(([decStr, hit]) => {
+                const decNum = Number(decStr)
+                const active = facets.decade === decNum
+                return (
+                  <button
+                    key={decStr}
+                    type="button"
+                    className="topic-era-pill"
+                    aria-pressed={active}
+                    disabled={busy || (!hit && !active)}
+                    onClick={() => toggleDecade(decNum)}
+                  >
+                    {decStr}s
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="topic-stats">
           <div>
             <p role="status" aria-atomic="true">
@@ -208,7 +393,7 @@ export function Topics({
             <progress aria-label="专题收集进度" value={count} max={all.length || 1} />
             <p>
               {!selected
-                ? '至少选择一项条件，即可定向收集。'
+                ? '轻点下方风格、地区或年代卡片，即可按维度探索并免费定向收集。'
                 : !all.length
                   ? '当前组合没有录音，试试放宽条件。'
                   : complete
@@ -236,6 +421,159 @@ export function Topics({
           </button>
         </div>
       </div>
+
+      {(activeRegionEditorial || activeGenreEditorial) && (
+        <div
+          className={
+            activeRegionEditorial && activeGenreEditorial
+              ? 'topic-editorial-grid is-dual'
+              : 'topic-editorial-grid'
+          }
+          aria-label="分类文化导赏"
+        >
+          {activeRegionEditorial && <EditorialCard kind="region" editorial={activeRegionEditorial} />}
+          {activeGenreEditorial && <EditorialCard kind="genre" editorial={activeGenreEditorial} />}
+        </div>
+      )}
+
+      {(bento.genres.length > 0 || bento.regions.length > 0) && (
+        <div className="topic-bento-hub">
+          {bento.genres.length > 0 && (
+            <div className="topic-bento-group" aria-label="热门风格浏览">
+              <div className="topic-bento-head">
+                <h3>
+                  <Sparkles size={16} aria-hidden="true" />
+                  热门风格
+                  <span>{bento.genres.length}</span>
+                </h3>
+                {bento.genres.length > bentoLimit && (
+                  <button
+                    type="button"
+                    className="topic-bento-more"
+                    onClick={() => setShowAllGenres((v) => !v)}
+                  >
+                    {showAllGenres ? (
+                      <>
+                        收起 <ChevronUp size={14} aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        全部 {bento.genres.length} 项 <ChevronDown size={14} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+              <div className="topic-bento-grid">
+                {displayedGenres.map(({ key, total, owned: ownedCount, editorial }) => {
+                  const active = facets.genre === key
+                  const compat = hitCountByGenre.get(key) ?? total
+                  const pct = total > 0 ? Math.min(100, (ownedCount / total) * 100) : 0
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className="topic-bento-card"
+                      data-dim="genre"
+                      data-empty={!active && compat === 0 ? 'true' : undefined}
+                      aria-pressed={active}
+                      disabled={busy}
+                      style={{ '--bento-accent': editorial.accent } as CSSProperties}
+                      onClick={() => toggleBento('genre', key, compat)}
+                    >
+                      <span className="topic-bento-top">
+                        <strong>{editorial.label}</strong>
+                        {active && (
+                          <span className="topic-bento-check" aria-hidden="true">
+                            <Check size={12} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="topic-bento-sub">{editorial.subtitle}</span>
+                      <span className="topic-bento-foot">
+                        <span className="topic-bento-count">
+                          已收 <b>{ownedCount}</b> / {total}
+                        </span>
+                        <span className="topic-bento-bar" aria-hidden="true">
+                          <i style={{ width: `${Math.max(ownedCount > 0 ? 4 : 0, pct)}%` }} />
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {bento.regions.length > 0 && (
+            <div className="topic-bento-group" aria-label="音乐地区浏览">
+              <div className="topic-bento-head">
+                <h3>
+                  <Globe2 size={16} aria-hidden="true" />
+                  音乐地区
+                  <span>{bento.regions.length}</span>
+                </h3>
+                {bento.regions.length > bentoLimit && (
+                  <button
+                    type="button"
+                    className="topic-bento-more"
+                    onClick={() => setShowAllRegions((v) => !v)}
+                  >
+                    {showAllRegions ? (
+                      <>
+                        收起 <ChevronUp size={14} aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        全部 {bento.regions.length} 项 <ChevronDown size={14} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+              <div className="topic-bento-grid">
+                {displayedRegions.map(({ key, total, owned: ownedCount, editorial }) => {
+                  const active = facets.region === key
+                  const compat = hitCountByRegion.get(key) ?? total
+                  const pct = total > 0 ? Math.min(100, (ownedCount / total) * 100) : 0
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className="topic-bento-card"
+                      data-dim="region"
+                      data-empty={!active && compat === 0 ? 'true' : undefined}
+                      aria-pressed={active}
+                      disabled={busy}
+                      style={{ '--bento-accent': editorial.accent } as CSSProperties}
+                      onClick={() => toggleBento('region', key, compat)}
+                    >
+                      <span className="topic-bento-top">
+                        <strong>{editorial.label}</strong>
+                        {active && (
+                          <span className="topic-bento-check" aria-hidden="true">
+                            <Check size={12} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="topic-bento-sub">{editorial.subtitle}</span>
+                      <span className="topic-bento-foot">
+                        <span className="topic-bento-count">
+                          已收 <b>{ownedCount}</b> / {total}
+                        </span>
+                        <span className="topic-bento-bar" aria-hidden="true">
+                          <i style={{ width: `${Math.max(ownedCount > 0 ? 4 : 0, pct)}%` }} />
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="topic-results" ref={listHead} tabIndex={-1}>
         <div className="tracks-title">
           <h3>专题曲目</h3>

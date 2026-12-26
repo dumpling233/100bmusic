@@ -124,3 +124,74 @@ it('详情弹窗直接展示音乐封面和嵌入式播放器，弹窗内切换�
     vi.useRealTimers()
   }
 })
+
+it('增强版歌曲详情展示音乐规格胶囊、可点击目标专辑与歌手/分类跳转，并附带音乐背景注记', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  update({ catalog, albums })
+  const owned = new Map([[studio.recordingId, { recordingId: studio.recordingId, collectedAt: 1, favorite: false }]])
+  const showAlbum = vi.fn()
+  const showArtist = vi.fn()
+  const showTopic = vi.fn()
+  try {
+    act(() =>
+      root.render(
+        <Details
+          record={studio}
+          owned={owned}
+          show={vi.fn()}
+          showAlbum={showAlbum}
+          showArtist={showArtist}
+          showTopic={showTopic}
+        />,
+      ),
+    )
+
+    // 音乐元数据胶囊：年份 / 曲序 / 版本 / 可点地区·流派
+    const chips = host.querySelector('.detail-chips')!
+    expect(chips.textContent).toContain(`${studio.year} 年`)
+    expect(chips.textContent).toContain(`#${String(studio.track).padStart(2, '0')}`)
+    expect(chips.textContent).toContain(studio.version)
+
+    // 专辑行对目标专辑直接可跳转专辑详情
+    const albumBtn = host.querySelector<HTMLButtonElement>('.detail-album-link')!
+    expect(albumBtn.textContent).toContain(studio.album)
+    act(() => albumBtn.click())
+    expect(showAlbum).toHaveBeenCalledWith('jay-ye-hui-mei-2003')
+
+    // 歌手与地区·流派链接直达对应模块
+    act(() => host.querySelector<HTMLButtonElement>('.detail-artist-link')!.click())
+    expect(showArtist).toHaveBeenCalledWith(studio.artist)
+    act(() => host.querySelector<HTMLButtonElement>('.detail-topic-link')!.click())
+    expect(showTopic).toHaveBeenCalledWith({ region: studio.region, genre: studio.genre })
+
+    // 音乐背景/流派注记来自 musicEditorial
+    const editorial = host.querySelector('.detail-editorial')!
+    expect(editorial.textContent).toContain('叶惠美')
+    expect(editorial.textContent!.length).toBeGreaterThan(24)
+
+    // 切换至非目标专辑现场版时，专辑行提供搜索链接且注记更新为现场/歌手背景
+    act(() =>
+      root.render(
+        <Details
+          record={live}
+          owned={owned}
+          show={vi.fn()}
+          showAlbum={showAlbum}
+          showArtist={showArtist}
+          showTopic={showTopic}
+        />,
+      ),
+    )
+    expect(host.querySelector('.detail-album-link')).toBeNull()
+    expect(host.querySelector('.detail-album-search')?.getAttribute('href')).toContain(encodeURIComponent(live.album))
+    expect(host.querySelector('.detail-editorial')?.textContent).toContain('现场')
+  } finally {
+    act(() => root.unmount())
+    host.remove()
+    update({ catalog: [], albums: [] })
+    vi.unstubAllGlobals()
+  }
+})

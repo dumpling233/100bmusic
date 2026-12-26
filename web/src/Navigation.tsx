@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
-import { BookOpen, Disc3, House, LibraryBig, ShoppingBag, Trophy } from 'lucide-react'
+import { BookOpen, Compass, Disc3, House, LibraryBig, Mic2, Music2, ShoppingBag, Trophy } from 'lucide-react'
 
-export type Page = 'packs' | 'collection' | 'albums' | 'room' | 'trophies' | 'supply'
+export type Page = 'packs' | 'collection' | 'artists' | 'albums' | 'topics' | 'room' | 'trophies' | 'supply'
 
 const primary = [
   ['packs', '主页', House],
@@ -9,11 +9,16 @@ const primary = [
   ['trophies', '奖杯', Trophy],
   ['supply', '市场', ShoppingBag],
 ] as const
+
 const gallery = [
-  ['collection', '收藏图鉴', BookOpen],
-  ['albums', '专辑图鉴', Disc3],
-  ['room', '收藏室', LibraryBig],
+  ['collection', '歌曲', Music2],
+  ['artists', '歌手', Mic2],
+  ['albums', '专辑', Disc3],
+  ['topics', '分类', Compass],
+  ['room', '我的', LibraryBig],
 ] as const
+
+const galleryPages = new Set<Page>(gallery.map(([id]) => id))
 
 type Props = {
   page: Page
@@ -24,7 +29,7 @@ type Props = {
 }
 
 export function GameNav({ page, go, busy, reward, marketCount = 0 }: Props) {
-  const active = page === 'albums' || page === 'room' ? 'collection' : page
+  const active = galleryPages.has(page) ? 'collection' : page
   const activeIndex = Math.max(0, primary.findIndex(([id]) => id === active))
   return (
     <nav className="game-nav" aria-label="游戏导航">
@@ -50,7 +55,7 @@ export function GameNav({ page, go, busy, reward, marketCount = 0 }: Props) {
 }
 
 export function GalleryNav({ page, go, busy, reward }: Props) {
-  if (!gallery.some(([id]) => id === page)) return null
+  if (!galleryPages.has(page)) return null
   return (
     <nav className="gallery-nav" aria-label="图鉴栏目">
       <div className="gallery-nav-track">

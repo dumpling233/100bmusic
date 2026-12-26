@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Artists } from './Artists'
-import type { Recording } from './library'
+import type { Album, Recording } from './library'
 import * as session from './session'
 
 const catalog: Recording[] = ['Echo', 'Echo', 'Echo', 'Echo', 'Echo', 'Echo Duo', '和音'].map(
@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  session.update({ catalog: [], owned: null, wishes: [], busy: false })
+  session.update({ catalog: [], albums: [], owned: null, wishes: [], busy: false })
   vi.clearAllMocks()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -164,4 +164,205 @@ it('心愿单翻页后移出录音保留页码，移空末页时才退回上页'
   expect(tracks()[0].textContent).toContain('31')
   act(() => session.update({ wishes }))
   expect(tracks()[0].textContent).toContain('31')
+})
+
+it('支持按地区与流派胶囊筛选歌手、切换全部歌手墙视图，以及跳转歌手时重置筛选', () => {
+  const richCatalog: Recording[] = [
+    {
+      artist: '周杰伦',
+      recordingId: 'jay-1',
+      songId: 'jay-s1',
+      title: '晴天',
+      version: '录音室版',
+      album: '叶惠美',
+      track: 3,
+      year: 2003,
+      themes: ['mandarin'],
+      region: '中国台湾',
+      genre: '流行',
+      tier: 'UR',
+    },
+    {
+      artist: '宇多田光',
+      recordingId: 'utada-1',
+      songId: 'utada-s1',
+      title: 'First Love',
+      version: '录音室版',
+      album: 'First Love',
+      track: 7,
+      year: 1999,
+      themes: ['asia'],
+      region: '日本',
+      genre: '节奏布鲁斯',
+      tier: 'SSR',
+    },
+    {
+      artist: 'Queen',
+      recordingId: 'queen-1',
+      songId: 'queen-s1',
+      title: 'Bohemian Rhapsody',
+      version: '录音室版',
+      album: 'A Night at the Opera',
+      track: 11,
+      year: 1975,
+      themes: ['global'],
+      region: '英国',
+      genre: '摇滚',
+      tier: 'SP',
+    },
+  ]
+  session.update({ catalog: richCatalog, albums: [], owned: [], wishes: [], busy: false })
+  act(() => root.render(<Artists mode="artists" show={show} target={target} />))
+
+  const regionBar = host.querySelector('[aria-label="按地区筛选歌手"]')!
+  const genreBar = host.querySelector('[aria-label="按风格筛选歌手"]')!
+  expect(regionBar.textContent).toContain('全部地区')
+  expect(regionBar.textContent).toContain('日本')
+  expect(genreBar.textContent).toContain('摇滚')
+
+  // 按地区「日本」筛选仅剩宇多田光
+  const jpBtn = Array.from(regionBar.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+    b.textContent?.includes('日本'),
+  )!
+  act(() => jpBtn.click())
+  expect(host.querySelectorAll('.artist-roster button')).toHaveLength(1)
+  expect(host.querySelector('.artist-heading h2')?.textContent).toBe('宇多田光')
+
+  // 切换至全部歌手墙视图并点击卡片进入歌手主页
+  act(() => button('.artist-back-btn').click())
+  expect(host.querySelector('.artist-index.is-wall')).toBeTruthy()
+  expect(button('.artist-view-toggle').textContent).toContain('歌手主页')
+  expect(host.querySelector('.artist-profile')).toBeNull()
+  act(() => button('.artist-roster button').click())
+  expect(host.querySelector('.artist-index.is-wall')).toBeNull()
+  expect(button('.artist-view-toggle').textContent).toContain('全部歌手墙')
+  expect(host.querySelector('.artist-heading h2')?.textContent).toBe('宇多田光')
+
+  // 通过 initialArtist + artistJumpSeq 跳转至 Queen，应重置地区筛选并定位
+  act(() =>
+    root.render(
+      <Artists
+        mode="artists"
+        show={show}
+        target={target}
+        initialArtist="Queen"
+        artistJumpSeq={1}
+      />,
+    ),
+  )
+  expect(host.querySelectorAll('.artist-roster button')).toHaveLength(3)
+  expect(host.querySelector('.artist-heading h2')?.textContent).toBe('Queen')
+})
+
+it('歌手主页支持「专辑」与「歌手介绍」子页签：官方专辑直达、收录专辑展开与分类联动', () => {
+  const richCatalog: Recording[] = [
+    {
+      artist: '周杰伦',
+      recordingId: 'j-1',
+      songId: 'js-1',
+      title: '可爱女人',
+      version: '录音室版',
+      album: 'Jay',
+      track: 1,
+      year: 2000,
+      themes: ['mandarin'],
+      region: '中国台湾',
+      genre: '流行',
+      tier: 'SR',
+    },
+    {
+      artist: '周杰伦',
+      recordingId: 'j-2',
+      songId: 'js-2',
+      title: '晴天',
+      version: '录音室版',
+      album: '叶惠美',
+      track: 3,
+      year: 2003,
+      themes: ['mandarin'],
+      region: '中国台湾',
+      genre: '流行',
+      tier: 'UR',
+    },
+    {
+      artist: '周杰伦',
+      recordingId: 'j-3',
+      songId: 'js-3',
+      title: '以父之名',
+      version: '现场版',
+      album: '叶惠美',
+      track: 1,
+      year: 2003,
+      themes: ['mandarin'],
+      region: '中国台湾',
+      genre: '节奏布鲁斯',
+      tier: 'SSR',
+    },
+  ]
+  const albums: Album[] = [
+    {
+      albumId: 'jay-2000-jay',
+      title: 'Jay',
+      artist: '周杰伦',
+      year: 2000,
+      trackCount: 1,
+      recordingIds: ['j-1'],
+    },
+  ]
+  const onOpenAlbum = vi.fn()
+  const onOpenCategory = vi.fn()
+  session.update({
+    catalog: richCatalog,
+    albums,
+    owned: [{ recordingId: 'j-1', collectedAt: 10, favorite: false, rarity: 'SR' }],
+    wishes: [],
+    busy: false,
+  })
+  act(() =>
+    root.render(
+      <Artists
+        mode="artists"
+        show={show}
+        target={target}
+        onOpenAlbum={onOpenAlbum}
+        onOpenCategory={onOpenCategory}
+      />,
+    ),
+  )
+
+  // 默认停留在「单曲」子页签，展示 3 首录音与精选乐评简介
+  const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+  expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false'])
+  expect(host.querySelector('.artist-hero-bio')?.textContent).toBeTruthy()
+  expect(tracks()).toHaveLength(3)
+
+  // 切换到「专辑」子页签：展示官方完整专辑与收录专辑分组
+  act(() => tabs[1].click())
+  const officialBtn = host.querySelector<HTMLButtonElement>('.artist-official-card')!
+  expect(officialBtn.textContent).toContain('Jay')
+  expect(officialBtn.textContent).toContain('1/1 首')
+  act(() => officialBtn.click())
+  expect(onOpenAlbum).toHaveBeenCalledWith('jay-2000-jay')
+
+  // 衍生收录专辑「叶惠美」默认展开并支持点击曲目详情与心愿切换
+  const derivedCard = host.querySelector('.artist-derived-card')!
+  expect(derivedCard.textContent).toContain('叶惠美')
+  expect(derivedCard.textContent).toContain('2 轨录音')
+  const derivedTracks = derivedCard.querySelectorAll<HTMLButtonElement>('.artist-derived-track')
+  expect(derivedTracks).toHaveLength(2)
+  act(() => derivedTracks[0].click())
+  expect(show).toHaveBeenCalledWith(richCatalog[2])
+  act(() => derivedCard.querySelector<HTMLButtonElement>('.artist-star')!.click())
+  expect(session.wish).toHaveBeenCalledWith('j-3')
+
+  // 切换到「歌手介绍」子页签：展示完整乐评档案、生涯跨度、地区/流派构成并支持联动分类
+  act(() => tabs[2].click())
+  const bioPanel = host.querySelector('.artist-bio-panel')!
+  expect(bioPanel.textContent).toContain('音乐人档案')
+  expect(bioPanel.textContent).toContain('2000 – 2003')
+  expect(bioPanel.textContent).toContain('中国台湾')
+  expect(bioPanel.textContent).toContain('节奏布鲁斯')
+  const regionBarBtn = bioPanel.querySelector<HTMLButtonElement>('.artist-bar-btn')!
+  act(() => regionBarBtn.click())
+  expect(onOpenCategory).toHaveBeenCalledWith({ region: '中国台湾' })
 })

@@ -3,10 +3,8 @@ import {
   ArrowLeft,
   ChartNoAxesColumn,
   ListMusic,
-  Mic2,
-  Star,
   PanelsTopLeft,
-  SlidersHorizontal,
+  Star,
 } from 'lucide-react'
 import { Playlists } from './Playlists'
 import { Topics } from './TopicBrowser'
@@ -23,16 +21,14 @@ import type { Facets } from './topics'
 import './room.css'
 
 const tabs = [
-  { id: 'showcase', label: '收藏报告', short: '报告', Icon: PanelsTopLeft },
+  { id: 'showcase', label: '收藏概览', short: '概览', Icon: PanelsTopLeft },
   { id: 'playlists', label: '我的歌单', short: '歌单', Icon: ListMusic },
-  { id: 'topics', label: '组合专题', short: '专题', Icon: SlidersHorizontal },
-  { id: 'artists', label: '歌手图鉴', short: '歌手', Icon: Mic2 },
   { id: 'wishes', label: '心愿单', short: '心愿', Icon: Star },
   { id: 'history', label: '开包记录', short: '记录', Icon: ChartNoAxesColumn },
   { id: 'backup', label: '存档管理', short: '存档', Icon: Archive },
 ] as const
 
-export type RoomTab = (typeof tabs)[number]['id']
+export type RoomTab = (typeof tabs)[number]['id'] | 'artists' | 'topics'
 
 export function Room({
   tab,
@@ -41,6 +37,8 @@ export function Room({
   showMelody,
   showAlbum,
   showArtist,
+  showTopic,
+  browseArtists,
   initialPlaylistId,
   initialPlaylistSeq,
   returnTo,
@@ -55,6 +53,8 @@ export function Room({
   showMelody?: (melody: Melody) => void
   showAlbum: (id: string) => void
   showArtist?: (artist: string) => void
+  showTopic?: (facets: Facets) => void
+  browseArtists?: () => void
   initialPlaylistId?: string
   initialPlaylistSeq?: number
   returnTo?: { label: string; back: () => void; tab?: RoomTab }
@@ -67,18 +67,18 @@ export function Room({
   const sound = useSession((s) => s.sound)
   const wishCount = useSession((s) => s.wishes.length)
   const source = returnTo?.tab ?? tab
-  function target(source: Target) {
+  function target(value: Target) {
     if (sound) chime('open')
-    void openPack(0, 1, source)
+    void openPack(0, 1, value)
   }
   return (
     <main className="room">
       <div className="room-head">
-        <h1>收藏室</h1>
-        <div role="group" className="room-tabs" aria-label="收藏室栏目">
+        <h1>我的收藏</h1>
+        <div role="group" className="room-tabs" aria-label="我的栏目">
           {tabs.map(({ id, label, short, Icon }) => (
             <button key={id} title={label} disabled={busy} aria-pressed={tab === id} onClick={() => select(id)}>
-              <Icon size={17} aria-hidden="true" />
+              <Icon size={16} aria-hidden="true" />
               <span className="room-label">{label}</span>
               <span aria-hidden="true" className="room-short">{short}</span>
               {id === 'wishes' && wishCount > 0 && <b>{wishCount}</b>}
@@ -100,10 +100,12 @@ export function Room({
             <Artists
               mode={source}
               show={show}
-              browseArtists={() => select('artists')}
+              browseArtists={browseArtists ?? (() => select('artists'))}
               target={target}
               initialArtist={initialArtist}
               artistJumpSeq={artistJumpSeq}
+              onOpenAlbum={showAlbum}
+              onOpenCategory={showTopic}
             />
           )}
         </div>

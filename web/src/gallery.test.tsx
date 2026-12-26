@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  update({ catalog: [] })
+  update({ catalog: [], albums: [], wishes: [] })
   show.mockClear()
   vi.unstubAllGlobals()
 })
@@ -134,4 +134,125 @@ it('专辑目录标记自选资格，切换后与横向选项和曲目列表保�
   expect(host.querySelector('.album-switch [aria-pressed="true"]')?.textContent).toContain(selected.title)
   expect(host.querySelector('.track-panel')?.textContent).toContain('第12首')
   expect(host.querySelector('.album-summary')?.textContent).toContain('自选 1 张')
+})
+
+it('支持卡片墙与歌单列表双视图切换，并可按地区与流派快速筛选及点击歌手/专辑/分类跳转', () => {
+  const rich: Recording[] = [
+    {
+      songId: 's-cn',
+      recordingId: 'r-cn',
+      title: '稻香',
+      artist: '周杰伦',
+      album: '魔杰座',
+      year: 2008,
+      track: 11,
+      version: '录音室版',
+      themes: ['mandarin'],
+      region: '华语',
+      genre: '流行',
+      tier: 'UR',
+    },
+    {
+      songId: 's-jp',
+      recordingId: 'r-jp',
+      title: 'First Love',
+      artist: '宇多田光',
+      album: 'First Love',
+      year: 1999,
+      track: 3,
+      version: '录音室版',
+      themes: ['asia'],
+      region: '日本',
+      genre: '节奏布鲁斯',
+      tier: 'SEC',
+    },
+  ]
+  const richAlbums: Album[] = [
+    {
+      albumId: 'jay-capricorn',
+      title: '魔杰座',
+      artist: '周杰伦',
+      year: 2008,
+      trackCount: 1,
+      recordingIds: ['r-cn'],
+    },
+  ]
+  const richOwned = new Map<string, Owned>([
+    ['r-cn', { recordingId: 'r-cn', collectedAt: 10, favorite: true, rarity: 'UR' }],
+  ])
+  update({ catalog: rich, albums: richAlbums, wishes: [{ recordingId: 'r-jp', addedAt: 5 }] })
+  const showArtist = vi.fn()
+  const showAlbum = vi.fn()
+  const showTopic = vi.fn()
+
+  act(() =>
+    root.render(
+      <Collection
+        owned={richOwned}
+        show={show}
+        showArtist={showArtist}
+        showAlbum={showAlbum}
+        showTopic={showTopic}
+        explore={vi.fn()}
+        melodiesMode={false}
+        setMode={vi.fn()}
+      />,
+    ),
+  )
+
+  // 默认卡片墙
+  expect(host.querySelector('.catalog-grid')).toBeTruthy()
+  expect(host.querySelector('.song-list')).toBeNull()
+
+  // 切换到歌单列表视图
+  const listBtn = host.querySelectorAll<HTMLButtonElement>('[aria-label="展示模式"] button')[1]
+  act(() => listBtn.click())
+  expect(host.querySelector('.catalog-grid')).toBeNull()
+  expect(host.querySelectorAll('.song-row')).toHaveLength(2)
+
+  // 列表行展示稀有度、收藏/心愿标识，且歌手/专辑/分类均可直达
+  expect(host.querySelector('.song-row .song-row-tier')?.textContent).toBe('UR')
+  expect(host.querySelector('.song-row .song-row-fav')).toBeTruthy()
+  expect(host.querySelector('.song-row-badge.is-wish')).toBeTruthy()
+
+  act(() => host.querySelector<HTMLButtonElement>('.song-row-artist')!.click())
+  expect(showArtist).toHaveBeenCalledWith('周杰伦')
+  act(() => host.querySelector<HTMLButtonElement>('.song-row-album')!.click())
+  expect(showAlbum).toHaveBeenCalledWith('jay-capricorn')
+  act(() => host.querySelector<HTMLButtonElement>('.song-row-cat-pill')!.click())
+  expect(showTopic).toHaveBeenCalledWith({ region: '华语', genre: '流行' })
+
+  // 点击曲目标题打开详情弹窗
+  act(() => host.querySelector<HTMLButtonElement>('.song-row-title')!.click())
+  expect(show).toHaveBeenCalledWith(rich[0])
+
+  // 直接按地区与流派快速筛选，并可一键重置
+  choose('按地区筛选', '日本')
+  expect(host.querySelectorAll('.song-row')).toHaveLength(1)
+  expect(host.querySelector('.song-row-title')?.textContent).toBe('First Love')
+  choose('按流派筛选', '节奏布鲁斯')
+  expect(host.querySelectorAll('.song-row')).toHaveLength(1)
+  // 收起态应展示生效的地区与流派筛选芯片并支持单项移除
+  expect(host.querySelector('.gallery-applied')?.textContent).toContain('地区: 日本')
+  expect(host.querySelector('.gallery-applied')?.textContent).toContain('流派: 节奏布鲁斯')
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="移除地区: 日本"]')!.click())
+  expect(host.querySelectorAll('.song-row')).toHaveLength(1)
+  act(() => host.querySelector<HTMLButtonElement>('.library-reset-pill')!.click())
+  expect(host.querySelectorAll('.song-row')).toHaveLength(2)
+
+  // 未传外部导航回调时，列表行点击歌手/专辑/分类自动降级为页内检索与筛选
+  act(() =>
+    root.render(
+      <Collection
+        owned={richOwned}
+        show={show}
+        explore={vi.fn()}
+        melodiesMode={false}
+        setMode={vi.fn()}
+      />,
+    ),
+  )
+  act(() => host.querySelector<HTMLButtonElement>('.song-row-cat-pill')!.click())
+  expect(host.querySelectorAll('.song-row')).toHaveLength(1)
+  expect(host.querySelector('.song-row-title')?.textContent).toBe('稻香')
 })

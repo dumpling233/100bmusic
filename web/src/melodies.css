@@ -81,7 +81,12 @@
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 20px 0;
+  margin: 16px 0 18px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--border-hairline);
+  background: linear-gradient(160deg, rgba(24, 20, 44, 0.78), rgba(15, 13, 29, 0.86));
+  box-shadow: var(--rim-soft);
   scroll-margin-top: 20px;
   color: var(--sub);
   font-size: 14px;
@@ -95,16 +100,21 @@
   color: #e4ddfb;
   border: 1px solid var(--border-hairline);
   border-radius: 12px;
-  height: 40px;
+  height: 38px;
   padding: 0 13px;
-  background: rgba(20, 17, 36, 0.78);
+  background: rgba(20, 17, 36, 0.8);
   box-shadow: var(--rim-soft);
 }
 .mel-tools .mel-search {
   width: min(305px, 100%);
+  height: 40px;
   color: var(--sub);
-  background: rgba(13, 11, 25, 0.78);
+  background: rgba(12, 10, 24, 0.84);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+.mel-tools > button {
+  height: 40px;
+  font-weight: 600;
 }
 .mel-tools .mel-search:focus-within {
   border-color: #ac8ced;
@@ -112,29 +122,33 @@
 .mel-search input {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   color: white;
   outline: none;
 }
 .mel-tools > span {
   margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #c2b8de;
 }
 .mel-tools > button[aria-pressed='true'],
 :is(.mel-love, .add-to-mix)[aria-pressed='true'] {
-  background: #e979b318;
-  color: #ffaccc;
-  border-color: #ed9fc76b;
+  background: rgba(233, 121, 179, 0.14);
+  color: #ffb2d1;
+  border-color: rgba(237, 159, 199, 0.48);
 }
 .mel-tools > .mel-reset {
-  background: #b999ff18;
-  border-color: #cbb0ff4f;
-  color: #e6d7ff;
+  background: rgba(185, 153, 255, 0.12);
+  border-color: rgba(203, 176, 255, 0.36);
+  color: #e8daff;
   font-size: 13px;
   gap: 5px;
 }
 .mel-tools > .mel-reset:hover {
-  background: #c7a9ff2b;
-  border-color: #dfcaff88;
+  background: rgba(199, 169, 255, 0.22);
+  border-color: rgba(223, 202, 255, 0.62);
 }
 .mel-grid {
   display: grid;
@@ -143,6 +157,7 @@
 }
 .mel-grid article {
   min-width: 0;
+  contain: layout style;
 }
 .mel-card-btn {
   display: block;
@@ -152,6 +167,14 @@
   background: none;
   text-align: left;
   cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mel-card-btn {
+    transition: transform 200ms var(--ease-atelier);
+  }
+  .mel-card-btn:hover {
+    transform: translate3d(0, -4px, 0);
+  }
 }
 .mel-card-btn:active .mel-card {
   transform: scale(0.97);
@@ -165,7 +188,7 @@
 .mel-play,
 :is(.mel-love, .add-to-mix) {
   height: 36px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   gap: 7px;
   white-space: nowrap;
@@ -183,24 +206,42 @@
 .mel-pages button:enabled:hover,
 .mel-empty button:hover,
 .mel-tools > button:hover {
-  border-color: #ad95faab;
+  border-color: rgba(194, 170, 255, 0.56);
+  background: rgba(34, 29, 58, 0.9);
+  color: #ffffff;
 }
 .mel-play[aria-pressed='true'] {
-  color: #f0dcff;
-  background: #b480ff3b;
-  border-color: #bf98ff92;
+  color: #f3e2ff;
+  background: linear-gradient(120deg, rgba(168, 128, 255, 0.34), rgba(214, 152, 255, 0.22));
+  border-color: rgba(196, 162, 255, 0.62);
 }
 .mel-empty {
   flex-direction: column;
   color: var(--sub);
-  padding: clamp(26px, 5vh, 62px) 0;
-  gap: 18px;
+  padding: clamp(32px, 6vh, 64px) 20px;
+  margin-top: 12px;
+  border-radius: 20px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(18, 15, 34, 0.6);
+  box-shadow: var(--rim-soft);
+  gap: 16px;
   text-align: center;
 }
+.mel-empty button {
+  height: 40px;
+  padding: 0 18px;
+  font-weight: 600;
+}
 .mel-pages {
-  font-size: 15px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   gap: 18px;
-  margin: 30px 0;
+  margin: 28px 0;
+}
+.mel-pages button {
+  height: 40px;
+  width: 40px;
+  border-radius: 12px;
 }
 .mel-pages button:disabled {
   opacity: 0.4;
@@ -213,7 +254,9 @@
   .mel-tools {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-    margin: 10px 0;
+    margin: 10px 0 14px;
+    padding: 10px;
+    border-radius: 16px;
     gap: 8px;
   }
   .mel-tools .mel-search {
@@ -227,12 +270,13 @@
     font-size: 16px;
   }
   .mel-tools > button {
+    height: 42px;
     padding-inline: 10px;
   }
-  .mel-tools > .ui-select {
+  section .mel-tools > .ui-select {
     min-width: 0;
   }
-  .mel-tools > .ui-select .ui-select-trigger {
+  section .mel-tools > .ui-select .ui-select-trigger {
     width: 100%;
     padding-inline: 9px;
     gap: 5px;
@@ -248,7 +292,7 @@
     grid-row: 2;
   }
   .mel-grid .mel-actions {
-    margin-top: 7px;
+    margin-top: 8px;
     gap: 6px;
   }
   .mel-play {

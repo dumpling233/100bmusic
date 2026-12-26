@@ -34,26 +34,30 @@
 }
 .room-head {
   justify-content: space-between;
-  margin-bottom: 26px;
+  margin-bottom: 24px;
+  gap: 16px;
 }
 .room-head h1 {
   font-weight: 750;
-  font-size: clamp(26px, 3vw, 34px);
+  font-size: clamp(24px, 2.6vw, 32px);
   line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 .room-tabs {
   gap: 4px;
-  background: rgba(15, 13, 28, 0.84);
+  background: rgba(15, 13, 28, 0.86);
   padding: 5px;
   border: 1px solid var(--border-hairline);
-  box-shadow: var(--rim-soft);
+  box-shadow:
+    var(--rim-soft),
+    0 10px 26px rgba(3, 2, 12, 0.28);
   border-radius: 16px;
 }
 .room-tabs button {
   justify-content: center;
   gap: 7px;
   border-radius: 11px;
-  padding: 9px clamp(9px, 1.1vw, 15px);
+  padding: 9px clamp(12px, 1.4vw, 18px);
   color: var(--sub);
   font-weight: 600;
   font-size: 14.5px;
@@ -61,7 +65,10 @@
 }
 .room-tabs button b {
   color: #ffda8b;
-  font-size: 12.5px;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 218, 139, 0.14);
   font-variant-numeric: tabular-nums;
 }
 .room-short {
@@ -253,13 +260,13 @@
 .save-confirm h2 svg {
   color: #ffc390;
 }
-@media (max-width: 1150px) {
+@media (max-width: 980px) {
   .room-head {
     flex-direction: column;
     align-items: start;
-    margin-bottom: 16px;
+    margin-bottom: 18px;
   }
-  /* 上一级导航已标明收藏室，窄屏留出查看曲目的空间。 */
+  /* 上一级导航已标明「我的」，窄屏留出查看曲目的空间。 */
   .room-head h1 {
     position: absolute;
     width: 1px;
@@ -269,11 +276,13 @@
   }
   .room-tabs {
     width: 100%;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .room-tabs button {
-    flex: 1;
     font-size: 14px;
-    padding: 10px 0;
+    padding: 10px 6px;
+    min-width: 0;
   }
 }
 @media (max-width: 840px) {
@@ -284,38 +293,42 @@
 }
 @media (max-width: 760px) {
   .room {
-    padding-top: 10px;
+    padding-top: 12px;
   }
   .room-head {
-    margin-bottom: 10px;
+    margin-bottom: 14px;
   }
   .room-tabs {
     padding: 4px;
-    gap: 2px;
+    gap: 3px;
+    border-radius: 14px;
   }
   .room-tabs button {
-    min-height: 40px;
-    padding-block: 6px;
+    min-height: 38px;
+    padding: 6px 4px;
     gap: 4px;
-    font-size: 14px;
+    font-size: 13.5px;
+    border-radius: 10px;
   }
   .room-tabs button svg {
     display: none;
   }
   .room-tabs button b {
-    font-size: 12px;
+    font-size: 11.5px;
+    padding: 1px 5px;
   }
 }
 @media (max-width: 540px) {
   .room-tabs {
     padding: 3px;
-    gap: 1px;
+    gap: 2px;
     border-radius: 13px;
   }
   .room-tabs button {
     position: relative;
     min-width: 0;
     border-radius: 10px;
+    font-size: 13px;
   }
   .room-label,
   .room-tabs button b {
@@ -331,12 +344,13 @@
   .room-tabs button:has(b)::after {
     content: '';
     position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 5px;
-    height: 5px;
+    top: 5px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: #ffda8b;
+    box-shadow: 0 0 6px rgba(255, 218, 139, 0.7);
   }
 }
 @media (max-width: 500px) {

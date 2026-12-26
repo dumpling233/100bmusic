@@ -1,18 +1,24 @@
 import { useDeferredValue, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowDownWideNarrow,
-  Search,
-  SlidersHorizontal,
-  Star,
-  X,
-  Heart,
   BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Disc3,
   ExternalLink,
+  Globe2,
+  Heart,
   LayoutGrid,
+  List,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Tags,
+  UserRound,
+  X,
 } from 'lucide-react'
 import { Card } from './Card'
 import { Artwork } from './Artwork'
@@ -23,10 +29,11 @@ import { LibraryMusic } from './LibraryMusic'
 import { SaveTrack } from './PlaylistActions'
 import { recordingTrack } from './tracks'
 import { coverSource } from './covers'
-import type { Recording, Owned } from './library'
+import type { Album, Owned, Recording } from './library'
 import { colors } from './packInfo'
 import { packs } from './themes'
 import { getCatalogMeta } from './catalogIndex'
+import { getGenreEditorial, getRegionEditorial, getTrackEditorialNote } from './musicEditorial'
 import {
   countGalleryTiers,
   effectiveTier,
@@ -45,9 +52,13 @@ import { useSearchShortcut } from './useSearchShortcut'
 import './gallery.css'
 
 type ShowDetails = (r: Recording) => void
+type ViewMode = 'grid' | 'list'
 type LibraryProps = {
   show: ShowDetails
   showMelody?: (m: Melody) => void
+  showArtist?: (artist: string) => void
+  showAlbum?: (id: string) => void
+  showTopic?: (facets: Facets) => void
   owned: Map<string, Owned>
   explore: () => void
   melodiesMode: boolean
@@ -63,11 +74,25 @@ const sorting = [
 ]
 const pageSize = 20
 
-export function Collection({ show, showMelody, owned, explore, melodiesMode, setMode }: LibraryProps) {
+export function Collection({
+  show,
+  showMelody,
+  showArtist,
+  showAlbum,
+  showTopic,
+  owned,
+  explore,
+  melodiesMode,
+  setMode,
+}: LibraryProps) {
   const [filter, setFilter] = useState(0)
   const [query, setQuery] = useState('')
   const [theme, setTheme] = useState(0)
+  const [region, setRegion] = useState('')
+  const [genre, setGenre] = useState('')
+  const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const catalog = useSession(recordingIndex)
+  const albums = useSession((s) => s.albums)
   const melodies = useSession((s) => s.melodies)
   const wishes = useSession((s) => s.wishes)
   const latest = useSession((s) => s.latest)
@@ -85,12 +110,26 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
   useSearchShortcut(searchInput, !melodiesMode)
   const deferredQuery = useDeferredValue(query)
   const { data: columns, status: searchStatus } = useSearchColumns(!melodiesMode && !!deferredQuery.trim())
+  const catalogMeta = useMemo(() => getCatalogMeta(catalog), [catalog])
+  const facets = useMemo(() => catalogMeta.baseFacets(), [catalogMeta])
+  const albumByRecordingId = useMemo(() => {
+    const map = new Map<string, Album>()
+    for (const album of albums) {
+      for (const id of album.recordingIds) {
+        if (!map.has(id)) map.set(id, album)
+      }
+    }
+    return map
+  }, [albums])
   const index = useMemo(() => indexGallery(catalog, columns), [catalog, columns])
   const gallery = useMemo(() => orderGallery(index, owned), [index, owned])
   const baseRows = useMemo(() => {
-    const rows = searchGallery(gallery, deferredQuery, packs[theme].id, '', filter)
-    return latestOnly ? rows.filter(({ record }) => latest.has(record.recordingId)) : rows
-  }, [gallery, deferredQuery, theme, filter, latest, latestOnly])
+    let rows = searchGallery(gallery, deferredQuery, packs[theme].id, '', filter)
+    if (latestOnly) rows = rows.filter(({ record }) => latest.has(record.recordingId))
+    if (region) rows = rows.filter(({ record }) => record.region === region)
+    if (genre) rows = rows.filter(({ record }) => record.genre === genre)
+    return rows
+  }, [gallery, deferredQuery, theme, filter, latest, latestOnly, region, genre])
   const tierCounts = useMemo(() => countGalleryTiers(baseRows), [baseRows])
   const filteredResults = useMemo(
     () => (grade ? baseRows.filter(({ record, item }) => effectiveTier(record, item) === grade) : baseRows),
@@ -125,14 +164,18 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
 
   const advanced = [
     { label: theme ? packs[theme].label : '', remove: () => setTheme(0) },
+    { label: region ? '地区: ' + region : '', remove: () => setRegion('') },
+    { label: genre ? '流派: ' + genre : '', remove: () => setGenre('') },
     { label: sort === 'default' ? '' : sorting.find((s) => s.value === sort)?.label, remove: () => setSort('default') },
     { label: grade, remove: () => setGrade('') },
   ].filter((item) => item.label)
   const hasFilters = !!query.trim() || filter !== 0 || advanced.length > 0
-  const restricted = latestOnly || filter !== 0 || theme !== 0 || !!grade
+  const restricted = latestOnly || filter !== 0 || theme !== 0 || !!region || !!genre || !!grade
   function clearRestrictions() {
     setFilter(0)
     setTheme(0)
+    setRegion('')
+    setGenre('')
     setGrade('')
     setPage(1)
   }
@@ -145,11 +188,11 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
   }
 
   return (
-    <main className="collection" data-filters-open={expanded}>
+    <main className="collection" data-filters-open={expanded} data-view={viewMode}>
       <div className="collection-head">
         <div className="collection-title">
-          <h1>收藏图鉴</h1>
-          <p>
+          <h1>歌曲图鉴</h1>
+          <p className="collection-stats">
             <span>歌曲 <b>{gallery.songs}</b> / {index.songs}</span>
             <span>录音 <b>{gallery.count}</b> / {catalog.length}</span>
           </p>
@@ -230,92 +273,136 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
         />
       ) : (
         <>
-          <div className="collection-bar">
-            <div role="group" aria-label="收藏筛选">
-              {filters.map((name, i) => (
-                <button
-                  key={name}
-                  aria-pressed={filter === i}
-                  onClick={() => {
-                    setFilter(i)
+          <div className="collection-filters">
+            <div className="collection-bar">
+              <div role="group" aria-label="收藏筛选">
+                {filters.map((name, i) => (
+                  <button
+                    key={name}
+                    aria-pressed={filter === i}
+                    onClick={() => {
+                      setFilter(i)
+                      setPage(1)
+                    }}
+                  >
+                    {i === 3 && <Heart size={14} />}
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <section className="library-selects" id={advancedId + '-selects'}>
+                <CosmicSelect
+                  ariaLabel="按主题筛选"
+                  icon={<LayoutGrid size={15} />}
+                  value={String(theme)}
+                  menuAlign="right"
+                  options={packs.map((p, i) => ({
+                    value: String(i),
+                    label: i === 0 ? '全部主题' : p.label,
+                    dot: i === 0 ? undefined : p.tint,
+                  }))}
+                  onChange={(v) => {
+                    setTheme(+v)
                     setPage(1)
                   }}
-                >
-                  {i === 3 && <Heart size={14} />}
-                  {name}
-                </button>
-              ))}
+                />
+                {facets.region.length > 0 && (
+                  <CosmicSelect
+                    ariaLabel="按地区筛选"
+                    icon={<Globe2 size={15} />}
+                    value={region}
+                    menuAlign="right"
+                    options={[
+                      { value: '', label: '全部地区' },
+                      ...facets.region.map(([name, count]) => ({
+                        value: name,
+                        label: name,
+                        dot: getRegionEditorial(name).accent,
+                        meta: String(count),
+                      })),
+                    ]}
+                    onChange={(v) => {
+                      setRegion(v)
+                      setPage(1)
+                    }}
+                  />
+                )}
+                {facets.genre.length > 0 && (
+                  <CosmicSelect
+                    ariaLabel="按流派筛选"
+                    icon={<Tags size={15} />}
+                    value={genre}
+                    menuAlign="right"
+                    options={[
+                      { value: '', label: '全部流派' },
+                      ...facets.genre.map(([name, count]) => ({
+                        value: name,
+                        label: name,
+                        dot: getGenreEditorial(name).accent,
+                        meta: String(count),
+                      })),
+                    ]}
+                    onChange={(v) => {
+                      setGenre(v)
+                      setPage(1)
+                    }}
+                  />
+                )}
+                <CosmicSelect
+                  ariaLabel="排序方式"
+                  icon={<ArrowDownWideNarrow size={15} />}
+                  value={sort}
+                  menuAlign="right"
+                  options={sorting}
+                  onChange={(v) => {
+                    setSort(v as GallerySort)
+                    setPage(1)
+                  }}
+                />
+              </section>
             </div>
-            <section className="library-selects" id={advancedId + '-selects'}>
-              <CosmicSelect
-                ariaLabel="按主题筛选"
-                icon={<LayoutGrid size={16} />}
-                value={String(theme)}
-                menuAlign="right"
-                options={packs.map((p, i) => ({
-                  value: String(i),
-                  label: i === 0 ? '全部主题' : p.label,
-                  dot: i === 0 ? undefined : p.tint,
-                }))}
-                onChange={(v) => {
-                  setTheme(+v)
-                  setPage(1)
-                }}
-              />
-              <CosmicSelect
-                ariaLabel="排序方式"
-                icon={<ArrowDownWideNarrow size={15} />}
-                value={sort}
-                menuAlign="right"
-                options={sorting}
-                onChange={(v) => {
-                  setSort(v as GallerySort)
-                  setPage(1)
-                }}
-              />
-            </section>
-          </div>
-          {!expanded && advanced.length > 0 && (
-            <div className="gallery-applied" role="group" aria-label="生效的筛选与排序">
-              {advanced.map(({ label, remove }) => (
-                <button key={label} type="button" aria-label={'移除' + label} onClick={() => {
-                  remove()
-                  setPage(1)
-                  toggle.current?.focus({ preventScroll: true })
-                }}>
-                  {label} <X size={14} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="tier-pills" role="group" aria-label="按稀有度筛选录音" id={advancedId + '-tiers'}>
-            <button
-              type="button"
-              className="tier-pill tier-all"
-              aria-pressed={grade === ''}
-              onClick={() => {
-                setGrade('')
-                setPage(1)
-              }}
-            >
-              全部 <b>{baseRows.length}</b>
-            </button>
-            {rarities.map((r) => (
+            {!expanded && advanced.length > 0 && (
+              <div className="gallery-applied" role="group" aria-label="生效的筛选与排序">
+                {advanced.map(({ label, remove }) => (
+                  <button key={label} type="button" aria-label={'移除' + label} onClick={() => {
+                    remove()
+                    setPage(1)
+                    toggle.current?.focus({ preventScroll: true })
+                  }}>
+                    {label} <X size={14} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="tier-pills" role="group" aria-label="按稀有度筛选录音" id={advancedId + '-tiers'}>
               <button
                 type="button"
-                key={r}
-                className="tier-pill"
-                data-tier={r}
-                aria-pressed={grade === r}
-                style={{ '--tier-color': colors[r] } as CSSProperties}
+                className="tier-pill tier-all"
+                aria-pressed={grade === ''}
                 onClick={() => {
-                  setGrade(grade === r ? '' : r)
+                  setGrade('')
                   setPage(1)
                 }}
               >
-                {r} <b>{tierCounts[r]}</b>
+                全部 <b>{baseRows.length}</b>
               </button>
-            ))}
+              {rarities.map((r) => (
+                <button
+                  type="button"
+                  key={r}
+                  className="tier-pill"
+                  data-tier={r}
+                  aria-pressed={grade === r}
+                  style={{ '--tier-color': colors[r] } as CSSProperties}
+                  onClick={() => {
+                    setGrade(grade === r ? '' : r)
+                    setPage(1)
+                  }}
+                >
+                  {r} <b>{tierCounts[r]}</b>
+                </button>
+              ))}
+            </div>
           </div>
           {searchStatus ?? (
             <>
@@ -336,55 +423,77 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
                     </button>
                   )}
                 </div>
-                {pages > 100 ? (
-                  <form
-                    className="record-jump-form"
-                    key={current + '-' + pages}
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      const jump = event.currentTarget.elements.namedItem('jump') as HTMLInputElement
-                      const target = jump.valueAsNumber
-                      if (Number.isInteger(target) && target >= 1 && target <= pages) changePage(target)
-                    }}
-                  >
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      name="jump"
-                      min={1}
-                      max={pages}
-                      required
-                      defaultValue={current}
-                      aria-label="跳转至录音页"
-                      onFocus={(e) => e.currentTarget.select()}
-                    />
-                    <span>/ {pages} 页</span>
-                    <button type="submit">跳转</button>
-                  </form>
-                ) : (
-                  pages > 1 && (
-                    <CosmicSelect
-                      ariaLabel="跳转至录音页"
-                      variant="compact"
-                      menuAlign="right"
-                      value={String(current)}
-                      options={Array.from({ length: pages }, (_, i) => ({
-                        value: String(i + 1),
-                        label: `第 ${i + 1} / ${pages} 页`,
-                      }))}
-                      onChange={(v) => setPage(+v)}
-                    />
-                  )
-                )}
+                <div className="record-range-tools">
+                  <div className="view-mode-switch" role="group" aria-label="展示模式">
+                    <button
+                      type="button"
+                      className="view-mode-btn"
+                      aria-pressed={viewMode === 'grid'}
+                      onClick={() => setViewMode('grid')}
+                    >
+                      <LayoutGrid size={14} aria-hidden="true" />
+                      <span>卡片</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="view-mode-btn"
+                      aria-pressed={viewMode === 'list'}
+                      onClick={() => setViewMode('list')}
+                    >
+                      <List size={14} aria-hidden="true" />
+                      <span>列表</span>
+                    </button>
+                  </div>
+                  {pages > 100 ? (
+                    <form
+                      className="record-jump-form"
+                      key={current + '-' + pages}
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        const jump = event.currentTarget.elements.namedItem('jump') as HTMLInputElement
+                        const target = jump.valueAsNumber
+                        if (Number.isInteger(target) && target >= 1 && target <= pages) changePage(target)
+                      }}
+                    >
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        name="jump"
+                        min={1}
+                        max={pages}
+                        required
+                        defaultValue={current}
+                        aria-label="跳转至录音页"
+                        onFocus={(e) => e.currentTarget.select()}
+                      />
+                      <span>/ {pages} 页</span>
+                      <button type="submit">跳转</button>
+                    </form>
+                  ) : (
+                    pages > 1 && (
+                      <CosmicSelect
+                        ariaLabel="跳转至录音页"
+                        variant="compact"
+                        menuAlign="right"
+                        value={String(current)}
+                        options={Array.from({ length: pages }, (_, i) => ({
+                          value: String(i + 1),
+                          label: `第 ${i + 1} / ${pages} 页`,
+                        }))}
+                        onChange={(v) => setPage(+v)}
+                      />
+                    )
+                  )}
+                </div>
               </div>
               <LibraryMusic
                 scope="录音"
                 count={collected.length}
-                selectionKey={JSON.stringify([latestOnly, filter, theme, grade, sort, deferredQuery])}
+                selectionKey={JSON.stringify([latestOnly, filter, theme, region, genre, grade, sort, deferredQuery])}
                 disabled={query !== deferredQuery}
                 getItems={() => collected.map(({ recordingId }) => ({ recordingId }))}
                 getTracks={() => {
-                  const { positionById } = getCatalogMeta(catalog)
+                  const { positionById } = catalogMeta
                   return collected.map((item) => {
                     const position = positionById.get(item.recordingId)!
                     return recordingTrack(catalog[position], position, item)
@@ -393,47 +502,191 @@ export function Collection({ show, showMelody, owned, explore, melodiesMode, set
               />
               {results.length > 0 ? (
                 <RecordingRows entries={visible.map((row) => row.record)}>
-                  {(records) => (
-                    <div className="catalog-grid">
-                      {records.map((r, i) => {
-                        const { item } = visible[i]
-                        return (
-                          <button
-                            onClick={(e) => {
-                              captureDetailOrigin(e.currentTarget)
-                              show(r)
-                            }}
-                            className="catalog-item"
-                            key={r.recordingId}
-                            aria-label={[
-                              r.title,
-                              r.version,
-                              item ? '已收集' : '未收集',
-                              r.artist,
-                              item?.rarity,
-                              item?.favorite && '喜欢',
-                              wanted.has(r.recordingId) && '已加入心愿单',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                          >
-                            <Card
-                              record={r}
-                              locked={!item}
-                              favorite={item?.favorite}
-                              rarity={item?.rarity}
-                              thumb
-                            />
-                            {wanted.has(r.recordingId) && (
-                              <span className="wish-mark">
-                                <Star size={14} fill="currentColor" />
-                              </span>
-                            )}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
+                  {(records) =>
+                    viewMode === 'grid' ? (
+                      <div className="catalog-grid">
+                        {records.map((r, i) => {
+                          const { item } = visible[i]
+                          return (
+                            <button
+                              onClick={(e) => {
+                                captureDetailOrigin(e.currentTarget)
+                                show(r)
+                              }}
+                              className="catalog-item"
+                              key={r.recordingId}
+                              aria-label={[
+                                r.title,
+                                r.version,
+                                item ? '已收集' : '未收集',
+                                r.artist,
+                                item?.rarity,
+                                item?.favorite && '喜欢',
+                                wanted.has(r.recordingId) && '已加入心愿单',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                            >
+                              <Card
+                                record={r}
+                                locked={!item}
+                                favorite={item?.favorite}
+                                rarity={item?.rarity}
+                                thumb
+                              />
+                              {wanted.has(r.recordingId) && (
+                                <span className="wish-mark">
+                                  <Star size={14} fill="currentColor" />
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <div className="song-list" role="list" aria-label="歌单列表">
+                        <div className="song-list-head" aria-hidden="true">
+                          <span>#</span>
+                          <span>歌曲 / 歌手与专辑</span>
+                          <span>分类</span>
+                          <span>稀有度</span>
+                          <span>状态</span>
+                        </div>
+                        {records.map((r, i) => {
+                          const { item } = visible[i]
+                          const tier = effectiveTier(r, item)
+                          const isWished = wanted.has(r.recordingId)
+                          const targetAlbum = albumByRecordingId.get(r.recordingId)
+                          const rowNumber = String(start + i + 1).padStart(2, '0')
+                          return (
+                            <div
+                              key={r.recordingId}
+                              role="listitem"
+                              className={'song-row' + (item ? ' is-owned' : ' is-locked')}
+                              onClick={(e) => {
+                                if ((e.target as HTMLElement).closest('button, a')) return
+                                captureDetailOrigin(e.currentTarget)
+                                show(r)
+                              }}
+                            >
+                              <span className="song-row-num">{rowNumber}</span>
+                              <button
+                                type="button"
+                                className="song-row-art"
+                                aria-label={'查看 ' + r.title + ' 详情'}
+                                onClick={(e) => {
+                                  captureDetailOrigin(e.currentTarget.closest<HTMLElement>('.song-row'))
+                                  show(r)
+                                }}
+                              >
+                                <Artwork release={r} compact thumb />
+                              </button>
+                              <div className="song-row-primary">
+                                <div className="song-row-title-line">
+                                  <button
+                                    type="button"
+                                    className="song-row-title"
+                                    onClick={(e) => {
+                                      captureDetailOrigin(e.currentTarget.closest<HTMLElement>('.song-row'))
+                                      show(r)
+                                    }}
+                                  >
+                                    {r.title}
+                                  </button>
+                                  <span className="song-row-version">{r.version}</span>
+                                </div>
+                                <div className="song-row-sub">
+                                  <button
+                                    type="button"
+                                    className="song-row-link song-row-artist"
+                                    aria-label={'查看歌手 ' + r.artist}
+                                    onClick={() => (showArtist ? showArtist(r.artist) : search(r.artist))}
+                                  >
+                                    {r.artist}
+                                  </button>
+                                  <span className="song-row-dot" aria-hidden="true">·</span>
+                                  <button
+                                    type="button"
+                                    className="song-row-link song-row-album"
+                                    aria-label={'查看专辑 ' + r.album}
+                                    onClick={() => {
+                                      if (showAlbum && targetAlbum) showAlbum(targetAlbum.albumId)
+                                      else search(r.album)
+                                    }}
+                                  >
+                                    《{r.album}》
+                                  </button>
+                                  <span className="song-row-dot song-row-year-sep" aria-hidden="true">·</span>
+                                  <span className="song-row-year">{r.year}</span>
+                                </div>
+                              </div>
+                              <div className="song-row-category">
+                                {r.region && r.genre && (
+                                  <button
+                                    type="button"
+                                    className="song-row-cat-pill"
+                                    aria-label={'筛选分类 ' + r.region + ' · ' + r.genre}
+                                    onClick={() => {
+                                      if (showTopic) showTopic({ region: r.region!, genre: r.genre! })
+                                      else {
+                                        setRegion(r.region!)
+                                        setGenre(r.genre!)
+                                        setPage(1)
+                                      }
+                                    }}
+                                  >
+                                    {r.region} · {r.genre}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="song-row-tier-col">
+                                {tier && (
+                                  <span
+                                    className={'song-row-tier' + (!item ? ' is-locked-tier' : '')}
+                                    data-tier={tier}
+                                    style={{ '--tier-color': colors[tier] } as CSSProperties}
+                                  >
+                                    {tier}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="song-row-status">
+                                {item?.favorite && (
+                                  <span className="song-row-fav" title="已喜欢" aria-label="已喜欢">
+                                    <Heart size={14} fill="currentColor" aria-hidden="true" />
+                                  </span>
+                                )}
+                                {item ? (
+                                  <span className="song-row-badge is-owned">
+                                    <Check size={12} aria-hidden="true" />
+                                    <span>已收</span>
+                                  </span>
+                                ) : isWished ? (
+                                  <span className="song-row-badge is-wish">
+                                    <Star size={12} fill="currentColor" aria-hidden="true" />
+                                    <span>心愿</span>
+                                  </span>
+                                ) : (
+                                  <span className="song-row-badge is-missing">未收</span>
+                                )}
+                                <button
+                                  type="button"
+                                  className="song-row-open"
+                                  aria-label={'打开 ' + r.title + ' 卡片详情'}
+                                  onClick={(e) => {
+                                    captureDetailOrigin(e.currentTarget.closest<HTMLElement>('.song-row'))
+                                    show(r)
+                                  }}
+                                >
+                                  <ChevronRight size={16} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )
+                  }
                 </RecordingRows>
               ) : (
                 <div className="empty gallery-empty">
@@ -505,6 +758,7 @@ export function Details({
   showAlbum,
   showArtist,
   showTopic,
+  onSearchAlbum,
   viewWishes,
 }: {
   record: Recording
@@ -515,6 +769,7 @@ export function Details({
   showAlbum: (id: string) => void
   showArtist?: (artist: string) => void
   showTopic?: (facets: Facets) => void
+  onSearchAlbum?: (album: string) => void
   viewWishes?: () => void
 }) {
   const wanted = useSession((s) => s.wishes.some((w) => w.recordingId === record.recordingId))
@@ -529,8 +784,16 @@ export function Details({
     () => albums.filter((album) => album.recordingIds.includes(record.recordingId)),
     [albums, record.recordingId],
   )
+  const primaryAlbum = useMemo(
+    () => targets[0] ?? albums.find((album) => album.artist === record.artist && album.title === record.album),
+    [targets, albums, record.artist, record.album],
+  )
+  const editorial = useMemo(() => getTrackEditorialNote(record, albums), [record, albums])
   const { external, embed } = songLinks(record)
   const source = coverSource(record.coverArt, external)
+  const albumSearchUrl =
+    'https://music.apple.com/search?term=' + encodeURIComponent(record.artist + ' ' + record.album)
+
   return (
     <div className="record-details">
       <div className="details">
@@ -563,6 +826,7 @@ export function Details({
                 aria-label={'查看歌手 ' + record.artist + ' 图鉴'}
                 onClick={() => showArtist(record.artist)}
               >
+                <UserRound size={13} aria-hidden="true" />
                 <span>{record.artist}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </button>
@@ -570,47 +834,70 @@ export function Details({
               <p>{record.artist}</p>
             )}
           </div>
+          <div className="detail-chips" aria-label="曲目信息">
+            <span className="detail-chip">{record.year} 年</span>
+            <span className="detail-chip">#{String(record.track).padStart(2, '0')}</span>
+            <span className="detail-chip">{record.version}</span>
+            {record.genre && record.region && (
+              showTopic ? (
+                <button
+                  type="button"
+                  className="detail-topic-link detail-chip is-interactive"
+                  aria-label={'查看组合专题 ' + record.region + ' · ' + record.genre}
+                  onClick={() => showTopic({ region: record.region!, genre: record.genre! })}
+                >
+                  <Compass size={12} aria-hidden="true" />
+                  <span>
+                    {record.region} · {record.genre}
+                  </span>
+                  <ChevronRight size={13} aria-hidden="true" />
+                </button>
+              ) : (
+                <span className="detail-chip">
+                  {record.region} · {record.genre}
+                </span>
+              )
+            )}
+          </div>
           <dl className="detail-meta">
             <div className="meta-row meta-full">
               <dt>专辑</dt>
-              <dd>{record.album}</dd>
+              <dd>
+                {primaryAlbum ? (
+                  <button
+                    type="button"
+                    className="detail-album-link"
+                    aria-label={'查看专辑 ' + record.album}
+                    onClick={() => showAlbum(primaryAlbum.albumId)}
+                  >
+                    <Disc3 size={13} aria-hidden="true" />
+                    <span>{record.album}</span>
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </button>
+                ) : onSearchAlbum ? (
+                  <button
+                    type="button"
+                    className="detail-album-link"
+                    aria-label={'搜索专辑 ' + record.album}
+                    onClick={() => onSearchAlbum(record.album)}
+                  >
+                    <span>{record.album}</span>
+                    <ChevronRight size={13} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <a
+                    className="detail-album-search"
+                    href={albumSearchUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="在 Apple Music 搜索专辑"
+                  >
+                    <span>{record.album}</span>
+                    <ExternalLink size={12} aria-hidden="true" />
+                  </a>
+                )}
+              </dd>
             </div>
-            <div className="meta-row">
-              <dt>年份</dt>
-              <dd>{record.year}</dd>
-            </div>
-            <div className="meta-row">
-              <dt>曲序</dt>
-              <dd>#{String(record.track).padStart(2, '0')}</dd>
-            </div>
-            <div className="meta-row">
-              <dt>版本</dt>
-              <dd>{record.version}</dd>
-            </div>
-            {record.genre && record.region && (
-              <div className="meta-row">
-                <dt>分类</dt>
-                <dd>
-                  {showTopic ? (
-                    <button
-                      type="button"
-                      className="detail-topic-link"
-                      aria-label={'查看组合专题 ' + record.region + ' · ' + record.genre}
-                      onClick={() => showTopic({ region: record.region!, genre: record.genre! })}
-                    >
-                      <span>
-                        {record.region} · {record.genre}
-                      </span>
-                      <ChevronRight size={13} aria-hidden="true" />
-                    </button>
-                  ) : (
-                    <>
-                      {record.region} · {record.genre}
-                    </>
-                  )}
-                </dd>
-              </div>
-            )}
             {source && (
               <div className="meta-row">
                 <dt>封面来源</dt>
@@ -628,6 +915,15 @@ export function Details({
               </div>
             )}
           </dl>
+          {editorial.note && (
+            <div className="detail-editorial" aria-label="音乐背景注记">
+              <Sparkles size={14} aria-hidden="true" />
+              <div className="detail-editorial-body">
+                <span className="detail-editorial-badge">{editorial.badge}</span>
+                <p>{editorial.note}</p>
+              </div>
+            </div>
+          )}
           {versions.length > 1 && (
             <RecordingRows entries={versions}>
               {(rows) => (

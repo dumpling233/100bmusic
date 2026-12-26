@@ -12,6 +12,12 @@ html {
 .app .collection {
   min-height: calc(100svh - var(--top) - var(--dock));
 }
+/* Shared centered page shell for top-level 歌手 & 分类 library hubs */
+.library-stage {
+  width: min(1200px, 92vw);
+  margin: 0 auto;
+  padding: clamp(16px, 2.2vw, 34px) 0 30px;
+}
 .playlist-shortcut {
   display: inline-flex;
   align-items: center;
@@ -192,13 +198,15 @@ html {
     0 0 0 2px #d3b1ff;
 }
 
-/* Atelier Gallery Sub-Navigation */
+/* Apple Music–Style Flat 5-Tab Library Pill Bar */
 .gallery-nav {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 16px;
-  background: rgba(11, 10, 22, 0.56);
+  padding: 9px 16px;
+  background: rgba(11, 10, 22, 0.66);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border-hairline);
 }
 .gallery-nav-track {
@@ -207,35 +215,41 @@ html {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(16, 14, 30, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: var(--rim-soft);
+  background: rgba(16, 14, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    var(--rim-soft),
+    0 8px 24px rgba(3, 2, 12, 0.32);
 }
 .gallery-nav button {
-  font-size: clamp(13px, 2.8vw, 14.5px);
+  font-size: clamp(13px, 1.8vw, 14.5px);
   gap: 7px;
   height: 36px;
-  padding: 0 clamp(14px, 2.2vw, 22px);
+  padding: 0 clamp(14px, 2vw, 22px);
   border-radius: 999px;
   border: 1px solid transparent;
+  letter-spacing: 0.01em;
 }
 .gallery-nav svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .gallery-nav button:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.06);
 }
 .gallery-nav button[aria-current] {
-  color: #f3ebff;
-  background: linear-gradient(135deg, rgba(168, 138, 255, 0.24), rgba(214, 174, 255, 0.14));
-  border-color: rgba(208, 184, 255, 0.34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(168, 138, 255, 0.3), rgba(224, 178, 255, 0.18));
+  border-color: rgba(214, 190, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 4px 14px rgba(132, 98, 240, 0.24);
 }
 .gallery-nav .reward-dot {
   position: static;
   margin-left: 2px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 760px) {
@@ -255,28 +269,48 @@ html {
     font-size: 12px;
   }
   .gallery-nav {
-    padding: 7px 12px;
+    padding: 7px 10px;
+  }
+  .library-stage {
+    padding-top: 12px;
   }
   .gallery-nav-track {
-    width: min(100%, 420px);
+    width: min(100%, 460px);
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 3px;
+    gap: 2px;
   }
   .gallery-nav button {
-    height: 34px;
-    padding: 0 6px;
-    gap: 5px;
-    font-size: 13px;
-  }
-}
-@media (max-width: 365px) {
-  .gallery-nav button {
+    height: 35px;
+    padding: 0 4px;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: 13px;
+    min-width: 0;
   }
   .gallery-nav svg {
     width: 14px;
     height: 14px;
+  }
+}
+@media (max-width: 520px) {
+  .gallery-nav .reward-dot {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    margin-left: 0;
+    width: 6px;
+    height: 6px;
+  }
+}
+@media (max-width: 365px) {
+  .gallery-nav button {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .gallery-nav svg {
+    width: 13px;
+    height: 13px;
   }
 }
 @media (max-height: 520px) {

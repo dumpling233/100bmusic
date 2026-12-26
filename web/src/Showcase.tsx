@@ -117,18 +117,26 @@ function Summary({
   report: Report
   showArtist?: Actions['showArtist']
 }) {
+  const pct = report.total > 0 ? Math.min(100, (report.songs / report.total) * 100) : 0
+  const pctText = report.songs === 0 ? '0%' : pct < 0.1 ? '<0.1%' : pct >= 10 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`
   return (
-    <section className="showcase-summary" aria-label="我的收藏报告">
+    <section className="showcase-summary" aria-label="我的收藏概览">
       <div className="showcase-lead">
         <div className="showcase-vinyl" aria-hidden="true" />
-        <h2>
-          <Disc3 size={17} />
-          收藏报告
-        </h2>
+        <div className="showcase-lead-top">
+          <h2>
+            <Disc3 size={17} />
+            收藏概览
+          </h2>
+          <span className="showcase-pct">{pctText}</span>
+        </div>
         <div className="showcase-count">
           <b>{report.songs}</b> / {report.total} 首歌
         </div>
-        <dl>
+        <div className="showcase-progress" aria-hidden="true">
+          <span style={{ width: `${Math.max(report.songs > 0 ? 2 : 0, pct)}%` }} />
+        </div>
+        <dl className="showcase-bento-stats">
           <div>
             <dt>录音</dt>
             <dd>{report.recordings}</dd>
@@ -145,7 +153,10 @@ function Summary({
       </div>
       {report.artists.length > 0 && (
         <div className="showcase-charts">
-          <h3>收藏录音最多的歌手</h3>
+          <div className="showcase-charts-head">
+            <h3>收藏录音最多的歌手</h3>
+            {showArtist && <span>直达歌手页</span>}
+          </div>
           <ol>
             {report.artists.map(({ name, count }, i) => {
               const bar = (
@@ -157,6 +168,7 @@ function Summary({
                     style={{ '--length': (count / report.artists[0].count) * 100 + '%' } as CSSProperties}
                   />
                   <small>{count} 张</small>
+                  {showArtist && <ChevronRight size={15} className="showcase-artist-chevron" aria-hidden="true" />}
                 </>
               )
               return (

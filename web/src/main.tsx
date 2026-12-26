@@ -3,7 +3,9 @@ import { Modal } from './Modal'
 import { DetailOverlay, consumeCapturedOrigin, originFromElement, type DetailOrigin } from './DetailOverlay'
 import { Card } from './Card'
 import { Albums } from './Albums'
+import { Artists } from './Artists'
 import { ArtworkAlbums } from './Artwork'
+import { Topics } from './TopicBrowser'
 import { indexRecordingAlbums } from './covers'
 import { getProgress } from './progress'
 import { createRoot } from 'react-dom/client'
@@ -34,10 +36,11 @@ import { Collection, Details } from './Collection'
 import { MelodyCard, MelodyDetails } from './Melodies'
 import { chime } from './sound'
 import { stopMelody } from './melody'
-import { useSession, recordingIndex, update, startSession, setSound, likeMelody } from './session'
+import { useSession, recordingIndex, update, startSession, setSound, likeMelody, openPack } from './session'
 import { getCatalogMeta } from './catalogIndex'
 import { loadPackArtwork } from './packMesh3d'
 import type { Recording, Theme } from './library'
+import type { Target } from './profile'
 import type { Facets } from './topics'
 import { marketClaimableCount, type Melody } from './game'
 import '@fontsource/space-grotesk/latin-500.css'
@@ -87,7 +90,7 @@ const guide = [
     title: '翻卡与查找音乐',
     lines: [
       '开包后自动保存并以宽敞平铺网格逐张 3D 浮空翻开，自动滚动实时跟随正在翻开的卡片。点卡片或按右方向键翻下一张，空格键可切换顺序翻开和暂停。翻完当前页可试听或保存本批曲目。',
-      '在收藏图鉴搜索歌名、歌手或专辑。手机上点「筛选」调整主题、稀有度和排序。切换到「原创旋律」还可以搜索编号或音色。',
+      '底栏进入「图鉴」后，顶部五栏扁平直达「歌曲 / 歌手 / 专辑 / 分类 / 我的」。在「歌曲」可切换卡片墙或歌单列表，搜索歌名、歌手、专辑，按主题、地区、流派、稀有度筛选，也可切换到「原创旋律」。',
     ],
   },
   {
@@ -103,30 +106,31 @@ const guide = [
     title: '保存队列与整理歌单',
     lines: [
       '点「加入歌单」保存当前曲目。想留住这次随机顺序，在「队列清单」点「保存队列」。即使正在搜索，也会保存完整队列。',
-      '点「查看歌单」结束试听并打开目标歌单。也可以从顶部歌单图标进入。个人歌单里点「整理」可调整顺序、移出曲目、改名或删除歌单。',
+      '点「查看歌单」结束试听并打开目标歌单。也可以从顶部歌单图标直达「图鉴 → 我的 → 我的歌单」。个人歌单里点「整理」可调整顺序、移出曲目、改名或删除歌单。',
     ],
   },
   {
     icon: Disc3,
-    title: '补齐专辑与查看收藏进度',
+    title: '歌手主页、专辑导赏与收藏进度',
     lines: [
-      '专辑只计入指定录音。收集满 70% 后可以自选一张缺失的卡，每张专辑限一次，机会可以保留。',
-      '在「奖杯」陈列架中，所有已达成奖杯均以实时 3D 动态晃动展示；点选任意奖杯可整体一镜到底展开 3D 展台并原路丝滑收起，支持拖拽 360° 全角度旋转与上下俯仰观赏真立体 3D 雕塑模型，也可查看达成条件与分项进度。达成时自动获得经验，跳过动画不影响奖励。分包种的次数从升级至新版后开始累计。',
-      '「图鉴 → 收藏室」里可以查看收藏报告、勋章和纪念卡。要找以前的卡片或回听整批曲目，可以打开「开包记录」。',
+      '在「图鉴 → 歌手」按地区、流派与进度浏览全部歌手，进入歌手主页可切换「单曲 / 专辑 / 歌手介绍」查看完整录音、收录专辑与音乐档案。',
+      '在「图鉴 → 专辑」可阅读每张目标专辑的中文导赏并查看缺失曲目；收集满 70% 后可自选一张缺失的卡，每张专辑限一次，机会可以保留。',
+      '在「奖杯」陈列架中，所有已达成奖杯均以实时 3D 动态晃动展示；点选任意奖杯可整体一镜到底展开 3D 展台并原路丝滑收起，支持拖拽 360° 全角度旋转与上下俯仰观赏真立体 3D 雕塑模型，也可查看达成条件与分项进度。达成时自动获得经验，跳过动画不影响奖励。',
     ],
   },
   {
     icon: LibraryBig,
-    title: '歌手、心愿单与组合专题',
+    title: '分类探索、心愿单与个人概览',
     lines: [
-      '在收藏室按地区、流派或年代组合专题。也可以在歌手图鉴查看不同录音版本，把还缺的录音加入心愿单。',
+      '在「图鉴 → 分类」通过地区与风格卡片探索不同音乐版图与文化导赏，也可按流派、地区、年代交集开启免费专题包。',
+      '在「图鉴 → 我的」集中管理收藏概览、勋章纪念卡、我的歌单、心愿单、开包记录与本机存档。',
     ],
   },
   {
     icon: HardDrive,
     title: '备份与恢复存档',
     lines: [
-      '收藏保存在当前浏览器和网站地址下。换设备或清除站点数据前，先在「图鉴 → 收藏室 → 存档管理」导出备份。',
+      '收藏保存在当前浏览器和网站地址下。换设备或清除站点数据前，先在「图鉴 → 我的 → 存档管理」导出备份。',
       '导入时可以预览变化。选「合并收藏」保留现有进度，选「覆盖本机」会在确认后替换当前存档。',
     ],
   },
@@ -146,7 +150,7 @@ function Help() {
           {lines.map((line) => <p key={line}>{line}</p>)}
         </details>
       ))}
-      <footer>100B MUSIC　/　V0.35</footer>
+      <footer>100B MUSIC　/　V0.36</footer>
     </div>
   )
 }
@@ -192,7 +196,7 @@ function LiveGameNav({ page, busy, go, reward }: { page: Page; busy: boolean; go
 }
 
 type PlaylistOrigin = {
-  page: 'collection' | 'albums' | 'room'
+  page: 'collection' | 'artists' | 'albums' | 'topics' | 'room'
   tab: RoomTab
   top: number
 }
@@ -278,8 +282,7 @@ function App() {
   }
   function showArtist(artist: string) {
     setArtistJump((prev) => ({ name: artist, seq: prev.seq + 1 }))
-    setRoomTab('artists')
-    go('room')
+    go('artists')
   }
   function showPlaylist(id?: string) {
     const session = useSession.getState()
@@ -290,8 +293,11 @@ function App() {
     }
     // 只保留一层浏览现场。歌单之间跳转沿用最初来源，翻卡结果仍按原流程退出。
     const from: PlaylistOrigin | undefined = origin ?? (!hasBatch && (
-      page === 'collection' || page === 'albums' ||
-      (page === 'room' && (roomTab === 'artists' || roomTab === 'history'))
+      page === 'collection' ||
+      page === 'artists' ||
+      page === 'albums' ||
+      page === 'topics' ||
+      (page === 'room' && (roomTab === 'showcase' || roomTab === 'wishes' || roomTab === 'history' || roomTab === 'artists' || roomTab === 'topics'))
     ) ? { page, tab: roomTab, top: window.scrollY } : undefined)
     go('room')
     setRoomTab('playlists')
@@ -308,7 +314,7 @@ function App() {
   function navigate(next: Page) {
     // 顶部计数、图鉴栏目、底栏都能返回同一份筛选结果。
     if (origin?.page === next && next !== 'room') return returnFromPlaylist()
-    if (next === page && (next === 'collection' || next === 'room') && !hasBatch) {
+    if (next === page && (next === 'collection' || next === 'artists' || next === 'topics' || next === 'room') && !hasBatch) {
       window.scrollTo(0, 0)
       return
     }
@@ -317,8 +323,11 @@ function App() {
   }
   function showTopic(facets: Facets) {
     setTopicFacets(facets)
-    setRoomTab('topics')
-    go('room')
+    go('topics')
+  }
+  function targetPack(value: Target) {
+    if (useSession.getState().sound) chime('open')
+    void openPack(0, 1, value)
   }
   function explore(theme: Theme) {
     update({ theme, pack: 'theme' })
@@ -430,8 +439,8 @@ function App() {
       ) : hasBatch ? (
         <Reveal
           overlayOpen={!!detail || !!melodyDetail || help}
-          inRoom={page === 'room'}
-          home={() => go(page === 'room' ? 'room' : 'packs')}
+          inRoom={page === 'room' || page === 'artists' || page === 'topics'}
+          home={() => go(page === 'room' || page === 'artists' || page === 'topics' ? page : 'packs')}
           listen={(record, source) => openRecord(record, source)}
           listenMelody={(melody, source) => openMelody(melody, source)}
           library={(showMelodies) => {
@@ -447,16 +456,13 @@ function App() {
         <Explorer
           onMarket={() => go('supply')}
           viewLibrary={() => go('collection')}
-          viewTopics={() => {
-            setRoomTab('topics')
-            go('room')
-          }}
+          viewTopics={() => go('topics')}
         />
       ) : !catalogReady ? (
         <main className="empty" role="status">
           正在载入曲库索引…
         </main>
-      ) : galleryPage === 'albums' || galleryPage === 'collection' ? (
+      ) : galleryPage === 'albums' || galleryPage === 'collection' || galleryPage === 'artists' || galleryPage === 'topics' ? (
         <div hidden={page !== galleryPage}>
           {galleryPage === 'albums' ? (
             <Albums
@@ -466,12 +472,39 @@ function App() {
               select={setSelectedAlbum}
               explore={explore}
               show={(record) => openRecord(record)}
+              showArtist={showArtist}
+              showTopic={showTopic}
             />
+          ) : galleryPage === 'artists' ? (
+            <main className="library-stage">
+              <Artists
+                mode="artists"
+                show={(record) => openRecord(record)}
+                browseArtists={() => go('artists')}
+                target={targetPack}
+                initialArtist={artistJump.name}
+                artistJumpSeq={artistJump.seq}
+                onOpenAlbum={showAlbum}
+                onOpenCategory={showTopic}
+              />
+            </main>
+          ) : galleryPage === 'topics' ? (
+            <main className="library-stage">
+              <Topics
+                show={(record) => openRecord(record)}
+                target={targetPack}
+                facets={topicFacets}
+                onFacetsChange={setTopicFacets}
+              />
+            </main>
           ) : (
             <Collection
               owned={items}
               show={(record) => openRecord(record)}
               showMelody={(melody) => openMelody(melody)}
+              showArtist={showArtist}
+              showAlbum={showAlbum}
+              showTopic={showTopic}
               explore={() => go('packs')}
               melodiesMode={libraryMode}
               setMode={setLibraryMode}
@@ -484,7 +517,7 @@ function App() {
           <Suspense
             fallback={
               <div className="empty" role="status">
-                正在打开收藏室…
+                正在打开我的收藏…
               </div>
             }
           >
@@ -500,12 +533,26 @@ function App() {
               showMelody={(melody) => openMelody(melody)}
               showAlbum={showAlbum}
               showArtist={showArtist}
+              showTopic={showTopic}
+              browseArtists={() => go('artists')}
               initialPlaylistId={playlistTarget?.id}
               initialPlaylistSeq={playlistTarget?.seq}
               returnTo={origin && {
-                label: origin.page === 'albums' ? '专辑图鉴' : origin.page === 'collection'
-                  ? (libraryMode ? '原创旋律' : '收藏图鉴')
-                  : (origin.tab === 'artists' ? '歌手图鉴' : '开包记录'),
+                label: origin.page === 'albums'
+                  ? '专辑'
+                  : origin.page === 'artists'
+                    ? '歌手'
+                    : origin.page === 'topics'
+                      ? '分类'
+                      : origin.page === 'collection'
+                        ? (libraryMode ? '原创旋律' : '歌曲')
+                        : origin.tab === 'history'
+                          ? '开包记录'
+                          : origin.tab === 'wishes'
+                            ? '心愿单'
+                            : origin.tab === 'artists'
+                              ? '歌手'
+                              : '我的收藏',
                 tab: origin.page === 'room' ? origin.tab : undefined,
                 back: returnFromPlaylist,
               }}
